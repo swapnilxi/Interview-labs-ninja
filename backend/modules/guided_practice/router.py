@@ -3,6 +3,8 @@ the learner's progress, an AI tutor and STAR answers). The labs are every lab (`
 
     GET/PUT/DELETE /guided-practice/state    the learner's saved path and progress for one page of a lab
     GET            /guided-practice/summary  what the topic page's card shows, without the whole document
+    GET/POST       /guided-practice/shared-questions        questions an admin added for everyone on a page (POST: admin only)
+    DELETE         /guided-practice/shared-questions/{id}   remove one (admin only)
     POST /guided-practice/curriculum | /outline | /phase | /question | /breakdown | /deeper | /tutor | /star
                                              build a prompt (prompts.py), run it with the model chosen in Config and
                                              return the raw answer: the browser parses and cleans it
@@ -55,7 +57,18 @@ from .prompts import (
     build_tutor_prompt,
     js_trim,
 )
-from .store import delete_state, fetch_state, fetch_summary, save_state
+from modules.common.owned_topics import is_admin_user
+
+from .store import (
+    MAX_SHARED_QUESTIONS,
+    add_shared_question,
+    delete_shared_question,
+    delete_state,
+    fetch_state,
+    fetch_summary,
+    list_shared_questions,
+    save_state,
+)
 
 router = APIRouter(prefix="/guided-practice", tags=["guided-practice"], dependencies=[Depends(get_current_user_id)])
 
@@ -382,6 +395,70 @@ def get_summary(
     if row is None:
         return {"exists": False, "summary": None, "updatedAt": None}
     return {"exists": True, **row}
+
+
+# ── Questions shared with everyone on a page ──────────────────────────────────
+
+
+class SharedQuestionPayload(_Body):
+    lab: GuidedLab = "dsa"
+    topic_id: str = Field(min_length=1, max_length=200)
+    subtopic_id: str = Field(default="", max_length=200)
+    title: str = Field(min_length=1, max_length=400)
+    objective: str = Field(default="", max_length=800)
+    kind: Literal["concept", "implementation", "algorithm", "scenario"] = "concept"
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+
+
+_ADMIN_ONLY = "Only an admin can add a question for everyone."
+
+
+@router.get("/shared-questions", response_class=_AsciiJSONResponse)
+def get_shared_questions(
+    lab: GuidedLab = Query(default="dsa"),
+    topic_id: str = Query(min_length=1, max_length=200),
+    subtopic_id: str = Query(default="", max_length=200),
+    user_id: int = Depends(get_current_user_id),
+) -> dict:
+    """The questions an admin added for everyone on this page, and whether the caller may add more."""
+    return {"questions": list_shared_questions(lab, topic_id, subtopic_id), "canShare": is_admin_user(user_id)}
+
+
+@router.post("/shared-questions")
+def post_shared_question(payload: SharedQuestionPayload, user_id: int = Depends(get_current_user_id)) -> dict:
+    """Add a question to every learner's path on this page (admin only)."""
+    if not is_admin_user(user_id):
+        raise HTTPException(status_code=403, detail=_ADMIN_ONLY)
+    title = js_trim(payload.title)
+    if not title:
+        raise HTTPException(status_code=422, detail="Write the question first.")
+    added = add_shared_question(
+        user_id,
+        payload.lab,
+        payload.topic_id,
+        payload.subtopic_id,
+        title,
+        js_trim(payload.objective),
+        payload.kind,
+        payload.difficulty,
+    )
+    if added == "full":
+        raise HTTPException(
+            status_code=409, detail=f"This page already has {MAX_SHARED_QUESTIONS} questions for everyone."
+        )
+    if added == "duplicate":
+        raise HTTPException(status_code=409, detail="This question is already shared on this page.")
+    return added
+
+
+@router.delete("/shared-questions/{question_id}")
+def remove_shared_question(question_id: int, user_id: int = Depends(get_current_user_id)) -> dict:
+    """Remove a shared question. Learners keep it only if they had already worked on it."""
+    if not is_admin_user(user_id):
+        raise HTTPException(status_code=403, detail=_ADMIN_ONLY)
+    if not delete_shared_question(question_id):
+        raise HTTPException(status_code=404, detail="Shared question not found")
+    return {"ok": True}
 
 
 # ── AI ──────────────────────────────────────────────────────────────────────

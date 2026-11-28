@@ -1107,6 +1107,49 @@ test('prependPhases puts imported phases on top, renumbers the rest and keeps th
   assert.strictEqual(last.number, ph.length + 1);
   assert.ok(!ph.some((p) => p.id === last.id));
 });
+test('addOwnQuestion adds a typed question to a phase once, marked as the learner\'s own', () => {
+  const st = planned();
+  const r = tree.addOwnQuestion(st, 'p1', { title: '  My own question about heaps  ', kind: 'implementation' });
+  assert.strictEqual(r.added, 1);
+  const p1 = r.state.phases.find((p) => p.id === 'p1');
+  const q = r.state.questions[p1.questionIds[p1.questionIds.length - 1]];
+  assert.deepStrictEqual([q.title, q.source, q.relation, q.wantsExercise], ['My own question about heaps', 'own', 'base', true]);
+  assert.strictEqual(tree.addOwnQuestion(r.state, 'p1', { title: 'my own question about heaps' }).added, 0);
+  assert.strictEqual(tree.addOwnQuestion(r.state, 'nope', { title: 'Another question here' }).added, 0);
+  // A planned phase becomes a written one.
+  const p2 = tree.addOwnQuestion(st, 'p2', { title: 'A question for phase two' });
+  assert.strictEqual(p2.state.phases.find((p) => p.id === 'p2').pending, undefined);
+});
+test('mergeSharedQuestions puts shared questions in a top phase, never twice, and removes only untouched ones', () => {
+  const st = planned();
+  const shared = [
+    { id: 7, title: 'Shared question one here', objective: 'o', kind: 'concept', difficulty: 'easy' },
+    { id: 9, title: 'Shared question two here', objective: '', kind: 'scenario', difficulty: 'hard' },
+  ];
+  const a = tree.mergeSharedQuestions(st, shared);
+  assert.strictEqual(a.phases[0].id, tree.SHARED_PHASE_ID);
+  assert.deepStrictEqual(a.phases.map((p) => p.number), a.phases.map((_, i) => i + 1));
+  assert.deepStrictEqual(a.phases.slice(1).map((p) => p.id), st.phases.map((p) => p.id));
+  assert.deepStrictEqual(a.phases[0].questionIds.map((id) => a.questions[id].sharedId), [7, 9]);
+  assert.strictEqual(tree.mergeSharedQuestions(a, shared), a); // idempotent: same object, nothing to save
+  // The learner works on #7; the admin removes both: #7 stays, #9 goes.
+  const q7 = a.phases[0].questionIds[0];
+  const worked = xp.completeQuestion(a, q7).state;
+  const b = tree.mergeSharedQuestions(worked, []);
+  assert.deepStrictEqual(b.phases[0].questionIds, [q7]);
+  assert.strictEqual(Object.values(b.questions).filter((q) => q.sharedId === 9).length, 0);
+  // Nothing worked on: the phase disappears and the rest is renumbered from 1.
+  const c = tree.mergeSharedQuestions(a, []);
+  assert.ok(!c.phases.some((p) => p.id === tree.SHARED_PHASE_ID));
+  assert.strictEqual(c.phases[0].number, 1);
+  // Imported phases go below the shared phase.
+  const d = tree.prependPhases(a, [
+    { title: 'Imported', goal: 'g', questions: parse.parsePhase(pageJson(2, 'imp'), new Set()).questions },
+  ]);
+  assert.deepStrictEqual(d.state.phases.slice(0, 2).map((p) => p.title), ['Added for everyone', 'Imported']);
+  // A shared question is never a target for the learner's own.
+  assert.strictEqual(tree.addOwnQuestion(a, tree.SHARED_PHASE_ID, { title: 'Learner question' }).added, 0);
+});
 test('Guided Path: parseStart reads ONE answer into five phases with questions in phase 1 only', () => {
   const answer = JSON.stringify({
     phases: [

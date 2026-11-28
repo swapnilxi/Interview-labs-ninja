@@ -12,6 +12,10 @@ default wide) and an `icon` (a slug from LINK_ICONS, '' = picked from the url in
 all three on it (an admin also on the shared ones); only the audience ("only me" / "everyone") is admin-only (403). The link
 rules are in modules/common/video_links.py, shared with AI LMS (modules/ai_lms/videos.py).
 
+An item is a link (`kind` 'link', the default) or a note (`kind` 'note'): a note has no url (stored as '') and carries
+markdown text in `body` (required, at most NOTE_MAX characters). Notes share the list, order, limit, audience, title and
+shape of links; the duplicate check is for links only, and only a note's `body` can be changed.
+
 Twin: frontend/fe-apis/labSections/videos.ts (+ videosSchema.ts). Same table, limits, validation texts and status
 codes, so change both. No FastAPI import on purpose: this module runs against a database copy with a bare interpreter
 (see backend/tests/videos_test.py); the router in router.py only turns `VideoError` into an HTTPException.
@@ -42,9 +46,41 @@ __all__ = ["VideoError"]
 
 SHARED_USER = 0  # user_id of a link an admin added for everyone
 
-NOTHING_TO_CHANGE = "Send a title, a preview image, a shape, an icon or shared to change."
+NOTHING_TO_CHANGE = "Send a title, a note, a preview image, a shape, an icon or shared to change."
 NOT_ADMIN_SHARE = "Only an admin can add a video for everyone."
 NOT_ADMIN_PATCH = "Only an admin can change who sees a link."
+
+# Notes. Same texts in fe-apis/labSections/videos.ts.
+KINDS = ("link", "note")
+KIND_ERROR = "kind must be link or note."
+NOTE_MAX = 5000
+NOTE_EMPTY = "Write something in the note."
+NOTE_NOT_TEXT = "A note must be text."
+NOTE_TOO_LONG = f"A note can be at most {NOTE_MAX} characters."
+NOTE_ONLY = "Only a note has text to change."
+_NOTE_EDGE = " \t\r\n"
+
+
+def clean_kind(raw: Any) -> str:
+    if raw is None:
+        return "link"
+    if not isinstance(raw, str) or raw not in KINDS:
+        raise VideoError(422, KIND_ERROR)
+    return raw
+
+
+def clean_note(raw: Any) -> str:
+    """Line ends become \n, spaces and blank lines at either end go; inside, the text is kept as written."""
+    if raw is None:
+        raise VideoError(422, NOTE_EMPTY)
+    if not isinstance(raw, str):
+        raise VideoError(422, NOTE_NOT_TEXT)
+    text = raw.replace("\r\n", "\n").replace("\r", "\n").strip(_NOTE_EDGE)
+    if not text:
+        raise VideoError(422, NOTE_EMPTY)
+    if len(text) > NOTE_MAX:
+        raise VideoError(422, NOTE_TOO_LONG)
+    return text
 
 # The icons a card can show for its kind of link; '' = guess from the url. Same list in fe-apis/labSections/videos.ts.
 LINK_ICONS = (
@@ -93,6 +129,10 @@ def ensure_table(cursor: sqlite3.Cursor) -> None:
         cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN shape TEXT NOT NULL DEFAULT 'wide'")
     if "icon" not in have:
         cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+    if "kind" not in have:
+        cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN kind TEXT NOT NULL DEFAULT 'link'")
+    if "body" not in have:
+        cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN body TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
@@ -131,6 +171,8 @@ def _row(row: sqlite3.Row) -> Dict[str, Any]:
         "preview_image": row["preview_image"],
         "shape": row["shape"],
         "icon": row["icon"],
+        "kind": row["kind"],
+        "body": row["body"],
     }
 
 
@@ -167,12 +209,18 @@ def add_video(
     preview_raw: Any = None,
     shape_raw: Any = None,
     icon_raw: Any = None,
+    kind_raw: Any = None,
+    body_raw: Any = None,
 ) -> Dict[str, Any]:
-    """Checks run in this order in both twins (after the router has checked lab and page ids): url, title, shape, preview
-    image, icon (all 422), admin (403: `shared`), limit (422), duplicate (409). The limit counts
+    """Checks run in this order in both twins (after the router has checked lab and page ids): kind, then url (a link) or
+    body (a note), title, shape, preview image, icon (all 422), admin (403: `shared`), limit (422), duplicate (409, links only). The limit counts
     the bucket being added to (the caller's own, or the shared one); the duplicate check looks at everything the caller sees.
     `preview_raw` None or '' and `shape_raw` None mean "not sent"."""
-    url = clean_url(url_raw)
+    kind = clean_kind(kind_raw)
+    if kind == "note":
+        url, body = "", clean_note(body_raw)
+    else:
+        url, body = clean_url(url_raw), ""
     title = clean_title(title_raw)
     shape = clean_shape(shape_raw)
     preview = clean_preview_image(preview_raw)
@@ -184,16 +232,20 @@ def add_video(
         existing = _page(conn, owner, lab, topic_id, subtopic_id, only_user=True)
         if len(existing) >= MAX_PER_ITEM:
             raise VideoError(422, LIMIT_ERROR)
-        if any(v["url"] == url for v in _page(conn, user_id, lab, topic_id, subtopic_id)):
+        if url and any(v["url"] == url for v in _page(conn, user_id, lab, topic_id, subtopic_id)):
             raise VideoError(409, DUPLICATE_ERROR)
         order_index = (existing[-1]["order_index"] + 1) if existing else 0
         cursor = conn.execute(
             """
             INSERT INTO lab_page_videos
-                (user_id, lab_name, topic_id, subtopic_id, url, title, order_index, created_at, preview_image, shape, icon)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (user_id, lab_name, topic_id, subtopic_id, url, title, order_index, created_at, preview_image, shape, icon,
+                 kind, body)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (owner, lab, topic_id, subtopic_id, url, title, order_index, now_iso(), preview, shape or DEFAULT_SHAPE, icon),
+            (
+                owner, lab, topic_id, subtopic_id, url, title, order_index, now_iso(), preview, shape or DEFAULT_SHAPE, icon,
+                kind, body,
+            ),
         )
         return _row(conn.execute("SELECT * FROM lab_page_videos WHERE id = ?", (cursor.lastrowid,)).fetchone())
 
@@ -206,13 +258,17 @@ def update_video(
     shape_raw: Any = None,
     shared_raw: Any = None,
     icon_raw: Any = None,
+    body_raw: Any = None,
 ) -> Dict[str, Any]:
-    """Change one link. A field that is None (not sent) is left alone; a title of '' clears the title, a preview image of ''
+    """Change one link or note. A field that is None (not sent) is left alone; a title of '' clears the title, a preview image of ''
     removes the image and an icon of '' goes back to automatic. Checks, in this order in both twins: nothing sent (422),
-    title, shape, preview image, icon, shared (422), the link is the caller's own or an admin's shared one (404 otherwise,
-    like a missing id), admin for shared (403), then for a change of audience: limit of the target bucket (422), duplicate
+    title, shape, preview image, icon, shared, body (422), the item is the caller's own or an admin's shared one (404
+    otherwise, like a missing id), admin for shared (403), body on a link (422), then for a change of audience: limit of the target bucket (422), duplicate
     (409)."""
-    if title_raw is None and preview_raw is None and shape_raw is None and shared_raw is None and icon_raw is None:
+    if (
+        title_raw is None and preview_raw is None and shape_raw is None and shared_raw is None and icon_raw is None
+        and body_raw is None
+    ):
         raise VideoError(422, NOTHING_TO_CHANGE)
     title = clean_title(title_raw) if title_raw is not None else None
     shape = clean_shape(shape_raw)
@@ -220,6 +276,7 @@ def update_video(
     icon = clean_icon(icon_raw)
     if shared_raw is not None and not isinstance(shared_raw, bool):
         raise VideoError(422, SHARED_ERROR)
+    body = clean_note(body_raw) if body_raw is not None else None
     admin = _is_admin(user_id)
     with _db() as conn:
         owners = (user_id, SHARED_USER) if admin else (user_id,)
@@ -230,6 +287,8 @@ def update_video(
             raise VideoError(404, "Video not found.")
         if shared_raw is not None and not admin:
             raise VideoError(403, NOT_ADMIN_PATCH)
+        if body is not None and row["kind"] != "note":
+            raise VideoError(422, NOTE_ONLY)
         owner = row["user_id"]
         order_index = row["order_index"]
         if shared_raw is not None and shared_raw != (owner == SHARED_USER):
@@ -238,12 +297,13 @@ def update_video(
             if len(bucket) >= MAX_PER_ITEM:
                 raise VideoError(422, LIMIT_ERROR)
             seen = _page(conn, user_id, row["lab_name"], row["topic_id"], row["subtopic_id"])
-            if any(v["url"] == row["url"] and v["id"] != video_id for v in seen):
+            if row["url"] and any(v["url"] == row["url"] and v["id"] != video_id for v in seen):
                 raise VideoError(409, DUPLICATE_ERROR)
             owner = target
             order_index = (bucket[-1]["order_index"] + 1) if bucket else 0
         conn.execute(
-            "UPDATE lab_page_videos SET user_id = ?, order_index = ?, title = ?, preview_image = ?, shape = ?, icon = ? WHERE id = ?",
+            "UPDATE lab_page_videos SET user_id = ?, order_index = ?, title = ?, preview_image = ?, shape = ?, icon = ?,"
+            " body = ? WHERE id = ?",
             (
                 owner,
                 order_index,
@@ -251,6 +311,7 @@ def update_video(
                 row["preview_image"] if preview is None else preview,
                 row["shape"] if shape is None else shape,
                 row["icon"] if icon is None else icon,
+                row["body"] if body is None else body,
                 video_id,
             ),
         )

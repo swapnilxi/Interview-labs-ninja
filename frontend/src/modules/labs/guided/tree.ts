@@ -11,6 +11,7 @@ import { labConfig } from './labs';
 import { normTitle } from './parse';
 import type {
   BranchSet,
+  Difficulty,
   GuidedState,
   ParsedBranch,
   ParsedCurriculum,
@@ -19,6 +20,7 @@ import type {
   Phase,
   Question,
   QuestionContent,
+  QuestionKind,
   QuestionProgress,
   StarCode,
   StarVersion,
@@ -550,7 +552,7 @@ export function appendPhases(state: GuidedState, parsed: ParsedCurriculum['phase
 }
 
 /**
- * Puts phases imported from JSON at the top of the path, before every phase it already has (written or still planned), and
+ * Puts phases imported from JSON at the top of the path (after the shared phase, if any), before every phase it already has, and
  * renumbers those after them. Phase ids do not change, so progress, answers and XP stay where they were; the boss stays last.
  */
 export function prependPhases(state: GuidedState, parsed: ParsedCurriculum['phases']): PageResult {
@@ -561,8 +563,11 @@ export function prependPhases(state: GuidedState, parsed: ParsedCurriculum['phas
     MAX_PATH_PHASES - state.phases.length
   );
   if (!built.length) return { state, added: 0, removed: 0 };
-  const rest = state.phases.map((p, i) => ({ ...p, number: built.length + i + 1 }));
-  return { state: { ...working, phases: [...built, ...rest] }, added, removed: 0 };
+  // The questions an admin shared for everyone stay the very first phase.
+  const top = state.phases.filter((p) => p.id === SHARED_PHASE_ID);
+  const rest = state.phases.filter((p) => p.id !== SHARED_PHASE_ID);
+  const phases = [...top, ...built, ...rest].map((p, i) => ({ ...p, number: i + 1 }));
+  return { state: { ...working, phases }, added, removed: 0 };
 }
 
 /** Most questions one phase may hold ("Add questions" stops there). */
@@ -614,6 +619,126 @@ export function appendToPhase(
     added: created.length,
     removed: 0,
   };
+}
+
+// ── Questions people write themselves ─────────────────────────────────────────
+
+/** A question typed by a learner or shared by an admin (no AI): only the title is required. */
+export interface WrittenQuestion {
+  title: string;
+  objective?: string;
+  kind?: QuestionKind;
+  difficulty?: Difficulty;
+}
+
+/** The phase at the top of the path that holds the questions an admin shared with everyone on the page. */
+export const SHARED_PHASE_ID = 'shared';
+const SHARED_PHASE_TITLE = 'Added for everyone';
+const SHARED_PHASE_GOAL = 'Questions an admin added to this topic for every learner.';
+
+function writtenFields(q: WrittenQuestion) {
+  const kind = q.kind ?? 'concept';
+  return {
+    title: q.title.trim(),
+    objective: (q.objective ?? '').trim(),
+    kind,
+    difficulty: q.difficulty ?? 'medium',
+    effort: '',
+    wantsExercise: kind === 'implementation' || kind === 'algorithm',
+  };
+}
+
+/**
+ * "Write your own": one question the learner typed, added at the end of a phase. A title the path already has is skipped
+ * (added 0). A planned phase becomes a written one. The shared phase and the boss are not targets.
+ */
+export function addOwnQuestion(
+  state: GuidedState,
+  phaseId: string,
+  q: WrittenQuestion
+): PageResult {
+  const phase = state.phases.find((p) => p.id === phaseId);
+  const fields = writtenFields(q);
+  if (!phase || phaseId === SHARED_PHASE_ID || !fields.title)
+    return { state, added: 0, removed: 0 };
+  if (phase.questionIds.length >= MAX_PHASE_QUESTIONS) return { state, added: 0, removed: 0 };
+  if (knownTitles(state).has(normTitle(fields.title))) return { state, added: 0, removed: 0 };
+  const made = newQuestion(state, { ...fields, phaseId, relation: 'base', source: 'own' });
+  const next: Phase = { ...phase, questionIds: [...phase.questionIds, made.question.id] };
+  delete next.pending;
+  return {
+    state: { ...made.state, phases: made.state.phases.map((p) => (p.id === phaseId ? next : p)) },
+    added: 1,
+    removed: 0,
+  };
+}
+
+/** A question an admin shared, as the server lists it. */
+export interface SharedQuestionRef extends WrittenQuestion {
+  id: number;
+}
+
+/**
+ * Brings the page's shared questions into the learner's document: the ones it lacks are added to the shared phase (created at
+ * the top of the path), the ones the admin removed go away unless the learner worked on them, and an empty shared phase is
+ * dropped. Phases are numbered by position afterwards. Returns the same object when nothing changed (so nothing is saved).
+ */
+export function mergeSharedQuestions(state: GuidedState, shared: SharedQuestionRef[]): GuidedState {
+  const wanted = new Set(shared.map((q) => q.id));
+  const all = Object.values(state.questions);
+  const present = new Set(all.filter((q) => q.sharedId != null).map((q) => q.sharedId));
+  const gone = all.filter(
+    (q) => q.sharedId != null && !wanted.has(q.sharedId) && !hasProgress(state, q.id)
+  );
+  const missing = shared.filter((q) => !present.has(q.id));
+  if (!gone.length && !missing.length) return state;
+
+  const questions = { ...state.questions };
+  const progress = { ...state.progress };
+  const removedIds = new Set<string>();
+  for (const q of gone) {
+    for (const doomed of [q.id, ...descendantsOf(state, q.id).map((d) => d.id)]) {
+      delete questions[doomed];
+      delete progress[doomed];
+      removedIds.add(doomed);
+    }
+  }
+  let working: GuidedState = { ...state, questions, progress };
+  const existing = state.phases.find((p) => p.id === SHARED_PHASE_ID);
+  const ids = (existing?.questionIds ?? []).filter((id) => !removedIds.has(id));
+  for (const q of missing) {
+    const made = newQuestion(working, {
+      ...writtenFields(q),
+      phaseId: SHARED_PHASE_ID,
+      relation: 'base',
+      source: 'shared',
+      sharedId: q.id,
+    });
+    working = made.state;
+    ids.push(made.question.id);
+  }
+
+  let phases = state.phases
+    .filter((p) => p.id !== SHARED_PHASE_ID)
+    .map((p) =>
+      removedIds.size && p.questionIds.some((id) => removedIds.has(id))
+        ? { ...p, questionIds: p.questionIds.filter((id) => !removedIds.has(id)) }
+        : p
+    );
+  if (ids.length) {
+    const sharedPhase: Phase = existing
+      ? { ...existing, questionIds: ids }
+      : {
+          id: SHARED_PHASE_ID,
+          number: 1,
+          title: SHARED_PHASE_TITLE,
+          goal: SHARED_PHASE_GOAL,
+          questionIds: ids,
+        };
+    phases = [sharedPhase, ...phases];
+  }
+  phases = phases.map((p, i) => (p.number === i + 1 ? p : { ...p, number: i + 1 }));
+  return { ...working, phases };
 }
 
 /**

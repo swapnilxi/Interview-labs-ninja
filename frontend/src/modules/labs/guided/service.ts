@@ -1,7 +1,7 @@
 import { apiFetch, parseApiError } from '@/lib/http/apiClient';
 import { defaultAIRequestFields } from '@/lib/services/settingsService';
 import type { GuidedLab } from './labs';
-import type { GuidedSummary } from './types';
+import type { Difficulty, GuidedSummary, QuestionKind } from './types';
 
 /**
  * Guided Practice's endpoints (fe-apis/guidedPractice in nextjs-api mode, backend/modules/guided_practice with FastAPI):
@@ -85,6 +85,47 @@ export async function fetchGuidedSummary(
   const qs = new URLSearchParams({ lab, topic_id: topicId, subtopic_id: subId });
   const body = await (await request(`summary?${qs}`)).json();
   return body.exists && body.summary ? (body.summary as GuidedSummary) : null;
+}
+
+// ── Questions an admin shared with everyone on a page ─────────────────────────
+
+export interface SharedQuestion {
+  id: number;
+  title: string;
+  objective: string;
+  kind: QuestionKind;
+  difficulty: Difficulty;
+}
+
+/** The page's shared questions, and whether this user (an admin) may add or remove them. */
+export async function fetchSharedQuestions(
+  lab: GuidedLab,
+  topicId: string,
+  subId: string
+): Promise<{ questions: SharedQuestion[]; canShare: boolean }> {
+  const qs = new URLSearchParams({ lab, topic_id: topicId, subtopic_id: subId });
+  const body = await (await request(`shared-questions?${qs}`)).json();
+  return {
+    questions: Array.isArray(body.questions) ? (body.questions as SharedQuestion[]) : [],
+    canShare: body.canShare === true,
+  };
+}
+
+export async function addSharedQuestion(
+  lab: GuidedLab,
+  topicId: string,
+  subId: string,
+  q: { title: string; objective: string; kind: QuestionKind; difficulty: Difficulty }
+): Promise<SharedQuestion> {
+  const res = await request('shared-questions', {
+    method: 'POST',
+    body: JSON.stringify({ lab, topic_id: topicId, subtopic_id: subId, ...q }),
+  });
+  return res.json();
+}
+
+export async function removeSharedQuestion(id: number): Promise<void> {
+  await request(`shared-questions/${id}`, { method: 'DELETE' });
 }
 
 // ── AI ──────────────────────────────────────────────────────────────────────

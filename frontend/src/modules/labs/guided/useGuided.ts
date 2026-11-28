@@ -9,7 +9,7 @@
  * happened. Results are applied with `store.mutate`, i.e. to the learner's progress as it is when the answer arrives.
  */
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_GENERATED_PHASES, PHASE_COUNT, PHASE_QUESTIONS } from './constants';
 import type { ImportedPath } from './importPath';
 import { baseFields, pathTitles, questionFields, siblingTitles } from './context';
@@ -27,11 +27,26 @@ import {
 } from './parse';
 import { labConfig } from './labs';
 import { runTests, summarize, verifyExercise, type RunResult } from './runner';
-import { aiBreakdown, aiDeeper, aiLesson, aiOutline, aiPhase, aiStar, aiTutor } from './service';
+import {
+  addSharedQuestion,
+  aiBreakdown,
+  aiDeeper,
+  aiLesson,
+  aiOutline,
+  aiPhase,
+  aiStar,
+  aiTutor,
+  fetchSharedQuestions,
+  removeSharedQuestion,
+  type SharedQuestion,
+} from './service';
 import {
   addPlannedPhases,
   prependPhases,
+  addOwnQuestion,
   appendToPhase,
+  mergeSharedQuestions,
+  type WrittenQuestion,
   applyBranch,
   applyPhase,
   canGrow,
@@ -365,6 +380,105 @@ export function useGuided(topic: TopicRef | null) {
       }
     },
     [topic, create, mutate]
+  );
+
+  // ── Questions people write themselves ──────────────────────────────────────
+
+  /** The page's shared questions (an admin added them for everyone) and whether this user may add more; null until loaded. */
+  const topicKey = topic ? `${topic.lab}|${topic.id}|${topic.subId}` : '';
+  const [sharedLoaded, setSharedLoaded] = useState<{
+    key: string;
+    questions: SharedQuestion[];
+    canShare: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!topic) return;
+    let live = true;
+    const key = `${topic.lab}|${topic.id}|${topic.subId}`;
+    fetchSharedQuestions(topic.lab, topic.id, topic.subId)
+      .then((r) => {
+        if (live) setSharedLoaded({ key, ...r });
+      })
+      .catch(() => {
+        /* the page works without them; they merge on the next visit */
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topicKey]);
+  const shared = sharedLoaded && sharedLoaded.key === topicKey ? sharedLoaded : null;
+
+  // Shared questions go into the learner's own document (a phase at the top), also into a path that was just written or
+  // imported. Only a list that actually loaded is merged, so a failed request never removes anything.
+  const pathCreatedAt = store.state?.createdAt;
+  useEffect(() => {
+    if (store.status !== 'ready' || !shared) return;
+    mutate((cur) => {
+      const next = mergeSharedQuestions(cur, shared.questions);
+      return next === cur ? null : next;
+    });
+  }, [store.status, shared, pathCreatedAt, mutate]);
+
+  /** "Write your own": adds the learner's question to a phase. Returns an error to show, or null when it was added. */
+  const addOwn = useCallback(
+    (phaseId: string, q: WrittenQuestion): string | null => {
+      let error: string | null = 'This question could not be added.';
+      mutate(
+        (cur) => {
+          const r = addOwnQuestion(cur, phaseId, q);
+          if (r.added) {
+            error = null;
+            return r.state;
+          }
+          error = 'Your path already has this question, or this phase is full.';
+          return null;
+        },
+        { immediate: true }
+      );
+      return error;
+    },
+    [mutate]
+  );
+
+  /** Admin: adds a question to every learner's path on this page. Returns an error to show, or null. */
+  const shareQuestion = useCallback(
+    async (q: Required<WrittenQuestion>): Promise<string | null> => {
+      if (!topic) return 'No topic is open.';
+      try {
+        const added = await addSharedQuestion(topic.lab, topic.id, topic.subId, {
+          title: q.title.trim(),
+          objective: q.objective.trim(),
+          kind: q.kind,
+          difficulty: q.difficulty,
+        });
+        setSharedLoaded((cur) =>
+          cur && cur.key === topicKey ? { ...cur, questions: [...cur.questions, added] } : cur
+        );
+        return null;
+      } catch (err) {
+        return messageOf(err);
+      }
+    },
+    [topic, topicKey]
+  );
+
+  /** Admin: removes a shared question for everyone (a learner who worked on it keeps it). Returns an error to show, or null. */
+  const unshareQuestion = useCallback(
+    async (id: number): Promise<string | null> => {
+      try {
+        await removeSharedQuestion(id);
+        setSharedLoaded((cur) =>
+          cur && cur.key === topicKey
+            ? { ...cur, questions: cur.questions.filter((q) => q.id !== id) }
+            : cur
+        );
+        return null;
+      } catch (err) {
+        return messageOf(err);
+      }
+    },
+    [topicKey]
   );
 
   // ── Moving around ─────────────────────────────────────────────────────────
@@ -840,6 +954,9 @@ export function useGuided(topic: TopicRef | null) {
       appendQuestions,
       addPhase,
       importPath,
+      addOwn,
+      shareQuestion,
+      unshareQuestion,
       select,
       toggleOpen,
       setOpen,
@@ -870,6 +987,9 @@ export function useGuided(topic: TopicRef | null) {
       appendQuestions,
       addPhase,
       importPath,
+      addOwn,
+      shareQuestion,
+      unshareQuestion,
       select,
       toggleOpen,
       setOpen,
@@ -895,7 +1015,12 @@ export function useGuided(topic: TopicRef | null) {
     ]
   );
 
-  return { ...store, busy, errors, runs, stage, actions, openedByUser };
+  const sharedInfo = useMemo(
+    () => ({ questions: shared?.questions ?? [], canShare: !!shared?.canShare }),
+    [shared]
+  );
+
+  return { ...store, busy, errors, runs, stage, actions, openedByUser, shared: sharedInfo };
 }
 
 export type Guided = ReturnType<typeof useGuided>;

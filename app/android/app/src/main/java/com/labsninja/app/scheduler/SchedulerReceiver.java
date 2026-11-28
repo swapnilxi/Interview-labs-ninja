@@ -13,6 +13,23 @@ public class SchedulerReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (SchedulerAlarms.ACTION_REFRESH.equals(intent.getAction())) {
+            Context appCtx = context.getApplicationContext();
+            PendingResult pending = goAsync();
+            new Thread(
+                () -> {
+                    try {
+                        TaskRefresh.run(appCtx);
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "Task refresh failed", e);
+                    } finally {
+                        pending.finish();
+                    }
+                },
+                "LabNinjaTaskRefresh"
+            ).start();
+            return;
+        }
         if (!SchedulerAlarms.ACTION_FIRE.equals(intent.getAction())) return;
         String key = intent.getStringExtra(SchedulerAlarms.EXTRA_KEY);
         if (key == null) return;

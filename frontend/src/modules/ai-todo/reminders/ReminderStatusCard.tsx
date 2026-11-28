@@ -4,7 +4,12 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import FlatIcon from '@/components/ui/FlatIcon';
 import { toast } from '@/lib/ui/toast';
-import { getNativeReminderStatus, isNativeApp } from '@/lib/reminders/nativeReminders';
+import {
+  getNativeReminderStatus,
+  isNativeApp,
+  requestBatteryExemption,
+  type NativeReminderStatus,
+} from '@/lib/reminders/nativeReminders';
 import {
   browserPermission,
   enableBrowserNotifications,
@@ -39,13 +44,28 @@ export default function ReminderStatusCard() {
   const [permission, setPermission] = useState<ReturnType<typeof browserPermission>>('default');
   const [device, setDevice] = useState<DeviceKind>('desktop');
   const [busy, setBusy] = useState(false);
-  const [native, setNative] = useState<{ notifications: boolean; exactAlarms: boolean } | null>(null);
+  const [native, setNative] = useState<NativeReminderStatus | null>(null);
 
   useEffect(() => {
     setPermission(browserPermission());
     setDevice(detectDevice());
-    if (isNativeApp()) void getNativeReminderStatus().then(setNative);
+    if (!isNativeApp()) return;
+    const refresh = () => void getNativeReminderStatus().then(setNative);
+    refresh();
+    // Back from Android's settings dialog (battery, alarms): show the new state.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
+
+  const allowBackground = async () => {
+    setBusy(true);
+    await requestBatteryExemption();
+    setNative(await getNativeReminderStatus());
+    setBusy(false);
+  };
 
   const on = native ? native.notifications : prefs.browser && permission === 'granted';
 
@@ -77,15 +97,26 @@ export default function ReminderStatusCard() {
 
   let state: { tone: 'on' | 'off' | 'warn'; title: string; body: string };
   if (native) {
-    state = native.notifications
-      ? {
-          tone: native.exactAlarms ? 'on' : 'warn',
-          title: native.exactAlarms ? 'On: phone alarms' : 'On, but alarms may be late',
-          body: native.exactAlarms
-            ? 'Each reminder is set as an alarm on this phone, so it rings at its time even with the app closed.'
-            : 'Allow “Alarms & reminders” for LabNinja in the phone’s app settings so reminders fire on time.',
-        }
-      : { tone: 'off', title: 'Off on this device', body: 'Allow notifications for LabNinja in the phone’s app settings.' };
+    const restricted = native.batteryUnrestricted === false;
+    state = !native.notifications
+      ? { tone: 'off', title: 'Off on this device', body: 'Allow notifications for LabNinja in the phone’s app settings.' }
+      : !native.exactAlarms
+        ? {
+            tone: 'warn',
+            title: 'On, but alarms may be late',
+            body: 'Allow “Alarms & reminders” for LabNinja in the phone’s app settings so reminders fire on time.',
+          }
+        : restricted
+          ? {
+              tone: 'warn',
+              title: 'On, but the battery saver can delay them',
+              body: 'Android is optimising LabNinja’s battery use, which can hold reminders back. Allow it to run in the background.',
+            }
+          : {
+              tone: 'on',
+              title: 'On: phone alarms',
+              body: 'Each reminder is set as an alarm on this phone, so it rings at its time even with the app closed.',
+            };
   } else if (device === 'iphone-browser') {
     state = {
       tone: 'warn',
@@ -121,6 +152,17 @@ export default function ReminderStatusCard() {
           <button type="button" onClick={() => void turnOn()} disabled={busy} className="todo-btn todo-btn-primary h-10 px-3.5 text-sm">
             <Icon name="BellAlertIcon" size={16} />
             Turn on notifications
+          </button>
+        )}
+        {native?.notifications && native.batteryUnrestricted === false && (
+          <button
+            type="button"
+            onClick={() => void allowBackground()}
+            disabled={busy}
+            className="todo-btn todo-btn-primary h-10 px-3.5 text-sm"
+          >
+            <Icon name="BoltIcon" size={16} />
+            Allow in background
           </button>
         )}
         {on && (

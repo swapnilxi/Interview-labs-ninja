@@ -128,3 +128,91 @@ def delete_state(user_id: int, lab: str, topic_id: str, subtopic_id: str) -> Non
         conn.commit()
     finally:
         conn.close()
+
+
+# ── Questions an admin shared with everyone on a page ─────────────────────────
+
+MAX_SHARED_QUESTIONS = 40
+
+
+def _shared_row(row: Any) -> dict:
+    return {
+        "id": row[0],
+        "title": row[1],
+        "objective": row[2],
+        "kind": row[3],
+        "difficulty": row[4],
+        "createdAt": row[5],
+    }
+
+
+def list_shared_questions(lab: str, topic_id: str, subtopic_id: str) -> list:
+    """The page's shared questions, oldest first."""
+    conn = sqlite3.connect(get_db_path())
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, title, objective, kind, difficulty, created_at FROM guided_practice_shared_questions
+            WHERE lab_name = ? AND topic_id = ? AND subtopic_id = ? ORDER BY id ASC
+            """,
+            (lab, topic_id, subtopic_id),
+        ).fetchall()
+        return [_shared_row(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def add_shared_question(
+    user_id: int,
+    lab: str,
+    topic_id: str,
+    subtopic_id: str,
+    title: str,
+    objective: str,
+    kind: str,
+    difficulty: str,
+) -> Any:
+    """Add one; returns the new question, "full" when the page has MAX_SHARED_QUESTIONS, or "duplicate" for a title it has."""
+    conn = sqlite3.connect(get_db_path())
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        titles = [
+            r[0]
+            for r in conn.execute(
+                "SELECT title FROM guided_practice_shared_questions WHERE lab_name = ? AND topic_id = ? AND subtopic_id = ?",
+                (lab, topic_id, subtopic_id),
+            ).fetchall()
+        ]
+        if len(titles) >= MAX_SHARED_QUESTIONS:
+            conn.rollback()
+            return "full"
+        if title.lower() in {t.lower() for t in titles}:
+            conn.rollback()
+            return "duplicate"
+        cur = conn.execute(
+            """
+            INSERT INTO guided_practice_shared_questions
+                (lab_name, topic_id, subtopic_id, title, objective, kind, difficulty, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (lab, topic_id, subtopic_id, title, objective, kind, difficulty, user_id),
+        )
+        row = conn.execute(
+            "SELECT id, title, objective, kind, difficulty, created_at FROM guided_practice_shared_questions WHERE id = ?",
+            (cur.lastrowid,),
+        ).fetchone()
+        conn.commit()
+        return _shared_row(row)
+    finally:
+        conn.close()
+
+
+def delete_shared_question(question_id: int) -> bool:
+    """Remove a shared question; False when there was none with that id."""
+    conn = sqlite3.connect(get_db_path())
+    try:
+        changes = conn.execute("DELETE FROM guided_practice_shared_questions WHERE id = ?", (question_id,)).rowcount
+        conn.commit()
+        return changes > 0
+    finally:
+        conn.close()
