@@ -61,6 +61,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Android 13+: exact alarms for a reminders app, granted at install and never switched off behind the user's
+         back (SCHEDULE_EXACT_ALARM is denied by default on 14+, which made reminders minutes late). Fine outside Play. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- "Stop optimising battery usage?" (SchedulerPlugin.requestBatteryExemption): battery savers delay alarms. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Microphone for the site's voice input (task capture, dictation, LMS voice tutor). A page's getUserMedia /
          SpeechRecognition reaches Capacitor's BridgeWebChromeClient.onPermissionRequest, which asks Android for these

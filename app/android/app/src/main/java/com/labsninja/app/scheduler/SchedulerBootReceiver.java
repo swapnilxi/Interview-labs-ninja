@@ -17,11 +17,14 @@ public class SchedulerBootReceiver extends BroadcastReceiver {
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
             SchedulerAlarms.rearmStored(context.getApplicationContext(), true);
+            // Reminders made on other devices while the phone was off: fetch them soon.
+            if (SchedulerStore.tasksOn(context)) SchedulerAlarms.armRefresh(context.getApplicationContext(), 60_000);
         } else if (
             Intent.ACTION_MY_PACKAGE_REPLACED.equals(action) ||
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action)
         ) {
             SchedulerAlarms.rearmStored(context.getApplicationContext(), false);
+            if (SchedulerStore.tasksOn(context)) SchedulerAlarms.armRefresh(context.getApplicationContext(), 60_000);
         }
     }
 }

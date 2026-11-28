@@ -156,3 +156,106 @@ export function deleteState(
     );
   });
 }
+
+// ── Questions an admin shared with everyone on a page ─────────────────────────
+
+export const MAX_SHARED_QUESTIONS = 40;
+
+export interface SharedQuestion {
+  id: number;
+  title: string;
+  objective: string;
+  kind: string;
+  difficulty: string;
+  createdAt: string;
+}
+
+const SHARED_COLUMNS = 'id, title, objective, kind, difficulty, created_at';
+
+function sharedRow(r: Record<string, unknown>): SharedQuestion {
+  return {
+    id: Number(r.id),
+    title: String(r.title),
+    objective: String(r.objective),
+    kind: String(r.kind),
+    difficulty: String(r.difficulty),
+    createdAt: String(r.created_at),
+  };
+}
+
+export function isAdminUser(userId: number): boolean {
+  return withGuidedDb((db) => {
+    const role = db.get<{ role?: string }>('SELECT role FROM users WHERE id = ?', userId)?.role;
+    return role === 'admin' || role === 'superadmin';
+  });
+}
+
+/** The page's shared questions, oldest first. */
+export function listSharedQuestions(
+  lab: GuidedLab,
+  topicId: string,
+  subtopicId: string
+): SharedQuestion[] {
+  return withGuidedDb((db) =>
+    db
+      .all(
+        `SELECT ${SHARED_COLUMNS} FROM guided_practice_shared_questions
+         WHERE lab_name = ? AND topic_id = ? AND subtopic_id = ? ORDER BY id ASC`,
+        lab,
+        topicId,
+        subtopicId
+      )
+      .map(sharedRow)
+  );
+}
+
+/** Add one; returns the new question, 'full' when the page has MAX_SHARED_QUESTIONS, or 'duplicate' for a title it has. */
+export function addSharedQuestion(
+  userId: number,
+  lab: GuidedLab,
+  topicId: string,
+  subtopicId: string,
+  q: { title: string; objective: string; kind: string; difficulty: string }
+): SharedQuestion | 'full' | 'duplicate' {
+  return withGuidedDb((db) =>
+    db.transaction(() => {
+      const titles = db
+        .all(
+          `SELECT title FROM guided_practice_shared_questions
+           WHERE lab_name = ? AND topic_id = ? AND subtopic_id = ?`,
+          lab,
+          topicId,
+          subtopicId
+        )
+        .map((r) => String(r.title).toLowerCase());
+      if (titles.length >= MAX_SHARED_QUESTIONS) return 'full' as const;
+      if (titles.includes(q.title.toLowerCase())) return 'duplicate' as const;
+      const { lastInsertRowid } = db.run(
+        `INSERT INTO guided_practice_shared_questions
+           (lab_name, topic_id, subtopic_id, title, objective, kind, difficulty, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        lab,
+        topicId,
+        subtopicId,
+        q.title,
+        q.objective,
+        q.kind,
+        q.difficulty,
+        userId
+      );
+      return sharedRow(
+        db.get(
+          `SELECT ${SHARED_COLUMNS} FROM guided_practice_shared_questions WHERE id = ?`,
+          lastInsertRowid
+        ) as Record<string, unknown>
+      );
+    })
+  );
+}
+
+/** Remove a shared question; false when there was none with that id. */
+export function deleteSharedQuestion(id: number): boolean {
+  return withGuidedDb(
+    (db) => db.run('DELETE FROM guided_practice_shared_questions WHERE id = ?', id).changes > 0
+  );
+}

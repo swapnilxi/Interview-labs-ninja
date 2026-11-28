@@ -30,4 +30,22 @@ export function ensureGuidedPracticeSchema(db: TodoDb): void {
     );
     CREATE INDEX IF NOT EXISTS idx_guided_practice_state_user ON guided_practice_state(user_id, lab_name);
   `);
+  // Questions an admin added for everyone on one page (lab, topic, subtopic). Each learner's browser merges them into its own
+  // document as a phase at the top of the path ("Added for everyone"); a learner's own questions stay in their document.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS guided_practice_shared_questions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lab_name TEXT NOT NULL DEFAULT 'dsa',
+      topic_id TEXT NOT NULL,
+      subtopic_id TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      objective TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'concept',
+      difficulty TEXT NOT NULL DEFAULT 'medium',
+      created_by INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_guided_practice_shared_page
+      ON guided_practice_shared_questions(lab_name, topic_id, subtopic_id);
+  `);
 }

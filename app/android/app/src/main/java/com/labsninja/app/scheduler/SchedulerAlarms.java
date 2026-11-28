@@ -22,6 +22,9 @@ final class SchedulerAlarms {
 
     static final String ACTION_FIRE = "com.labsninja.app.scheduler.FIRE";
     static final String EXTRA_KEY = "key";
+    /** TaskRefresh's periodic wake-up (fetch the task list, re-arm reminders made on other devices). */
+    static final String ACTION_REFRESH = "com.labsninja.app.scheduler.REFRESH";
+    private static final int REFRESH_REQUEST = 0x4c4e5246;
 
     /** Android allows 500 pending alarms per app, shared with @capacitor/local-notifications: stay well under it. */
     private static final int MAX_ALARMS = 300;
@@ -31,8 +34,8 @@ final class SchedulerAlarms {
     private SchedulerAlarms() {}
 
     /**
-     * Exact alarms need the user's "Alarms & reminders" grant on Android 12+ (denied by default for new installs on
-     * 14+). Without it, alarms still fire, just possibly some minutes late in Doze.
+     * Exact alarms need "Alarms & reminders" on Android 12: USE_EXACT_ALARM (manifest) grants it for good on 13+, while
+     * on 12 it is SCHEDULE_EXACT_ALARM, which the user can switch off. Without it, alarms still fire, possibly late.
      */
     static boolean exactAllowed(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true;
@@ -76,6 +79,32 @@ final class SchedulerAlarms {
      * late in Doze, so cancelling it would lose the job. After a reboot there is no such alarm any more (keepLate false).
      * Any stored key left out is cancelled.
      */
+    /**
+     * reconcile() for one group of keys (task reminders, or everything else), leaving the other group's alarms alone.
+     * Returns the whole list to store: the other group's jobs as they were, then the reconciled ones.
+     */
+    static List<Job> reconcileGroup(
+        Context ctx,
+        Map<String, Job> stored,
+        Collection<Job> wanted,
+        boolean tasks,
+        boolean keepLate
+    ) {
+        Map<String, Job> group = new java.util.LinkedHashMap<>();
+        List<Job> others = new ArrayList<>();
+        for (Job job : stored.values()) {
+            if (SchedulerStore.isTaskKey(job.key) == tasks) group.put(job.key, job);
+            else others.add(job);
+        }
+        List<Job> mine = new ArrayList<>();
+        for (Job job : wanted) {
+            if (SchedulerStore.isTaskKey(job.key) == tasks) mine.add(job);
+        }
+        List<Job> all = new ArrayList<>(others);
+        all.addAll(reconcile(ctx, group, mine, keepLate));
+        return all;
+    }
+
     static List<Job> reconcile(Context ctx, Map<String, Job> stored, Collection<Job> wanted, boolean keepLate) {
         long now = System.currentTimeMillis();
         List<Job> keep = armAll(ctx, upcoming(wanted, now));
@@ -107,7 +136,9 @@ final class SchedulerAlarms {
         try {
             if (exact) {
                 try {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, job.at, pi);
+                    // An alarm clock, not setExactAndAllowWhileIdle: Doze and most makers' battery savers hold
+                    // allow-while-idle alarms back (at most one per app every several minutes), never an alarm clock.
+                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(job.at, openApp(ctx)), pi);
                     return true;
                 } catch (SecurityException revoked) {
                     /* the grant was withdrawn after the check: fall back to an inexact alarm */
@@ -120,6 +151,37 @@ final class SchedulerAlarms {
             Log.w(TAG, "Could not set an alarm: " + e);
             return false;
         }
+    }
+
+    /** What the system's "next alarm" UI opens: the app. */
+    private static PendingIntent openApp(Context ctx) {
+        Intent intent = new Intent(ctx, com.labsninja.app.MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(ctx, REFRESH_REQUEST, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /**
+     * The next TaskRefresh run, about {@code delayMs} from now. Inexact on purpose (it only picks up reminders made on
+     * another device); allow-while-idle so Doze still lets it run, with a short network window.
+     */
+    static void armRefresh(Context ctx, long delayMs) {
+        AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        try {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMs, refreshIntent(ctx));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Could not set the refresh alarm: " + e);
+        }
+    }
+
+    static void cancelRefresh(Context ctx) {
+        AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        PendingIntent pi = refreshIntent(ctx);
+        if (am != null) am.cancel(pi);
+    }
+
+    private static PendingIntent refreshIntent(Context ctx) {
+        Intent intent = new Intent(ctx, SchedulerReceiver.class).setAction(ACTION_REFRESH);
+        return PendingIntent.getBroadcast(ctx, REFRESH_REQUEST, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     /**

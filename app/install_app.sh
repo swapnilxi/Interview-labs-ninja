@@ -334,6 +334,7 @@ ok "Installed"
 adbp shell pm grant --user 0 "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 && ok "Notification permission granted" || warn "Could not pre-grant notifications (the app will ask)."
 adbp shell pm grant --user 0 "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1 && ok "Microphone permission granted (voice input)" || warn "Could not pre-grant the microphone (the app asks on first use; or Settings -> Apps -> LabNinja -> Permissions)."
 adbp shell appops set --user 0 "$PKG" SCHEDULE_EXACT_ALARM allow >/dev/null 2>&1 && ok "Exact-alarm permission allowed (reminders fire on time)" || warn "Could not allow exact alarms (Settings -> Apps -> LabNinja -> Alarms & reminders)."
+adbp shell dumpsys deviceidle whitelist +"$PKG" >/dev/null 2>&1 && ok "Battery optimisation off for the app (Doze can't hold reminders back)" || warn "Could not turn off battery optimisation (Settings -> Apps -> LabNinja -> Battery -> Unrestricted)."
 
 mkdir -p "$(dirname "$STATE_FILE")"
 { grep -vE "^$SERIAL " "$STATE_FILE" 2>/dev/null || true; echo "$SERIAL $FP $(date +%Y-%m-%dT%H:%M:%S) $URL"; } > "$STATE_FILE.tmp" && mv "$STATE_FILE.tmp" "$STATE_FILE"

@@ -1,17 +1,64 @@
 /**
  * Native Android reminders (Capacitor shell, see capacitor.config.ts).
  *
- * Inside the Android app, every task reminder is registered with the OS as an exact alarm
- * (@capacitor/local-notifications -> AlarmManager). The phone fires it at `remind_at` with the app closed, offline
+ * Inside the Android app, every task reminder is registered with the OS as an exact alarm. An app build with the native
+ * scheduler v2 (app/android/.../scheduler/, `syncTasks`) takes them itself: alarm-clock alarms (never held back by Doze
+ * or battery savers) plus a native refresh every ~20 minutes that fetches the task list, so a reminder set on another
+ * device rings on the phone without opening the app. Older builds fall back to @capacitor/local-notifications. The phone fires it at `remind_at` with the app closed, offline
  * and no server involved, so no cron/sweeper is needed. `syncNativeReminders` mirrors the task list: call it with
  * the current tasks whenever they change (the reminder engine does).
  *
  * In a normal browser every function here is a no-op.
  */
 
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/local-notifications';
 import type { Task } from '@/lib/services/todoService';
+import { getToken } from '@/lib/auth/tokenStore';
+import { resolveApiBaseUrl } from '@/lib/http/apiClient';
+
+interface TaskJob {
+  key: string;
+  scheduleId: number;
+  kind: 'task';
+  at: number;
+  scheduledFor: string;
+  title: string;
+  body: string;
+  href: string;
+}
+
+interface NativeTaskPlugin {
+  syncTasks(options: {
+    origin: string;
+    apiBase: string;
+    token: string | null;
+    enabled: boolean;
+    jobs: TaskJob[];
+  }): Promise<{ scheduled: number; exact: boolean }>;
+  status(): Promise<{ version?: number; exact: boolean; unrestricted?: boolean }>;
+  batteryStatus(): Promise<{ unrestricted: boolean }>;
+  requestBatteryExemption(): Promise<{ unrestricted: boolean }>;
+}
+
+const NativeTasks = registerPlugin<NativeTaskPlugin>('LabNinjaScheduler');
+let nativeV2: Promise<boolean> | null = null;
+
+/** Whether this app build takes task reminders itself (scheduler v2). Asked once per page load. */
+function hasNativeTasks(): Promise<boolean> {
+  if (!nativeV2) {
+    nativeV2 = (async () => {
+      try {
+        if (!Capacitor.isPluginAvailable('LabNinjaScheduler')) return false;
+        const st = await NativeTasks.status();
+        return (st.version ?? 1) >= 2;
+      } catch {
+        return false;
+      }
+    })();
+  }
+  return nativeV2;
+}
 
 /** Android keeps ~500 pending alarms per app; stay well below it (soonest first). */
 const MAX_ALARMS = 100;
@@ -61,6 +108,27 @@ export interface NativeReminderStatus {
   notifications: boolean;
   /** Android 12+: without this, alarms may fire minutes late. */
   exactAlarms: boolean;
+  /** Battery optimisation is off for the app (null = this app build can't tell). */
+  batteryUnrestricted: boolean | null;
+}
+
+async function batteryUnrestricted(): Promise<boolean | null> {
+  if (!(await hasNativeTasks())) return null;
+  try {
+    return (await NativeTasks.batteryStatus()).unrestricted;
+  } catch {
+    return null;
+  }
+}
+
+/** Opens Android's "Stop optimising battery usage?" dialog. Resolves the new state (null = not supported). */
+export async function requestBatteryExemption(): Promise<boolean | null> {
+  if (!isNativeApp() || !(await hasNativeTasks())) return null;
+  try {
+    return (await NativeTasks.requestBatteryExemption()).unrestricted;
+  } catch {
+    return null;
+  }
 }
 
 export async function getNativeReminderStatus(): Promise<NativeReminderStatus | null> {
@@ -71,6 +139,7 @@ export async function getNativeReminderStatus(): Promise<NativeReminderStatus | 
     return {
       notifications: perm.display === 'granted',
       exactAlarms: exact.exact_alarm === 'granted',
+      batteryUnrestricted: await batteryUnrestricted(),
     };
   } catch {
     return null;
@@ -89,6 +158,7 @@ export async function enableNativeReminders(): Promise<NativeReminderStatus | nu
     return {
       notifications: perm.display === 'granted',
       exactAlarms: exact.exact_alarm === 'granted',
+      batteryUnrestricted: await batteryUnrestricted(),
     };
   } catch {
     return null;
@@ -99,7 +169,56 @@ function signature(task: Task): string {
   return `${task.title}|${task.remind_at}`;
 }
 
-async function doSync(tasks: Task[]) {
+/** The phone's task alarms: open tasks with a future reminder, soonest first. Same rule as TaskRefresh.java. */
+function buildTaskJobs(tasks: Task[]): TaskJob[] {
+  const now = Date.now();
+  return tasks
+    .filter((t) => t.remind_at && t.status !== 'done' && t.status !== 'not_done')
+    .map((t) => ({ task: t, at: Date.parse(t.remind_at as string) }))
+    .filter(({ at }) => !Number.isNaN(at) && at > now + 1000)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, MAX_ALARMS)
+    .map(({ task, at }) => ({
+      key: `task:${task.id}@${task.remind_at}`,
+      scheduleId: task.id,
+      kind: 'task' as const,
+      at,
+      scheduledFor: task.remind_at as string,
+      title: task.title,
+      body: 'Reminder · due now',
+      href: `/ai-todo?tab=today&task=${task.id}`,
+    }));
+}
+
+let movedOffLocalNotifications = false;
+
+async function doNativeSync(tasks: Task[], enabled: boolean) {
+  await NativeTasks.syncTasks({
+    origin: window.location.origin,
+    apiBase: resolveApiBaseUrl() || window.location.origin,
+    token: getToken(),
+    enabled,
+    jobs: enabled ? buildTaskJobs(tasks) : [],
+  });
+  // Alarms an older build left with @capacitor/local-notifications would ring a second time: drop them once.
+  if (!movedOffLocalNotifications) {
+    movedOffLocalNotifications = true;
+    try {
+      const { notifications: pending } = await LocalNotifications.getPending();
+      const old = pending.filter((p) => (p.extra as { sig?: string } | undefined)?.sig);
+      if (old.length) await LocalNotifications.cancel({ notifications: old.map((p) => ({ id: p.id })) });
+    } catch {
+      /* nothing pending */
+    }
+  }
+}
+
+async function doSync(tasks: Task[], enabled: boolean) {
+  if (await hasNativeTasks()) {
+    await doNativeSync(tasks, enabled);
+    return;
+  }
+  if (!enabled) tasks = [];
   ensureTapListener();
   const perm = await LocalNotifications.checkPermissions();
   if (perm.display !== 'granted') return; // user hasn't allowed notifications yet (Settings -> enable)
@@ -143,11 +262,14 @@ async function doSync(tasks: Task[]) {
   if (toSchedule.length) await LocalNotifications.schedule({ notifications: toSchedule });
 }
 
-/** Makes the phone's pending alarms match `tasks`. Serialized, never throws. */
-export function syncNativeReminders(tasks: Task[]): Promise<void> {
+/**
+ * Makes the phone's pending alarms match `tasks`. `enabled` false (task reminders switched off) clears them and stops
+ * the native refresh. Serialized, never throws.
+ */
+export function syncNativeReminders(tasks: Task[], enabled = true): Promise<void> {
   if (!isNativeApp()) return Promise.resolve();
   const run = chain
-    .then(() => doSync(tasks))
+    .then(() => doSync(tasks, enabled))
     .catch((err) => console.warn('Native reminder sync failed:', err));
   chain = run;
   return run as Promise<void>;

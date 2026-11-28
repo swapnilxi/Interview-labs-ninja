@@ -5,6 +5,8 @@
  * texts match the Python so both backends answer alike -- keep the two in sync.
  *
  *   GET/PUT/DELETE /state, GET /summary      the learner's saved path and progress for one DSA page
+ *   GET/POST /shared-questions, DELETE /shared-questions/:id
+ *                                            questions an admin added for everyone on a page (writes: admin only)
  *   POST /curriculum | /outline | /phase | /question | /breakdown | /deeper | /tutor | /star
  *                                            build a prompt (prompts.ts), run it with the model chosen in Config
  *                                            and return the raw answer: the browser parses it
@@ -13,7 +15,17 @@
 import { callAIText, resolveModel } from '../ai';
 import { aiSettings, HttpError, type Row } from '../todo/_shared';
 import type { TodoRoute } from '../todo/router';
-import { deleteState, fetchState, fetchSummary, saveState } from './db';
+import {
+  addSharedQuestion,
+  deleteSharedQuestion,
+  deleteState,
+  fetchState,
+  fetchSummary,
+  isAdminUser,
+  listSharedQuestions,
+  MAX_SHARED_QUESTIONS,
+  saveState,
+} from './db';
 import {
   buildBreakdownPrompt,
   buildCurriculumPrompt,
@@ -260,6 +272,10 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], name: st
 
 // ── Routes ──────────────────────────────────────────────────────────────────
 
+const ADMIN_ONLY = 'Only an admin can add a question for everyone.';
+const SHARED_KINDS = ['concept', 'implementation', 'algorithm', 'scenario'] as const;
+const SHARED_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+
 export const routes: TodoRoute[] = [
   {
     method: 'GET',
@@ -332,6 +348,61 @@ export const routes: TodoRoute[] = [
       return row
         ? { exists: true, summary: row.summary, updatedAt: row.updatedAt }
         : { exists: false, summary: null, updatedAt: null };
+    },
+  },
+  {
+    // The questions an admin added for everyone on this page, and whether the caller may add more.
+    method: 'GET',
+    path: '/shared-questions',
+    handler: ({ userId, query }) => {
+      const { lab, topicId, subtopicId } = queryPage(query);
+      return {
+        questions: listSharedQuestions(lab, topicId, subtopicId),
+        canShare: isAdminUser(userId),
+      };
+    },
+  },
+  {
+    method: 'POST',
+    path: '/shared-questions',
+    handler: async ({ userId, json }) => {
+      const body = await readBody(json);
+      const lab = oneOf(body.lab, GUIDED_LABS, 'lab', 'dsa');
+      const topicId = strField(body, 'topic_id', 200, { min: 1 });
+      const subtopicId = strField(body, 'subtopic_id', 200, { def: '' });
+      const rawTitle = strField(body, 'title', 400, { min: 1 });
+      const objective = strField(body, 'objective', 800, { def: '' }).trim();
+      const kind = oneOf(body.kind, SHARED_KINDS, 'kind', 'concept');
+      const difficulty = oneOf(body.difficulty, SHARED_DIFFICULTIES, 'difficulty', 'medium');
+      if (!isAdminUser(userId)) throw new HttpError(403, ADMIN_ONLY);
+      const title = rawTitle.trim();
+      if (!title) throw new HttpError(422, 'Write the question first.');
+      const added = addSharedQuestion(userId, lab, topicId, subtopicId, {
+        title,
+        objective,
+        kind,
+        difficulty,
+      });
+      if (added === 'full') {
+        throw new HttpError(
+          409,
+          `This page already has ${MAX_SHARED_QUESTIONS} questions for everyone.`
+        );
+      }
+      if (added === 'duplicate')
+        throw new HttpError(409, 'This question is already shared on this page.');
+      return added;
+    },
+  },
+  {
+    method: 'DELETE',
+    path: '/shared-questions/:question_id',
+    handler: ({ userId, params }) => {
+      const raw = params.question_id ?? '';
+      if (!/^-?\d+$/.test(raw)) throw new HttpError(422, "Path 'question_id' must be an integer");
+      if (!isAdminUser(userId)) throw new HttpError(403, ADMIN_ONLY);
+      if (!deleteSharedQuestion(Number(raw))) throw new HttpError(404, 'Shared question not found');
+      return { ok: true };
     },
   },
   {
