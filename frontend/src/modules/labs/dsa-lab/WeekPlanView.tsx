@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { toast } from '@/lib/ui/toast';
 import { DoneMark } from '@/modules/labs/common/LabProgressUi';
 import { useLabProgress } from '@/modules/labs/common/useLabProgress';
+import { sendDsaPlanNativeTest, syncDsaPlanNotification } from '@/lib/reminders/nativeReminders';
 import AutoOrganizerWizard from './AutoOrganizerWizard';
 import PlanProfileMenu from './PlanProfileMenu';
 import type { DSATopic } from './types';
@@ -23,6 +24,22 @@ import {
   weekTheme,
   type SprintLength,
 } from './weekPlan';
+import {
+  computeQuestionDates,
+  formatDateLabel,
+  formatDateRange,
+  formatDateShort,
+  orderedPlanTopicIds,
+  readWeekSchedule,
+  saveTodayPlanSnapshot,
+  skipDateInSchedule,
+  subscribeWeekSchedule,
+  todayDateKey,
+  triggerDsaPlanAlert,
+  unskipDateInSchedule,
+  writeWeekSchedule,
+  type DsaWeekSchedule,
+} from './weekSchedule';
 
 /** Which Organize button opened the organizer: Back returns focus to it (DSALabModule finds it by `data-organize-trigger`). */
 export type OrganizeTrigger = 'header' | 'toolbar';
@@ -73,20 +90,27 @@ function WeekSelect({
   );
 }
 
-/** One question: name (opens it), pattern and LeetCode number, difficulty, done mark and the week select. */
+/** One question: name (opens it), pattern and LeetCode number, scheduled date, skip button, difficulty, done mark and the week select. */
 function QuestionRow({
   topic,
   week,
   counts,
+  scheduledDate,
+  todayKey,
   onOpen,
   onMove,
+  onSkipDay,
 }: {
   topic: DSATopic;
   week: number | null;
   counts: number[];
+  scheduledDate?: string;
+  todayKey?: string;
   onOpen: (id: string) => void;
   onMove: (topic: DSATopic, week: number | null, from: HTMLElement) => void;
+  onSkipDay?: (dateKey: string) => void;
 }) {
+  const isToday = !!scheduledDate && scheduledDate === todayKey;
   return (
     <li className="todo-row flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 py-2.5">
       <div className="min-w-0 flex-1 basis-[11rem]">
@@ -103,7 +127,29 @@ function QuestionRow({
           <LcTag brief={topic.brief} className="flex-shrink-0" />
         </p>
       </div>
-      <div className="flex flex-shrink-0 items-center gap-2.5">
+      <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
+        {scheduledDate && (
+          <span
+            title={`Scheduled for ${scheduledDate}`}
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
+              isToday
+                ? 'lab-tint lab-ink'
+                : 'mix-bg-foreground/[0.06] text-muted-foreground'
+            }`}
+          >
+            {formatDateLabel(scheduledDate, todayKey)}
+          </span>
+        )}
+        {scheduledDate && onSkipDay && (
+          <button
+            type="button"
+            onClick={() => onSkipDay(scheduledDate)}
+            title={`Skip ${formatDateShort(scheduledDate)} and push remaining dates 1 day ahead`}
+            className="todo-focus rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:mix-bg-foreground/[0.06] hover:text-foreground"
+          >
+            Skip +1d
+          </button>
+        )}
         <DifficultyTag difficulty={topic.difficulty} />
         <DoneMark lab="dsa" topicId={topic.id} />
         <WeekSelect topic={topic} week={week} counts={counts} onMove={onMove} />
@@ -221,10 +267,13 @@ function WeekCard({
   counts,
   doneCount,
   canFill,
+  questionDates,
+  todayKey,
   onOpen,
   onMove,
   onFill,
   onOrganize,
+  onSkipDay,
 }: {
   week: number;
   label: string;
@@ -233,13 +282,19 @@ function WeekCard({
   counts: number[];
   doneCount: number;
   canFill: boolean;
+  questionDates?: Map<string, string>;
+  todayKey?: string;
   onOpen: (id: string) => void;
   onMove: (topic: DSATopic, week: number | null, from: HTMLElement) => void;
   onFill: (week: number) => void;
   onOrganize: () => void;
+  onSkipDay?: (dateKey: string) => void;
 }) {
   const full = count >= WEEK_CAP; // a full week is the goal, so it gets no warning colour
   const focus = label || weekTheme(questions.map((q) => q.category));
+  const firstDate = questions.length ? questionDates?.get(questions[0].id) : undefined;
+  const lastDate = questions.length ? questionDates?.get(questions[questions.length - 1].id) : undefined;
+  const rangeLabel = firstDate && lastDate ? formatDateRange(firstDate, lastDate) : null;
   return (
     <section
       id={`week-${week}`}
@@ -253,6 +308,11 @@ function WeekCard({
           <h4 id={`week-${week}-title`} className="flex-shrink-0 text-sm font-semibold lab-ink">
             Week {week}
           </h4>
+          {rangeLabel && (
+            <span className="flex-shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+              {rangeLabel}
+            </span>
+          )}
           {/* The week's focus is a name: it wraps instead of ending in an ellipsis. */}
           <span
             data-week-focus
@@ -318,8 +378,11 @@ function WeekCard({
               topic={t}
               week={week}
               counts={counts}
+              scheduledDate={questionDates?.get(t.id)}
+              todayKey={todayKey}
               onOpen={onOpen}
               onMove={onMove}
+              onSkipDay={onSkipDay}
             />
           ))}
         </ul>
@@ -355,6 +418,85 @@ export default function WeekPlanView({
   const { plan } = weekPlan;
 
   const byId = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
+  const profileId = weekPlan.activeProfile?.id ?? null;
+  const scheduleTick = useSyncExternalStore(
+    subscribeWeekSchedule,
+    () => JSON.stringify(readWeekSchedule(profileId)),
+    () => ''
+  );
+  const schedule: DsaWeekSchedule = useMemo(
+    () => readWeekSchedule(profileId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profileId, scheduleTick]
+  );
+  const todayKey = todayDateKey();
+
+  const knownIds = useMemo(() => new Set(topics.map((t) => t.id)), [topics]);
+  const orderedIds = useMemo(() => orderedPlanTopicIds(plan, knownIds), [plan, knownIds]);
+  const questionDates = useMemo(
+    () => computeQuestionDates(orderedIds, schedule),
+    [orderedIds, schedule]
+  );
+
+  // Keep today's scheduled question snapshot + native OS alarm in sync with the active schedule.
+  useEffect(() => {
+    const todayId = orderedIds.find((id) => questionDates.get(id) === todayKey) ?? orderedIds[0] ?? null;
+    const todayTopic = todayId ? byId.get(todayId) : undefined;
+    if (!todayTopic) {
+      saveTodayPlanSnapshot(null);
+      void syncDsaPlanNotification(null);
+      return;
+    }
+    const targetDate = questionDates.get(todayTopic.id) ?? todayKey;
+    saveTodayPlanSnapshot({
+      dateKey: targetDate,
+      topicId: todayTopic.id,
+      topicName: todayTopic.name,
+      profileId,
+    });
+    const [hh, mm] = schedule.notifyTime.split(':').map(Number);
+    const [y, m, d] = targetDate.split('-').map(Number);
+    const at = new Date(y, m - 1, d, hh, mm, 0, 0);
+    if (at.getTime() <= Date.now() + 1000) {
+      at.setDate(at.getDate() + 1);
+    }
+    void syncDsaPlanNotification({
+      enabled: schedule.notifyEnabled,
+      at,
+      dateKey: targetDate,
+      topicId: todayTopic.id,
+      topicName: todayTopic.name,
+      profileId,
+    });
+  }, [orderedIds, questionDates, todayKey, byId, profileId, schedule.notifyEnabled, schedule.notifyTime]);
+
+  const updateSchedule = (next: DsaWeekSchedule) => {
+    writeWeekSchedule(profileId, next);
+  };
+
+  const handleSkipDay = (dateKey: string) => {
+    const next = skipDateInSchedule(schedule, dateKey);
+    updateSchedule(next);
+    toast.success(`Skipped ${formatDateShort(dateKey)} — pushed remaining dates 1 day ahead.`, {
+      action: {
+        label: 'Undo',
+        onClick: () => updateSchedule(unskipDateInSchedule(next, dateKey)),
+      },
+    });
+  };
+
+  const handleTestNotification = () => {
+    const targetId = orderedIds.find((id) => questionDates.get(id) === todayKey) ?? orderedIds[0];
+    const targetTopic = targetId ? byId.get(targetId) : undefined;
+    if (!targetTopic) {
+      toast.info('Add at least one question to your plan to test notifications.');
+      return;
+    }
+    const dateKey = questionDates.get(targetTopic.id) ?? todayKey;
+    const alert = { dateKey, topicId: targetTopic.id, topicName: targetTopic.name, profileId };
+    triggerDsaPlanAlert(alert);
+    void sendDsaPlanNativeTest(alert);
+  };
   const counts = weekCounts(plan);
   const weeks = Array.from({ length: plan.weeks }, (_, i) => i + 1);
   const lists = weeks.map((w) =>
@@ -522,6 +664,65 @@ export default function WeekPlanView({
           </div>
           <PlanActions {...actions} />
         </div>
+
+        {/* Plan schedule: start date, daily reminder time, test notification, and skipped-days reset */}
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3.5 text-xs">
+          <label className="flex items-center gap-2 font-medium text-muted-foreground">
+            <span>Start date</span>
+            <input
+              type="date"
+              value={schedule.startDate}
+              onChange={(e) => {
+                if (e.target.value) updateSchedule({ ...schedule, startDate: e.target.value });
+              }}
+              className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
+            />
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5 font-medium text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={schedule.notifyEnabled}
+              onChange={(e) => updateSchedule({ ...schedule, notifyEnabled: e.target.checked })}
+              className="h-3.5 w-3.5 rounded border-border accent-primary"
+            />
+            <span>Daily reminder</span>
+          </label>
+          {schedule.notifyEnabled && (
+            <input
+              type="time"
+              aria-label="Daily reminder time"
+              value={schedule.notifyTime}
+              onChange={(e) => {
+                if (e.target.value) updateSchedule({ ...schedule, notifyTime: e.target.value });
+              }}
+              className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
+            />
+          )}
+          <button
+            type="button"
+            onClick={handleTestNotification}
+            className="todo-btn todo-btn-quiet h-7 px-2.5 text-xs"
+            title="Preview today's reminder notification with Do today / Skip (+1 day)"
+          >
+            <Icon name="BellAlertIcon" size={13} />
+            Test notification
+          </button>
+          {schedule.skippedDates.length > 0 && (
+            <span className="ml-auto flex items-center gap-2 text-muted-foreground">
+              <span className="tabular-nums">
+                {schedule.skippedDates.length}{' '}
+                {schedule.skippedDates.length === 1 ? 'day' : 'days'} skipped
+              </span>
+              <button
+                type="button"
+                onClick={() => updateSchedule({ ...schedule, skippedDates: [] })}
+                className="todo-focus rounded font-semibold lab-ink hover:underline"
+              >
+                Reset
+              </button>
+            </span>
+          )}
+        </div>
       </header>
 
       {weekPlan.error && (
@@ -612,10 +813,13 @@ export default function WeekPlanView({
                       counts={counts}
                       doneCount={progress.countDone(lists[w - 1].map((t) => t.id))}
                       canFill={lists[w - 1].length === 0 && pool.length > 0}
+                      questionDates={questionDates}
+                      todayKey={todayKey}
                       onOpen={onOpen}
                       onMove={moveTo}
                       onFill={fill}
                       onOrganize={() => openOrganizer(barShown ? 'toolbar' : 'header')}
+                      onSkipDay={handleSkipDay}
                     />
                   ))}
                 </div>

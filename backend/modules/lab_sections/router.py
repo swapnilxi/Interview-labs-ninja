@@ -673,7 +673,9 @@ class PageVideoIn(BaseModel):
     shape: Optional[Any] = None
     icon: Optional[Any] = None
     kind: Optional[Any] = None  # 'link' (default) or 'note'
-    body: Optional[Any] = None  # a note's markdown text
+    body: Optional[Any] = None  # a note's markdown text (or an attached file's text)
+    format: Optional[Any] = None  # a note's 'markdown' (default) or 'html'
+    file_name: Optional[Any] = None  # an attached .md/.html file's name ('' = typed)
 
 
 class PageVideoPatch(BaseModel):
@@ -684,6 +686,8 @@ class PageVideoPatch(BaseModel):
     shared: Optional[Any] = None
     icon: Optional[Any] = None
     body: Optional[Any] = None  # a note's text (refused on a link)
+    format: Optional[Any] = None  # a note's format (refused on a link)
+    file_name: Optional[Any] = None  # a note's attached file name (refused on a link)
 
 
 def _video_http_error(err: page_videos.VideoError) -> HTTPException:
@@ -717,6 +721,8 @@ async def add_page_video(payload: PageVideoIn, user_id: int = Depends(get_curren
             payload.icon,
             payload.kind,
             payload.body,
+            payload.format,
+            payload.file_name,
         )
     except page_videos.VideoError as err:
         raise _video_http_error(err)
@@ -727,7 +733,8 @@ async def update_page_video(video_id: int, payload: PageVideoPatch, user_id: int
     """Edit a link: title, preview image, shape and icon (the owner, or an admin on a shared one); audience (admin only)."""
     try:
         return page_videos.update_video(
-            user_id, video_id, payload.title, payload.preview_image, payload.shape, payload.shared, payload.icon, payload.body
+            user_id, video_id, payload.title, payload.preview_image, payload.shape, payload.shared, payload.icon, payload.body,
+            payload.format, payload.file_name,
         )
     except page_videos.VideoError as err:
         raise _video_http_error(err)

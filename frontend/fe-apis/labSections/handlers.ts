@@ -724,7 +724,9 @@ Be accurate and concrete. Use short paragraphs or "- " bullets, **bold** for key
         body.shape,
         body.icon,
         body.kind,
-        body.body
+        body.body,
+        body.format,
+        body.file_name
       );
     },
   },
@@ -742,7 +744,9 @@ Be accurate and concrete. Use short paragraphs or "- " bullets, **bold** for key
         body.shape,
         body.shared,
         body.icon,
-        body.body
+        body.body,
+        body.format,
+        body.file_name
       );
     },
   },

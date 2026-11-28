@@ -9,6 +9,7 @@ import { DifficultyTag, LcTag, Tag, difficultyDotClass, tagClass } from './ui';
 import { DoneMark, LabProgressSummary } from '@/modules/labs/common/LabProgressUi';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { wikiAnchor } from '@/modules/labs/common/WikiParts';
+import { downloadTopicsCsv } from '@/modules/labs/common/exportTopicsCsv';
 import { parseBrief } from './sectionContent';
 import type { DSATopic } from './types';
 
@@ -57,6 +58,7 @@ export default function WikiIndex({
         description="Pattern-wise interview preparation handbook"
         onOpenGuide={onOpenGuide}
         managementHref={managementHref}
+        onExportCsv={() => downloadTopicsCsv('dsa', 'DSA Lab', topics)}
         metrics={[
           { label: 'Patterns', value: grouped.length },
           { label: 'Topics', value: topics.length },

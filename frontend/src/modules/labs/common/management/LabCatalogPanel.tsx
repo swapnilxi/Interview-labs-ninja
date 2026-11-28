@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import { LAB_REVEAL } from '@/modules/labs/common/LabSidebarParts';
+import { downloadTopicsCsv, type ExportableLabTopic } from '@/modules/labs/common/exportTopicsCsv';
 import type { LabCatalog } from './useLabCatalog';
 import { manageHref, type LabManagementConfig, type ManagedTopic } from './types';
 
@@ -54,6 +55,22 @@ export default function LabCatalogPanel<T extends ManagedTopic>({
             className="todo-input todo-input-quiet w-full py-2 pl-10 pr-3 text-sm"
           />
         </div>
+        <button
+          type="button"
+          onClick={() =>
+            downloadTopicsCsv(
+              config.lab,
+              config.labName,
+              topics as unknown as ExportableLabTopic[]
+            )
+          }
+          disabled={topics.length === 0}
+          className="todo-btn todo-btn-secondary"
+          title={`Export ${topics.length} ${config.labName} topics as CSV`}
+        >
+          <Icon name="ArrowDownTrayIcon" size={14} />
+          Export CSV
+        </button>
         {config.can.addGroup && !adding && (
           <button
             type="button"
