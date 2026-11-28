@@ -1,12 +1,14 @@
 package com.labsninja.app;
 
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.annotation.Nullable;
 import com.getcapacitor.BridgeActivity;
+import com.labsninja.app.scheduler.SchedulerNotifier;
 import com.labsninja.app.scheduler.SchedulerPlugin;
 import com.labsninja.app.scheduler.SchedulerStore;
 import java.util.List;
@@ -38,12 +40,25 @@ public class MainActivity extends BridgeActivity {
         }
         // Normally a no-op: BridgeActivity.load() already passed the launch intent through onNewIntent below.
         openHref(getIntent());
+        maybeFireDebugNotifications(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         openHref(intent);
+        maybeFireDebugNotifications(intent);
+    }
+
+    /** Debug-only helper to test multiple native LabNinja notifications via ADB (`--ez labninja_test_notifications true`). */
+    private void maybeFireDebugNotifications(@Nullable Intent intent) {
+        if (intent == null) return;
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        if (!intent.getBooleanExtra("labninja_test_notifications", false)) return;
+        intent.removeExtra("labninja_test_notifications");
+        SchedulerNotifier.show(this, "debug-test-1", "DSA Practice Reminder", "Time to review Prefix Sum & Range Queries.", "/dsa-lab?topic=ps-range-sum-query");
+        SchedulerNotifier.show(this, "debug-test-2", "Daily Session Ready", "Your spaced-repetition questions are waiting.", "/daily-session");
+        SchedulerNotifier.show(this, "debug-test-3", "Task Due Soon", "Complete your scheduled study block.", "/ai-todo");
     }
 
     /**

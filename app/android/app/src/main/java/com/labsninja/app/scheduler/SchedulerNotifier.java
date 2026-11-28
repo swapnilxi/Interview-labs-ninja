@@ -15,7 +15,7 @@ import com.labsninja.app.MainActivity;
 import com.labsninja.app.R;
 
 /** Posts the scheduler's notifications. A tap opens MainActivity, which loads origin + href in the WebView. */
-final class SchedulerNotifier {
+public final class SchedulerNotifier {
 
     private static final String CHANNEL_ID = "scheduled-jobs";
     private static final String CHANNEL_NAME = "Scheduled jobs";
@@ -33,7 +33,7 @@ final class SchedulerNotifier {
 
     private SchedulerNotifier() {}
 
-    static void show(Context ctx, String key, String title, String text, String href) {
+    public static void show(Context ctx, String key, String title, String text, String href) {
         if (!allowed(ctx)) return;
         NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
         // No-op below Android 8 and when the channel exists (the user's own changes to it are kept).
