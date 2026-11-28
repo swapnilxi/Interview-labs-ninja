@@ -16,6 +16,7 @@ import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/loc
 import type { Task } from '@/lib/services/todoService';
 import { getToken } from '@/lib/auth/tokenStore';
 import { resolveApiBaseUrl } from '@/lib/http/apiClient';
+import { skipPlanDate } from '@/modules/labs/dsa-lab/weekSchedule';
 
 interface TaskJob {
   key: string;
@@ -94,12 +95,35 @@ async function ensureChannel() {
   channelReady = true;
 }
 
-/** Opens the task when a reminder is tapped (also fires for a tap that cold-started the app). */
+/** Reserved notification ID for the daily DSA Week Plan reminder (kept separate from task IDs). */
+const DSA_PLAN_NOTIFICATION_ID = 1_900_000_001;
+const DSA_PLAN_ACTION_TYPE = 'DSA_PLAN_ACTIONS';
+
+/** Opens the task (or handles DSA plan Do today / Skip) when a reminder is tapped or an action button is pressed. */
 function ensureTapListener() {
   if (tapListenerReady) return;
   tapListenerReady = true;
+  void LocalNotifications.registerActionTypes({
+    types: [
+      {
+        id: DSA_PLAN_ACTION_TYPE,
+        actions: [
+          { id: 'do_today', title: 'Do today' },
+          { id: 'skip_day', title: 'Skip (+1 day)' },
+        ],
+      },
+    ],
+  }).catch(() => {});
   void LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
-    const href = (event.notification.extra as { href?: string } | undefined)?.href;
+    const extra = event.notification.extra as
+      | { href?: string; dsaDateKey?: string; dsaProfileId?: number | null }
+      | undefined;
+    if (event.actionId === 'skip_day' && extra?.dsaDateKey) {
+      skipPlanDate(extra.dsaDateKey, extra.dsaProfileId ?? null);
+      window.location.assign('/dsa-lab?view=week');
+      return;
+    }
+    const href = extra?.href;
     if (href && href.startsWith('/')) window.location.assign(href);
   });
 }
@@ -237,8 +261,9 @@ async function doSync(tasks: Task[], enabled: boolean) {
   const { notifications: pending } = await LocalNotifications.getPending();
   const pendingById = new Map(pending.map((p) => [p.id, p]));
 
-  // Cancel alarms for tasks that are gone, done, or whose title/time changed.
+  // Cancel alarms for tasks that are gone, done, or whose title/time changed (leave reserved DSA/test IDs >= 1_900_000_000 alone).
   const stale = pending.filter((p) => {
+    if (p.id >= 1_900_000_000) return false;
     const w = wanted.get(p.id);
     return !w || (p.extra as { sig?: string } | undefined)?.sig !== signature(w.task);
   });
@@ -303,6 +328,86 @@ export async function sendNativeTestNotification(delaySeconds = 5): Promise<bool
     return true;
   } catch (err) {
     console.warn('Native test notification failed:', err);
+    return false;
+  }
+}
+
+/** Schedules (or cancels) the native daily DSA Week Plan notification with "Do today" & "Skip (+1 day)" actions. */
+export async function syncDsaPlanNotification(
+  entry: {
+    enabled: boolean;
+    at?: Date;
+    dateKey: string;
+    topicId: string;
+    topicName: string;
+    profileId: number | null;
+  } | null
+): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    ensureTapListener();
+    await LocalNotifications.cancel({ notifications: [{ id: DSA_PLAN_NOTIFICATION_ID }] });
+    if (!entry || !entry.enabled || !entry.at || entry.at.getTime() <= Date.now() + 1000) return;
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return;
+    await ensureChannel();
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: DSA_PLAN_NOTIFICATION_ID,
+          title: `DSA Plan · ${entry.topicName}`,
+          body: 'Scheduled for today — do it today or skip to push your plan +1 day.',
+          channelId: CHANNEL_ID,
+          actionTypeId: DSA_PLAN_ACTION_TYPE,
+          schedule: { at: entry.at, allowWhileIdle: true },
+          smallIcon: 'ic_stat_icon',
+          extra: {
+            href: `/dsa-lab?topic=${encodeURIComponent(entry.topicId)}`,
+            dsaDateKey: entry.dateKey,
+            dsaProfileId: entry.profileId,
+          },
+        },
+      ],
+    });
+  } catch (err) {
+    console.warn('DSA plan native notification sync failed:', err);
+  }
+}
+
+/** Fires an immediate native notification (5s delay) with "Do today" & "Skip (+1 day)" buttons. */
+export async function sendDsaPlanNativeTest(entry: {
+  dateKey: string;
+  topicId: string;
+  topicName: string;
+  profileId: number | null;
+}): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    ensureTapListener();
+    const status = await enableNativeReminders();
+    if (!status?.notifications) return false;
+    await ensureChannel();
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: 2_000_000_000 + Math.floor(Math.random() * 1_000_000),
+          title: `DSA Plan · ${entry.topicName}`,
+          body: 'Scheduled for today — tap "Do today" or "Skip (+1 day)".',
+          channelId: CHANNEL_ID,
+          actionTypeId: DSA_PLAN_ACTION_TYPE,
+          schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true },
+          smallIcon: 'ic_stat_icon',
+          extra: {
+            href: `/dsa-lab?topic=${encodeURIComponent(entry.topicId)}`,
+            dsaDateKey: entry.dateKey,
+            dsaProfileId: entry.profileId,
+          },
+        },
+      ],
+    });
+    return true;
+  } catch (err) {
+    console.warn('DSA plan test notification failed:', err);
     return false;
   }
 }

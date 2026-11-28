@@ -8,7 +8,8 @@
  * They belong to the signed-in user alone, like their saved sections and progress: another user's id answers 404; an
  * admin can also add one for everyone (user_id 0), and give any link a preview image and a card shape. `subtopic_id` is
  * '' for the topic's own page. An item is a link (`kind` 'link') or a note (`kind` 'note': no url, markdown text in
- * `body`), as in videos.py. The route table entries that call these are at the end of
+ * `body`), as in videos.py. A note can be an attached .md or .html file (`format`, `file_name`; up to FILE_MAX
+ * characters instead of NOTE_MAX), as in videos.py. The route table entries that call these are at the end of
  * handlers.ts (they use its lab/page validation).
  */
 
@@ -41,6 +42,40 @@ const NOTE_EMPTY = 'Write something in the note.';
 const NOTE_NOT_TEXT = 'A note must be text.';
 const NOTE_TOO_LONG = `A note can be at most ${NOTE_MAX} characters.`;
 const NOTE_ONLY = 'Only a note has text to change.';
+// Attached files (.md or .html).
+export const NOTE_FORMATS = ['markdown', 'html'] as const;
+const FORMAT_ERROR = 'format must be markdown or html.';
+export const FILE_MAX = 200000;
+const FILE_TOO_LONG = `An attached file can be at most ${FILE_MAX} characters.`;
+const FILE_NAME_MAX = 200;
+const FILE_NAME_ERROR = `file_name must be a .md, .markdown, .html or .htm file name of at most ${FILE_NAME_MAX} characters.`;
+// eslint-disable-next-line no-control-regex
+const FILE_NAME_RE = /^[^/\\\u0000-\u001f]+\.(md|markdown|html|htm)$/i;
+
+/** null = not sent. */
+function cleanFormat(raw: unknown): 'markdown' | 'html' | null {
+  if (raw === undefined || raw === null) return null;
+  if (raw !== 'markdown' && raw !== 'html') throw new HttpError(422, FORMAT_ERROR);
+  return raw;
+}
+
+/** null = not sent; '' = no file (typed in the page). Spaces at either end go. */
+function cleanFileName(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') throw new HttpError(422, FILE_NAME_ERROR);
+  const name = raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (name && (Array.from(name).length > FILE_NAME_MAX || !FILE_NAME_RE.test(name))) {
+    throw new HttpError(422, FILE_NAME_ERROR);
+  }
+  return name;
+}
+
+function checkNoteLength(body: string, fileName: string) {
+  const n = Array.from(body).length;
+  if (fileName) {
+    if (n > FILE_MAX) throw new HttpError(422, FILE_TOO_LONG);
+  } else if (n > NOTE_MAX) throw new HttpError(422, NOTE_TOO_LONG);
+}
 
 function cleanKind(raw: unknown): 'link' | 'note' {
   if (raw === undefined || raw === null) return 'link';
@@ -48,13 +83,14 @@ function cleanKind(raw: unknown): 'link' | 'note' {
   return raw;
 }
 
-/** Line ends become \n, spaces and blank lines at either end go; inside, the text is kept as written. */
+/** Line ends become \n, spaces and blank lines at either end go; inside, the text is kept as written. Only the file
+ * limit is checked here; checkNoteLength applies NOTE_MAX to a note without a file. */
 function cleanNote(raw: unknown): string {
   if (raw === undefined || raw === null) throw new HttpError(422, NOTE_EMPTY);
   if (typeof raw !== 'string') throw new HttpError(422, NOTE_NOT_TEXT);
   const text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
   if (!text) throw new HttpError(422, NOTE_EMPTY);
-  if (Array.from(text).length > NOTE_MAX) throw new HttpError(422, NOTE_TOO_LONG);
+  if (Array.from(text).length > FILE_MAX) throw new HttpError(422, FILE_TOO_LONG);
   return text;
 }
 
@@ -91,6 +127,8 @@ function rowOut(row: Row) {
     icon: (row.icon as string) ?? '',
     kind: ((row.kind as string) || 'link') as 'link' | 'note',
     body: (row.body as string) ?? '',
+    format: ((row.format as string) || 'markdown') as 'markdown' | 'html',
+    file_name: (row.file_name as string) ?? '',
   };
 }
 
@@ -122,8 +160,8 @@ export function listPageVideos(userId: number, lab: string, topicId: string, sub
 }
 
 /**
- * Checks run in this order in both twins (after the route has checked lab and page ids): kind, then url (a link) or body
- * (a note), title, shape, preview image, icon (all 422), admin (403: `shared`), limit (422), duplicate (409, links only). The limit counts the
+ * Checks run in this order in both twins (after the route has checked lab and page ids): kind, then url (a link) or
+ * format, file name and body (a note; `format` and `file_name` are ignored on a link), title, shape, preview image, icon (all 422), admin (403: `shared`), limit (422), duplicate (409, links only). The limit counts the
  * bucket being added to (the caller's own, or the shared one); the duplicate check looks at everything the caller sees.
  * `previewRaw` undefined, null or '' and `shapeRaw` undefined or null mean "not sent".
  */
@@ -139,13 +177,20 @@ export function addPageVideo(
   shapeRaw: unknown = null,
   iconRaw: unknown = null,
   kindRaw: unknown = null,
-  bodyRaw: unknown = null
+  bodyRaw: unknown = null,
+  formatRaw: unknown = null,
+  fileNameRaw: unknown = null
 ) {
   const kind = cleanKind(kindRaw);
   let url = { ok: true, url: '', error: '' };
   let body = '';
+  let format: 'markdown' | 'html' = 'markdown';
+  let fileName = '';
   if (kind === 'note') {
+    format = cleanFormat(formatRaw) ?? 'markdown';
+    fileName = cleanFileName(fileNameRaw) ?? '';
     body = cleanNote(bodyRaw);
+    checkNoteLength(body, fileName);
   } else {
     url = normalizeVideoUrl(urlRaw);
     if (!url.ok) throw new HttpError(422, url.error);
@@ -170,8 +215,8 @@ export function addPageVideo(
       const { lastInsertRowid } = db.run(
         `INSERT INTO lab_page_videos
            (user_id, lab_name, topic_id, subtopic_id, url, title, order_index, created_at, preview_image, shape, icon,
-            kind, body)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            kind, body, format, file_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         owner,
         lab,
         topicId,
@@ -184,7 +229,9 @@ export function addPageVideo(
         shape.shape ?? VIDEO_SHAPE_DEFAULT,
         icon,
         kind,
-        body
+        body,
+        format,
+        fileName
       );
       return rowOut(db.get<Row>('SELECT * FROM lab_page_videos WHERE id = ?', lastInsertRowid) as Row);
     })
@@ -194,8 +241,9 @@ export function addPageVideo(
 /**
  * Change one link or note. A field that is undefined or null (not sent) is left alone; a title of '' clears the title, a preview
  * image of '' removes the image and an icon of '' goes back to automatic. Checks, in this order in both twins: nothing sent
- * (422), title, shape, preview image, icon, shared, body (422), the item is the caller's own or an admin's shared one (404
- * otherwise, like a missing id), admin for shared (403), body on a link (422), then for a change of audience: limit of the target bucket (422),
+ * (422), title, shape, preview image, icon, shared, body, format, file name (422), the item is the caller's own or an admin's shared one (404
+ * otherwise, like a missing id), admin for shared (403), body/format/file name on a link (422), the note's length with its
+ * resulting file name (422), then for a change of audience: limit of the target bucket (422),
  * duplicate (409).
  */
 export function updatePageVideo(
@@ -206,7 +254,9 @@ export function updatePageVideo(
   shapeRaw: unknown,
   sharedRaw: unknown,
   iconRaw: unknown = null,
-  bodyRaw: unknown = null
+  bodyRaw: unknown = null,
+  formatRaw: unknown = null,
+  fileNameRaw: unknown = null
 ) {
   const sent = (v: unknown) => v !== undefined && v !== null;
   if (
@@ -215,7 +265,9 @@ export function updatePageVideo(
     !sent(shapeRaw) &&
     !sent(sharedRaw) &&
     !sent(iconRaw) &&
-    !sent(bodyRaw)
+    !sent(bodyRaw) &&
+    !sent(formatRaw) &&
+    !sent(fileNameRaw)
   ) {
     throw new HttpError(422, NOTHING_TO_CHANGE);
   }
@@ -230,6 +282,8 @@ export function updatePageVideo(
     throw new HttpError(422, VIDEO_SHARED_ERROR);
   }
   const body = sent(bodyRaw) ? cleanNote(bodyRaw) : null;
+  const format = cleanFormat(formatRaw);
+  const fileName = cleanFileName(fileNameRaw);
   return withLabDb((db) =>
     db.transaction(() => {
       const admin = isAdmin(db, userId);
@@ -243,7 +297,12 @@ export function updatePageVideo(
       if (sent(sharedRaw) && !admin) {
         throw new HttpError(403, NOT_ADMIN_PATCH);
       }
-      if (body !== null && row.kind !== 'note') throw new HttpError(422, NOTE_ONLY);
+      if ((body !== null || format !== null || fileName !== null) && row.kind !== 'note') {
+        throw new HttpError(422, NOTE_ONLY);
+      }
+      if (body !== null || fileName !== null) {
+        checkNoteLength(body ?? (row.body as string), fileName ?? (row.file_name as string));
+      }
       let owner = Number(row.user_id);
       let orderIndex = Number(row.order_index);
       if (sent(sharedRaw) && sharedRaw !== (owner === SHARED_USER)) {
@@ -262,7 +321,7 @@ export function updatePageVideo(
       }
       db.run(
         'UPDATE lab_page_videos SET user_id = ?, order_index = ?, title = ?, preview_image = ?, shape = ?, icon = ?,' +
-          ' body = ? WHERE id = ?',
+          ' body = ?, format = ?, file_name = ? WHERE id = ?',
         owner,
         orderIndex,
         title === null ? (row.title as string) : title.title,
@@ -270,6 +329,8 @@ export function updatePageVideo(
         shape.shape === null ? (row.shape as string) : shape.shape,
         icon === null ? (row.icon as string) : icon,
         body === null ? (row.body as string) : body,
+        format === null ? (row.format as string) : format,
+        fileName === null ? (row.file_name as string) : fileName,
         videoId
       );
       return rowOut(db.get<Row>('SELECT * FROM lab_page_videos WHERE id = ?', videoId) as Row);

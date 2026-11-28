@@ -16,6 +16,11 @@ An item is a link (`kind` 'link', the default) or a note (`kind` 'note'): a note
 markdown text in `body` (required, at most NOTE_MAX characters). Notes share the list, order, limit, audience, title and
 shape of links; the duplicate check is for links only, and only a note's `body` can be changed.
 
+A note can also be an attached file: `format` 'markdown' (default) or 'html', and `file_name` (a .md, .markdown, .html or
+.htm name, '' = typed in the page). The browser reads the file and sends its text as `body`; with a file name the body may
+be FILE_MAX characters instead of NOTE_MAX. An html note is shown in a sandboxed frame (scripts run, but in an opaque
+origin with no access to the app). `format` and `file_name` can be changed with the body (PATCH), on notes only.
+
 Twin: frontend/fe-apis/labSections/videos.ts (+ videosSchema.ts). Same table, limits, validation texts and status
 codes, so change both. No FastAPI import on purpose: this module runs against a database copy with a bare interpreter
 (see backend/tests/videos_test.py); the router in router.py only turns `VideoError` into an HTTPException.
@@ -24,6 +29,7 @@ codes, so change both. No FastAPI import on purpose: this module runs against a 
 from __future__ import annotations
 
 import sqlite3
+import re
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List
 
@@ -59,6 +65,43 @@ NOTE_NOT_TEXT = "A note must be text."
 NOTE_TOO_LONG = f"A note can be at most {NOTE_MAX} characters."
 NOTE_ONLY = "Only a note has text to change."
 _NOTE_EDGE = " \t\r\n"
+# Attached files (.md or .html).
+FORMATS = ("markdown", "html")
+FORMAT_ERROR = "format must be markdown or html."
+FILE_MAX = 200000
+FILE_TOO_LONG = f"An attached file can be at most {FILE_MAX} characters."
+FILE_NAME_MAX = 200
+FILE_NAME_ERROR = f"file_name must be a .md, .markdown, .html or .htm file name of at most {FILE_NAME_MAX} characters."
+_FILE_NAME_RE = re.compile(r"^[^/\\\x00-\x1f]+\.(md|markdown|html|htm)$", re.IGNORECASE)
+
+
+def clean_format(raw: Any) -> str | None:
+    """None = not sent."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or raw not in FORMATS:
+        raise VideoError(422, FORMAT_ERROR)
+    return raw
+
+
+def clean_file_name(raw: Any) -> str | None:
+    """None = not sent; '' = no file (typed in the page). Spaces at either end go."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise VideoError(422, FILE_NAME_ERROR)
+    name = raw.strip(" \t\r\n")
+    if name and (len(name) > FILE_NAME_MAX or not _FILE_NAME_RE.match(name)):
+        raise VideoError(422, FILE_NAME_ERROR)
+    return name
+
+
+def check_note_length(body: str, file_name: str) -> None:
+    if file_name:
+        if len(body) > FILE_MAX:
+            raise VideoError(422, FILE_TOO_LONG)
+    elif len(body) > NOTE_MAX:
+        raise VideoError(422, NOTE_TOO_LONG)
 
 
 def clean_kind(raw: Any) -> str:
@@ -70,7 +113,8 @@ def clean_kind(raw: Any) -> str:
 
 
 def clean_note(raw: Any) -> str:
-    """Line ends become \n, spaces and blank lines at either end go; inside, the text is kept as written."""
+    """Line ends become \n, spaces and blank lines at either end go; inside, the text is kept as written. Only the
+    file limit is checked here; check_note_length applies NOTE_MAX to a note without a file."""
     if raw is None:
         raise VideoError(422, NOTE_EMPTY)
     if not isinstance(raw, str):
@@ -78,8 +122,8 @@ def clean_note(raw: Any) -> str:
     text = raw.replace("\r\n", "\n").replace("\r", "\n").strip(_NOTE_EDGE)
     if not text:
         raise VideoError(422, NOTE_EMPTY)
-    if len(text) > NOTE_MAX:
-        raise VideoError(422, NOTE_TOO_LONG)
+    if len(text) > FILE_MAX:
+        raise VideoError(422, FILE_TOO_LONG)
     return text
 
 # The icons a card can show for its kind of link; '' = guess from the url. Same list in fe-apis/labSections/videos.ts.
@@ -133,6 +177,10 @@ def ensure_table(cursor: sqlite3.Cursor) -> None:
         cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN kind TEXT NOT NULL DEFAULT 'link'")
     if "body" not in have:
         cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN body TEXT NOT NULL DEFAULT ''")
+    if "format" not in have:
+        cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN format TEXT NOT NULL DEFAULT 'markdown'")
+    if "file_name" not in have:
+        cursor.execute("ALTER TABLE lab_page_videos ADD COLUMN file_name TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
@@ -173,6 +221,8 @@ def _row(row: sqlite3.Row) -> Dict[str, Any]:
         "icon": row["icon"],
         "kind": row["kind"],
         "body": row["body"],
+        "format": row["format"],
+        "file_name": row["file_name"],
     }
 
 
@@ -211,14 +261,20 @@ def add_video(
     icon_raw: Any = None,
     kind_raw: Any = None,
     body_raw: Any = None,
+    format_raw: Any = None,
+    file_name_raw: Any = None,
 ) -> Dict[str, Any]:
     """Checks run in this order in both twins (after the router has checked lab and page ids): kind, then url (a link) or
-    body (a note), title, shape, preview image, icon (all 422), admin (403: `shared`), limit (422), duplicate (409, links only). The limit counts
+    format, file name and body (a note; `format` and `file_name` are ignored on a link), title, shape, preview image, icon (all 422), admin (403: `shared`), limit (422), duplicate (409, links only). The limit counts
     the bucket being added to (the caller's own, or the shared one); the duplicate check looks at everything the caller sees.
     `preview_raw` None or '' and `shape_raw` None mean "not sent"."""
     kind = clean_kind(kind_raw)
+    fmt, file_name = "markdown", ""
     if kind == "note":
+        fmt = clean_format(format_raw) or "markdown"
+        file_name = clean_file_name(file_name_raw) or ""
         url, body = "", clean_note(body_raw)
+        check_note_length(body, file_name)
     else:
         url, body = clean_url(url_raw), ""
     title = clean_title(title_raw)
@@ -239,12 +295,12 @@ def add_video(
             """
             INSERT INTO lab_page_videos
                 (user_id, lab_name, topic_id, subtopic_id, url, title, order_index, created_at, preview_image, shape, icon,
-                 kind, body)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 kind, body, format, file_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 owner, lab, topic_id, subtopic_id, url, title, order_index, now_iso(), preview, shape or DEFAULT_SHAPE, icon,
-                kind, body,
+                kind, body, fmt, file_name,
             ),
         )
         return _row(conn.execute("SELECT * FROM lab_page_videos WHERE id = ?", (cursor.lastrowid,)).fetchone())
@@ -259,15 +315,18 @@ def update_video(
     shared_raw: Any = None,
     icon_raw: Any = None,
     body_raw: Any = None,
+    format_raw: Any = None,
+    file_name_raw: Any = None,
 ) -> Dict[str, Any]:
     """Change one link or note. A field that is None (not sent) is left alone; a title of '' clears the title, a preview image of ''
     removes the image and an icon of '' goes back to automatic. Checks, in this order in both twins: nothing sent (422),
-    title, shape, preview image, icon, shared, body (422), the item is the caller's own or an admin's shared one (404
-    otherwise, like a missing id), admin for shared (403), body on a link (422), then for a change of audience: limit of the target bucket (422), duplicate
+    title, shape, preview image, icon, shared, body, format, file name (422), the item is the caller's own or an admin's shared one (404
+    otherwise, like a missing id), admin for shared (403), body/format/file name on a link (422), the note's length with its
+    resulting file name (422), then for a change of audience: limit of the target bucket (422), duplicate
     (409)."""
     if (
         title_raw is None and preview_raw is None and shape_raw is None and shared_raw is None and icon_raw is None
-        and body_raw is None
+        and body_raw is None and format_raw is None and file_name_raw is None
     ):
         raise VideoError(422, NOTHING_TO_CHANGE)
     title = clean_title(title_raw) if title_raw is not None else None
@@ -277,6 +336,8 @@ def update_video(
     if shared_raw is not None and not isinstance(shared_raw, bool):
         raise VideoError(422, SHARED_ERROR)
     body = clean_note(body_raw) if body_raw is not None else None
+    fmt = clean_format(format_raw)
+    file_name = clean_file_name(file_name_raw)
     admin = _is_admin(user_id)
     with _db() as conn:
         owners = (user_id, SHARED_USER) if admin else (user_id,)
@@ -287,8 +348,12 @@ def update_video(
             raise VideoError(404, "Video not found.")
         if shared_raw is not None and not admin:
             raise VideoError(403, NOT_ADMIN_PATCH)
-        if body is not None and row["kind"] != "note":
+        if (body is not None or fmt is not None or file_name is not None) and row["kind"] != "note":
             raise VideoError(422, NOTE_ONLY)
+        if body is not None or file_name is not None:
+            check_note_length(
+                row["body"] if body is None else body, row["file_name"] if file_name is None else file_name
+            )
         owner = row["user_id"]
         order_index = row["order_index"]
         if shared_raw is not None and shared_raw != (owner == SHARED_USER):
@@ -303,7 +368,7 @@ def update_video(
             order_index = (bucket[-1]["order_index"] + 1) if bucket else 0
         conn.execute(
             "UPDATE lab_page_videos SET user_id = ?, order_index = ?, title = ?, preview_image = ?, shape = ?, icon = ?,"
-            " body = ? WHERE id = ?",
+            " body = ?, format = ?, file_name = ? WHERE id = ?",
             (
                 owner,
                 order_index,
@@ -312,6 +377,8 @@ def update_video(
                 row["shape"] if shape is None else shape,
                 row["icon"] if icon is None else icon,
                 row["body"] if body is None else body,
+                row["format"] if fmt is None else fmt,
+                row["file_name"] if file_name is None else file_name,
                 video_id,
             ),
         )
