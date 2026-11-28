@@ -33,6 +33,18 @@ export interface PageVideo {
   /** 'note' = a text card (no url, markdown in `body`); absent on an older server = link. */
   kind?: 'link' | 'note';
   body?: string;
+  /** A note's text: markdown (default) or html (an attached .html file, shown in a sandboxed frame). */
+  format?: NoteFormat;
+  /** The name of the .md/.html file a note was attached from; '' = typed in the page. */
+  file_name?: string;
+}
+
+export type NoteFormat = 'markdown' | 'html';
+
+/** A note's attached file (the browser reads it; the server gets its text). */
+export interface NoteFile {
+  format: NoteFormat;
+  file_name: string;
 }
 
 /** '' for the topic's own page. */
@@ -85,7 +97,8 @@ export function addLabPageNote(
   subtopicId: string,
   body: string,
   title = '',
-  shared = false
+  shared = false,
+  file: NoteFile | null = null
 ): Promise<PageVideo> {
   return apiJson<PageVideo>('/lab-sections/videos', {
     method: 'POST',
@@ -97,6 +110,7 @@ export function addLabPageNote(
       body,
       title,
       shared,
+      ...(file ? { format: file.format, file_name: file.file_name } : {}),
     }),
   });
 }
@@ -105,6 +119,9 @@ export interface PageVideoPatch extends PageVideoLook {
   title?: string;
   /** A note's text (a link refuses it). */
   body?: string;
+  /** A note's format and attached file name ('' = none), sent with the body. */
+  format?: NoteFormat;
+  file_name?: string;
   /** Admin only. */
   shared?: boolean;
 }

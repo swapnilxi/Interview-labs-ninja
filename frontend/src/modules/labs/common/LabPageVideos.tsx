@@ -174,6 +174,8 @@ export default function LabPageVideos({
     icon: v.icon ?? '',
     kind: v.kind === 'note' ? 'note' : 'link',
     body: v.body ?? '',
+    format: v.format === 'html' ? 'html' : 'markdown',
+    fileName: v.file_name ?? '',
   }));
   const writing = genNow.status === 'generating';
 
@@ -200,7 +202,15 @@ export default function LabPageVideos({
       onAdd={async (input) => {
         const created =
           input.kind === 'note'
-            ? await addLabPageNote(lab, topicId, subtopicId, input.body, input.title, input.shared)
+            ? await addLabPageNote(
+                lab,
+                topicId,
+                subtopicId,
+                input.body,
+                input.title,
+                input.shared,
+                input.fileName ? { format: input.format, file_name: input.fileName } : null
+              )
             : await addLabPageVideo(
                 lab,
                 topicId,

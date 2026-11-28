@@ -45,6 +45,7 @@ export function WikiHero({
   children,
   onOpenGuide,
   managementHref,
+  onExportCsv,
   guideLabel = 'How to use this lab',
 }: {
   /** A Heroicons name for AppIcon, e.g. 'BookOpenIcon' (DSA), 'EyeIcon' (CV), 'ServerStackIcon' (System Design). */
@@ -58,6 +59,8 @@ export function WikiHero({
   onOpenGuide?: () => void;
   /** The lab's management page (a gear next to the guide button). */
   managementHref?: string;
+  /** Callback to export the lab's topics as a CSV file. */
+  onExportCsv?: () => void;
   /** Label for the guide button */
   guideLabel?: string;
 }) {
@@ -87,6 +90,18 @@ export function WikiHero({
                 >
                   <Icon name="BookOpenIcon" size={14} className="lab-ink flex-shrink-0" />
                   <span>{guideLabel}</span>
+                </button>
+              )}
+              {onExportCsv && (
+                <button
+                  type="button"
+                  onClick={onExportCsv}
+                  aria-label="Export topics as CSV"
+                  title="Export topics as CSV"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-[13px] font-semibold text-foreground transition-colors hover:mix-border-primary/40"
+                >
+                  <Icon name="ArrowDownTrayIcon" size={14} className="lab-ink flex-shrink-0" />
+                  <span>Export CSV</span>
                 </button>
               )}
               {managementHref && (

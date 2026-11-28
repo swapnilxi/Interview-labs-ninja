@@ -22,7 +22,9 @@ export const LAB_VIDEOS_DDL = `
       shape TEXT NOT NULL DEFAULT 'wide',
       icon TEXT NOT NULL DEFAULT '',
       kind TEXT NOT NULL DEFAULT 'link',
-      body TEXT NOT NULL DEFAULT ''
+      body TEXT NOT NULL DEFAULT '',
+      format TEXT NOT NULL DEFAULT 'markdown',
+      file_name TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX IF NOT EXISTS idx_lab_page_videos_page ON lab_page_videos(user_id, lab_name, topic_id, subtopic_id, order_index);
 `;
@@ -34,6 +36,8 @@ export const LAB_VIDEOS_ADDED_COLUMNS: readonly [name: string, definition: strin
   ['icon', "TEXT NOT NULL DEFAULT ''"],
   ['kind', "TEXT NOT NULL DEFAULT 'link'"],
   ['body', "TEXT NOT NULL DEFAULT ''"],
+  ['format', "TEXT NOT NULL DEFAULT 'markdown'"],
+  ['file_name', "TEXT NOT NULL DEFAULT ''"],
 ];
 
 /** User code snippets on a section card. Twin of `ensure_table` in backend/modules/lab_sections/snippets.py. */

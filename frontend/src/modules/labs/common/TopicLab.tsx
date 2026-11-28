@@ -26,6 +26,7 @@ import {
   type SetStateAction,
 } from 'react';
 import Icon from '@/components/ui/AppIcon';
+import { downloadTopicsCsv, type ExportableLabTopic } from '@/modules/labs/common/exportTopicsCsv';
 import LabCopilot, { LabCopilotRail } from '@/modules/labs/common/LabCopilot';
 import OnDemandSection from '@/modules/labs/common/OnDemandSection';
 import ResourceCards from '@/modules/labs/common/ResourceCards';
@@ -181,6 +182,13 @@ function TopicLabWikiIndex<T extends TopicLabTopic>({
         description={config.wikiDescription}
         onOpenGuide={onOpenGuide}
         managementHref={managementHref}
+        onExportCsv={() =>
+          downloadTopicsCsv(
+            config.labName,
+            config.title,
+            allTopics as unknown as ExportableLabTopic[]
+          )
+        }
         metrics={[
           { label: 'Categories', value: groupedSections.length },
           { label: nounMany, value: allTopics.length },

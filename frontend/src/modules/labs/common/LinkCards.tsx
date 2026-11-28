@@ -32,7 +32,10 @@ import { LinkIconPicker, LinkMark, guessLinkIcon, linkIconLabel } from '@/module
  * link, or an upload made small first) and its icon; only an admin chooses who sees it ("Only me" or "Everyone").
  *
  * A note is a text card (markdown, rendered with the labs' Markdown component): no url, no picture; a long one spans both
- * columns and opens with "Show more". Its owner edits its title and text.
+ * columns and opens with "Show more". Its owner edits its title and text. A note can also be an attached .md or .html
+ * file (read in the browser; the server stores its text, `format` and `file_name`): a .md file becomes the note's
+ * markdown, an .html file is shown in a sandboxed frame (`HtmlFrame`: scripts run, but without allow-same-origin, so the
+ * page cannot reach the app, its storage or the login token).
  *
  * Presentational: the caller owns the list and passes `onAdd` / `onUpdate` / `onRemove`, which reject with a readable
  * message. `headerExtra` sits beside "Add link" and `children` under the header (the page's video script).
@@ -53,9 +56,15 @@ export interface LinkCardItem {
   icon?: string;
   /** 'note' = a text card; absent = a link. */
   kind?: 'link' | 'note';
-  /** A note's markdown text. */
+  /** A note's markdown text (or an attached file's text). */
   body?: string;
+  /** A note's format: markdown (default) or html. */
+  format?: NoteFormat;
+  /** The .md/.html file a note was attached from; '' or absent = typed. */
+  fileName?: string;
 }
+
+export type NoteFormat = 'markdown' | 'html';
 
 export interface LinkCardAdd {
   kind: 'link' | 'note';
@@ -63,6 +72,9 @@ export interface LinkCardAdd {
   url: string;
   /** A note's text; '' for a link. */
   body: string;
+  /** A note's format and attached file name ('' = typed); markdown and '' for a link. */
+  format: NoteFormat;
+  fileName: string;
   title: string;
   shared: boolean;
   /** '' for none. */
@@ -76,6 +88,9 @@ export interface LinkCardPatch {
   title?: string;
   /** A note's text. */
   body?: string;
+  /** A note's format and attached file name ('' = none). */
+  format?: NoteFormat;
+  file_name?: string;
   preview_image?: string;
   shape?: VideoShape;
   shared?: boolean;
@@ -116,7 +131,124 @@ const NOTE_MAX = 5000;
 const NOTE_LONG_CHARS = 360;
 const NOTE_LONG_LINES = 8;
 
+/** The longest attached .md/.html file, in characters (FILE_MAX in videos.py and fe-apis/labSections/videos.ts). */
+const FILE_MAX = 200000;
+const FILE_ACCEPT = '.md,.markdown,.html,.htm,text/markdown,text/html';
+
 const noteLength = (text: string) => Array.from(text.trim()).length;
+
+/** A note's attached file, as the form holds it. */
+interface AttachedFile {
+  format: NoteFormat;
+  name: string;
+}
+
+/** markdown for .md/.markdown, html for .html/.htm, else null (the servers take only these four). */
+function fileFormat(name: string): NoteFormat | null {
+  const match = /\.(md|markdown|html|htm)$/i.exec(name);
+  if (!match) return null;
+  return match[1].toLowerCase().startsWith('h') ? 'html' : 'markdown';
+}
+
+/** A file name the servers accept: no path, at most 200 characters (the extension kept). */
+function safeFileName(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = name.replace(/[/\\\u0000-\u001f]/g, '').trim();
+  if (Array.from(clean).length <= 200) return clean;
+  const ext = /\.[a-z]+$/i.exec(clean)?.[0] ?? '';
+  return Array.from(clean).slice(0, 200 - ext.length).join('') + ext;
+}
+
+/** A card title for a file: an html page's <title>, a markdown file's first heading, else its name. */
+function titleFromFile(text: string, format: NoteFormat, name: string): string {
+  let found = '';
+  if (format === 'html') {
+    try {
+      // Parsing only: DOMParser never runs the page's scripts.
+      found = new DOMParser().parseFromString(text, 'text/html').title;
+    } catch {
+      found = '';
+    }
+  } else {
+    found = /^#{1,3}[ \t]+(.+?)[ \t#]*$/m.exec(text)?.[1] ?? '';
+  }
+  found = found.replace(/\s+/g, ' ').trim();
+  if (!found) found = name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+  return Array.from(found).slice(0, 120).join('');
+}
+
+/** "12 KB" for an attached file's text. */
+function fileSize(text: string): string {
+  const bytes = new Blob([text]).size;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+type ReadFile = { ok: true; file: AttachedFile; text: string; title: string } | { ok: false; error: string };
+
+/** Reads a dropped or picked file into a note. */
+async function readNoteFile(file: File): Promise<ReadFile> {
+  const format = fileFormat(file.name);
+  if (!format) return { ok: false, error: 'Attach a .md or .html file.' };
+  // UTF-8 uses at most 4 bytes a character: anything bigger than this cannot fit.
+  if (file.size > FILE_MAX * 4) {
+    return { ok: false, error: `An attached file can be at most ${FILE_MAX.toLocaleString()} characters.` };
+  }
+  let text: string;
+  try {
+    text = (await file.text()).replace(/\r\n?/g, '\n').trim();
+  } catch {
+    return { ok: false, error: 'That file could not be read.' };
+  }
+  if (!text) return { ok: false, error: 'That file is empty.' };
+  if (Array.from(text).length > FILE_MAX) {
+    return { ok: false, error: `An attached file can be at most ${FILE_MAX.toLocaleString()} characters.` };
+  }
+  const name = safeFileName(file.name);
+  return { ok: true, file: { format, name }, text, title: titleFromFile(text, format, name) };
+}
+
+/** The length error for a note's text (an attached file may be longer), or null. */
+function noteLimitError(text: string, file: AttachedFile | null): string | null {
+  if (file) {
+    return noteLength(text) > FILE_MAX
+      ? `An attached file can be at most ${FILE_MAX.toLocaleString()} characters.`
+      : null;
+  }
+  return noteLength(text) > NOTE_MAX ? `A note can be at most ${NOTE_MAX} characters.` : null;
+}
+
+/** Saves a note's text as its file (a download: nothing is opened or run). */
+function downloadNote(text: string, name: string, format: NoteFormat) {
+  const blob = new Blob([text], { type: format === 'html' ? 'text/html;charset=utf-8' : 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * An attached html page, in a sandboxed frame: its scripts and styles run, but in an opaque origin (no
+ * allow-same-origin), so it cannot read the app's cookies, storage or login, or reach the page around it. Links it opens
+ * go to a new tab. Drawn on white, as a page expects.
+ */
+function HtmlFrame({ html, title, className }: { html: string; title: string; className: string }) {
+  return (
+    <iframe
+      title={title}
+      srcDoc={html}
+      sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+      referrerPolicy="no-referrer"
+      loading="lazy"
+      className={`block w-full rounded-lg border border-border bg-white ${className}`}
+    />
+  );
+}
 const isLongNote = (text: string) =>
   text.length > NOTE_LONG_CHARS || text.split('\n').length > NOTE_LONG_LINES;
 
@@ -974,26 +1106,56 @@ function LinkCard({
 
 // ── A note ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The title and text boxes of a note (the add form and a note's editor). */
+/** The title and text boxes of a note (the add form and a note's editor), with its attached .md/.html file. */
 function NoteFields({
   id,
   title,
   body,
+  file,
   onTitle,
   onBody,
+  onFile,
   onSave,
   autoFocus = false,
 }: {
   id: string;
   title: string;
   body: string;
+  file: AttachedFile | null;
   onTitle: (value: string) => void;
   onBody: (value: string) => void;
+  onFile: (value: AttachedFile | null) => void;
   onSave: () => void;
   autoFocus?: boolean;
 }) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const html = file?.format === 'html';
+  const limit = file ? FILE_MAX : NOTE_MAX;
   const count = noteLength(body);
-  const over = count > NOTE_MAX;
+  const over = count > limit;
+
+  const attach = async (picked: File | undefined) => {
+    if (!picked) return;
+    const read = await readNoteFile(picked);
+    if ('error' in read) {
+      setFileError(read.error);
+      return;
+    }
+    setFileError(null);
+    onFile(read.file);
+    onBody(read.text);
+    if (!title.trim()) onTitle(read.title);
+  };
+
+  // A markdown file's text stays as the note (now typed); an html page goes with its file.
+  const detach = () => {
+    if (html) onBody('');
+    onFile(null);
+    setFileError(null);
+  };
+
   return (
     <>
       <div>
@@ -1011,35 +1173,114 @@ function NoteFields({
           className={INPUT}
         />
       </div>
-      <div>
-        <label htmlFor={`${id}-note-body`} className={LABEL}>
-          Note
-        </label>
-        <textarea
-          id={`${id}-note-body`}
-          rows={7}
-          value={body}
-          autoFocus={autoFocus}
-          onChange={(event) => onBody(event.target.value)}
-          onKeyDown={(event) => {
-            if (isSaveChord(event)) {
-              event.preventDefault();
-              onSave();
-            }
-          }}
-          placeholder="Write anything: a key idea, a summary, steps to remember, a snippet…"
-          aria-describedby={`${id}-note-help`}
-          className={`${INPUT} min-h-[9rem] resize-y leading-relaxed`}
-        />
+      <div
+        onDragOver={(event) => {
+          if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          setDragging(false);
+          void attach(event.dataTransfer.files[0]);
+        }}
+        className={`-m-1.5 rounded-xl p-1.5 transition-shadow ${dragging ? 'ring-2 mix-ring-primary/50 lab-tint' : ''}`}
+      >
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {html ? (
+            <p className="text-sm font-semibold text-foreground">Page</p>
+          ) : (
+            <label htmlFor={`${id}-note-body`} className="text-sm font-semibold text-foreground">
+              Note
+            </label>
+          )}
+          <button
+            type="button"
+            className={`${BTN_QUIET} -mr-2`}
+            onClick={() => fileInput.current?.click()}
+            aria-describedby={`${id}-note-help`}
+          >
+            <Icon name="PaperClipIcon" size={14} />
+            <span>{file ? 'Replace file' : 'Attach .md or .html'}</span>
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept={FILE_ACCEPT}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              void attach(event.target.files?.[0]);
+              event.target.value = '';
+            }}
+          />
+        </div>
+
+        {file && (
+          <div className="mb-2 flex items-center gap-2.5 rounded-lg border border-border mix-bg-foreground/[0.03] p-2">
+            <span
+              className="flex h-[2.25rem] w-[2.25rem] flex-shrink-0 items-center justify-center rounded-lg lab-tint lab-ink"
+              aria-hidden="true"
+            >
+              <Icon name={html ? 'CodeBracketIcon' : 'DocumentTextIcon'} size={16} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="break-all text-sm font-semibold leading-snug text-foreground">{file.name}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {html ? 'HTML page' : 'Markdown file'} · {fileSize(body)}
+              </p>
+            </div>
+            <button type="button" className={ICON_BTN} onClick={detach} aria-label={`Remove the file ${file.name}`}>
+              <Icon name="XMarkIcon" size={16} />
+            </button>
+          </div>
+        )}
+
+        {html ? (
+          <HtmlFrame html={body} title={title.trim() || file?.name || 'Attached page'} className="h-[16rem]" />
+        ) : (
+          <textarea
+            id={`${id}-note-body`}
+            rows={7}
+            value={body}
+            autoFocus={autoFocus}
+            onChange={(event) => onBody(event.target.value)}
+            onKeyDown={(event) => {
+              if (isSaveChord(event)) {
+                event.preventDefault();
+                onSave();
+              }
+            }}
+            placeholder="Write anything: a key idea, a summary, steps to remember, a snippet…"
+            aria-describedby={`${id}-note-help`}
+            className={`${INPUT} min-h-[9rem] resize-y leading-relaxed`}
+          />
+        )}
         <p
           id={`${id}-note-help`}
           className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground"
         >
-          <span>Markdown works: **bold**, lists, `code`, links.</span>
+          <span>
+            {html
+              ? 'Shown as a page in a sandbox: its scripts run, but it cannot reach the app or your login.'
+              : file
+                ? 'Edit the text here if you like. Markdown works.'
+                : 'Markdown works: **bold**, lists, `code`, links. Or drop a .md or .html file here.'}
+          </span>
           <span className={over ? 'font-semibold text-error' : ''}>
-            {count.toLocaleString()} / {NOTE_MAX.toLocaleString()}
+            {count.toLocaleString()} / {limit.toLocaleString()}
           </span>
         </p>
+        {fileError && (
+          <p role="alert" className="mt-1 text-xs text-error">
+            {fileError}
+          </p>
+        )}
       </div>
     </>
   );
@@ -1060,8 +1301,10 @@ function NoteCard({
 }) {
   const editId = useId();
   const body = item.body ?? '';
-  const long = isLongNote(body);
-  const title = item.title || 'Note';
+  const html = item.format === 'html';
+  const fileName = item.fileName ?? '';
+  const long = html || isLongNote(body);
+  const title = item.title || fileName || 'Note';
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -1074,11 +1317,13 @@ function NoteCard({
   const [editError, setEditError] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftBody, setDraftBody] = useState('');
+  const [draftFile, setDraftFile] = useState<AttachedFile | null>(null);
   const [draftShared, setDraftShared] = useState(false);
 
   const openEditor = () => {
     setDraftTitle(item.title);
     setDraftBody(body);
+    setDraftFile(fileName ? { format: item.format ?? 'markdown', name: fileName } : null);
     setDraftShared(!!item.shared);
     setEditError(null);
     setEditing(true);
@@ -1096,13 +1341,18 @@ function NoteCard({
       setEditError('Write something in the note.');
       return;
     }
-    if (noteLength(text) > NOTE_MAX) {
-      setEditError(`A note can be at most ${NOTE_MAX} characters.`);
+    const limitError = noteLimitError(text, draftFile);
+    if (limitError) {
+      setEditError(limitError);
       return;
     }
     const patch: LinkCardPatch = {};
     if (cleaned.title !== item.title) patch.title = cleaned.title;
     if (text !== body) patch.body = text;
+    const nextFormat: NoteFormat = draftFile?.format ?? 'markdown';
+    const nextName = draftFile?.name ?? '';
+    if (nextFormat !== (item.format ?? 'markdown')) patch.format = nextFormat;
+    if (nextName !== fileName) patch.file_name = nextName;
     if (canCurate && draftShared !== !!item.shared) patch.shared = draftShared;
     if (Object.keys(patch).length === 0) {
       setEditing(false);
@@ -1152,12 +1402,15 @@ function NoteCard({
           className="flex h-[2.25rem] w-[2.25rem] flex-shrink-0 items-center justify-center rounded-lg lab-tint lab-ink"
           aria-hidden="true"
         >
-          <Icon name="PencilSquareIcon" size={16} />
+          <Icon name={html ? 'CodeBracketIcon' : fileName ? 'DocumentTextIcon' : 'PencilSquareIcon'} size={16} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="break-words text-sm font-semibold leading-snug text-foreground">{title}</p>
+          {fileName && fileName !== title && (
+            <p className="mt-0.5 break-all text-xs text-muted-foreground">{fileName}</p>
+          )}
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <span className={LAB_CHIP}>Note</span>
+            <span className={LAB_CHIP}>{html ? 'HTML page' : fileName ? 'Markdown file' : 'Note'}</span>
             {item.shared && <span className={LAB_CHIP}>Everyone</span>}
           </div>
         </div>
@@ -1167,11 +1420,15 @@ function NoteCard({
         <div className="relative px-3 pt-2">
           <div
             id={`${editId}-body`}
-            className={long && !expanded ? 'max-h-[11rem] overflow-hidden' : ''}
+            className={long && !expanded && !html ? 'max-h-[11rem] overflow-hidden' : ''}
           >
-            <Markdown content={body} className="break-words" />
+            {html ? (
+              <HtmlFrame html={body} title={title} className={expanded ? 'h-[75vh]' : 'h-[20rem]'} />
+            ) : (
+              <Markdown content={body} className="break-words" />
+            )}
           </div>
-          {long && !expanded && (
+          {long && !expanded && !html && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 h-[3rem] bg-gradient-to-t from-card to-transparent"
@@ -1202,14 +1459,29 @@ function NoteCard({
                   aria-expanded={expanded}
                   aria-controls={`${editId}-body`}
                 >
-                  <Icon name={expanded ? 'ChevronUpIcon' : 'ChevronDownIcon'} size={14} />
-                  <span>{expanded ? 'Show less' : 'Show more'}</span>
+                  {html ? (
+                    <Icon name={expanded ? 'ArrowsPointingInIcon' : 'ArrowsPointingOutIcon'} size={14} />
+                  ) : (
+                    <Icon name={expanded ? 'ChevronUpIcon' : 'ChevronDownIcon'} size={14} />
+                  )}
+                  <span>{html ? (expanded ? 'Smaller' : 'Taller') : expanded ? 'Show less' : 'Show more'}</span>
                 </button>
               )}
               <button type="button" className={BTN_QUIET} onClick={copy} aria-label={`Copy ${title}`}>
                 <Icon name={copied ? 'CheckIcon' : 'ClipboardDocumentIcon'} size={14} />
-                <span>{copied ? 'Copied' : 'Copy'}</span>
+                <span>{copied ? 'Copied' : html ? 'Copy HTML' : 'Copy'}</span>
               </button>
+              {fileName && (
+                <button
+                  type="button"
+                  className={BTN_QUIET}
+                  onClick={() => downloadNote(body, fileName, item.format ?? 'markdown')}
+                  aria-label={`Download ${fileName}`}
+                >
+                  <Icon name="ArrowDownTrayIcon" size={14} />
+                  <span>Download</span>
+                </button>
+              )}
               {canEdit && (
                 <span className="ml-auto flex items-center gap-1">
                   <button
@@ -1261,10 +1533,12 @@ function NoteCard({
             id={editId}
             title={draftTitle}
             body={draftBody}
+            file={draftFile}
             onTitle={setDraftTitle}
             onBody={setDraftBody}
+            onFile={setDraftFile}
             onSave={() => void save()}
-            autoFocus
+            autoFocus={!html}
           />
           {canCurate && <AudienceField value={draftShared} onChange={setDraftShared} />}
           {editError && (
@@ -1351,6 +1625,7 @@ export default function LinkCards({
   const [urlText, setUrlText] = useState('');
   const [titleText, setTitleText] = useState('');
   const [noteText, setNoteText] = useState('');
+  const [noteFile, setNoteFile] = useState<AttachedFile | null>(null);
   const [shared, setShared] = useState(false);
   const [preview, setPreview] = useState('');
   const [shape, setShape] = useState<VideoShape>(VIDEO_SHAPE_DEFAULT);
@@ -1393,6 +1668,7 @@ export default function LinkCards({
     setUrlText('');
     setTitleText('');
     setNoteText('');
+    setNoteFile(null);
     setShared(false);
     setPreview('');
     setShape(VIDEO_SHAPE_DEFAULT);
@@ -1413,8 +1689,9 @@ export default function LinkCards({
       setFormErrors(['Write something in the note.']);
       return;
     }
-    if (noteLength(text) > NOTE_MAX) {
-      setFormErrors([`A note can be at most ${NOTE_MAX} characters.`]);
+    const limitError = noteLimitError(text, noteFile);
+    if (limitError) {
+      setFormErrors([limitError]);
       return;
     }
     setSubmitting(true);
@@ -1423,13 +1700,15 @@ export default function LinkCards({
         kind: 'note',
         url: '',
         body: text,
+        format: noteFile?.format ?? 'markdown',
+        fileName: noteFile?.name ?? '',
         title: titleText,
         shared: canCurate && shared,
         previewImage: '',
         shape: null,
         icon: '',
       });
-      setAnnouncement('Note added.');
+      setAnnouncement(noteFile ? `${noteFile.name} added.` : 'Note added.');
       closeForm();
     } catch (err) {
       setFormErrors([errorMessage(err)]);
@@ -1472,6 +1751,8 @@ export default function LinkCards({
           kind: 'link',
           url: lines[i],
           body: '',
+          format: 'markdown',
+          fileName: '',
           title: several ? '' : titleText,
           shared: canCurate && shared,
           previewImage: several ? '' : preview,
@@ -1600,7 +1881,7 @@ export default function LinkCards({
                 },
                 {
                   value: 'note',
-                  label: 'Note',
+                  label: 'Note or file',
                   glyph: <Icon name="PencilSquareIcon" size={14} />,
                 },
               ]}
@@ -1706,8 +1987,10 @@ export default function LinkCards({
                   id={formId}
                   title={titleText}
                   body={noteText}
+                  file={noteFile}
                   onTitle={setTitleText}
                   onBody={setNoteText}
+                  onFile={setNoteFile}
                   onSave={() => void submit()}
                 />
               </div>
@@ -1731,7 +2014,9 @@ export default function LinkCards({
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2.5 sm:px-4">
             <p className="mr-auto hidden text-xs text-muted-foreground sm:block">
               {mode === 'note'
-                ? 'Ctrl + Enter (Cmd + Enter on a Mac) to add · Esc to close'
+                ? noteFile?.format === 'html'
+                  ? 'Esc to close'
+                  : 'Ctrl + Enter (Cmd + Enter on a Mac) to add · Esc to close'
                 : 'Enter to add · Shift + Enter for another link · Esc to close'}
             </p>
             <button type="button" className={BTN_QUIET} onClick={closeForm} disabled={submitting}>
@@ -1757,6 +2042,10 @@ export default function LinkCards({
             <button type="button" className={BTN_QUIET} onClick={() => openForm('note')}>
               <Icon name="PencilSquareIcon" size={14} />
               <span>Write a note</span>
+            </button>
+            <button type="button" className={BTN_QUIET} onClick={() => openForm('note')}>
+              <Icon name="PaperClipIcon" size={14} />
+              <span>Attach a file</span>
             </button>
           </div>
         </div>
