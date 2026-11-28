@@ -83,6 +83,10 @@ export interface Question {
   breakdown: BranchSet | null;
   deeper: BranchSet | null;
   createdAt: string;
+  /** Who wrote it, when not the AI: the learner ("Write your own") or an admin for everyone (merged from the server). */
+  source?: 'own' | 'shared';
+  /** A question an admin shared: its id on the server (guided_practice_shared_questions), so a merge never adds it twice. */
+  sharedId?: number;
 }
 
 export interface Phase {

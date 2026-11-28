@@ -872,6 +872,13 @@ streak and achievements. Code: `frontend/src/modules/labs/guided/`; twins `front
   Simplify / Another example never replace it (`starWithVersion` keeps it) and Hide / Show writes nothing. Like the answer, seeing
   it before completing marks the question not independent (`starViewed`) and never completes it, never pays XP. A lab offers it with
   `codeImplementation` in `labs.ts` (every lab but Communication). Another request ("Write it again") replaces the code.
+- **Write your own and shared questions** (`WriteQuestionForm.tsx`). *Write your own* under each written phase adds a typed question
+  (no AI) to the learner's own document (`addOwnQuestion`, `source: 'own'`). An admin also gets *Add for everyone*: the question is
+  stored in `guided_practice_shared_questions` (per lab, topic and subtopic, max 40) through `GET/POST /guided-practice/shared-questions`
+  and `DELETE /guided-practice/shared-questions/{id}` (writes admin/superadmin only, 403 otherwise; `router.py`/`store.py` <->
+  `fe-apis/guidedPractice/handlers.ts`/`db.ts`, same texts and codes). Each learner's browser merges the list into its own document
+  (`mergeSharedQuestions`): a phase `shared` ("Added for everyone") at the top of the path, never added twice (`sharedId`); a question the
+  admin removes leaves the path unless the learner worked on it. A failed list request merges nothing, so it never removes anything.
 - **Import a path from JSON** (the *Import from JSON* button on the start screen, and *Add questions from JSON* in the ... menu above a
   path; no AI call, so it also works with no key or no network). `importPath.ts` reads a pasted or opened `.json` into the same
   `ParsedCurriculum` the AI's answer becomes, through the same `parseCurriculum` (kinds and difficulties checked, duplicates dropped, at
@@ -879,7 +886,7 @@ streak and achievements. Code: `frontend/src/modules/labs/guided/`; twins `front
   `{"phases":[...],"boss":{...}}`, a list of phases, or a flat list of questions (grouped into "Part N" phases of six); a question may be
   a plain string. The **info icon** beside the button (`JsonFormatHelp.tsx`) shows the format and what happens to it. On the start
   screen the JSON becomes the path. Inside an existing path the person chooses (`ImportPathPanel`, `importPath(path, focus, mode)`):
-  **Add them to my path** (default: new phases after the last one and before the boss, nothing already done changes) or **Replace my
+  **Add them to my path** (default: `prependPhases` puts the new phases at the top, below the shared phase if any, and renumbers the rest; nothing already done changes) or **Replace my
   path** (asks first; progress and XP are replaced). "Copy a prompt for another AI" hands over a prompt whose answer can be pasted back.
 - **Exercises run in the browser.** Python via Pyodide, loaded once from jsDelivr inside `public/runner/python-worker.js`; after it
   starts the worker drops `fetch`/`XMLHttpRequest`/`WebSocket` and the Python `js` bridge. An endless loop is ended by terminating the
@@ -1648,6 +1655,14 @@ single source of truth. See `app/README.md` for the day-to-day commands.
   alarm (`@capacitor/local-notifications`) and mirrors the task list; `reminderEngine.ts` calls it on every task change.
   `sendNativeTestNotification` backs the two test buttons in the Alerts sheet ("Test app notification" = in-app card + a phone
   notification 5 s later; "Test alert (browser)" = web paths only). Android 12+ needs "Alarms & reminders" (the script allows it).
+  **Since scheduler v2 (2026-11-28) the app's own plugin takes task reminders** (`LabNinjaScheduler.syncTasks`, keys
+  `task:<id>@<remind_at>`, same store as the Scheduler's jobs; `status().version >= 2` tells the web side, older APKs keep the
+  local-notifications path and the first v2 sync cancels those alarms). Why: reminders were late. Every alarm is now
+  `setAlarmClock` (Doze and makers' battery savers hold back `setExactAndAllowWhileIdle`, never an alarm clock), the manifest
+  has `USE_EXACT_ALARM` (granted at install on 13+, Android 14 denies `SCHEDULE_EXACT_ALARM` by default), and `TaskRefresh.java`
+  re-fetches `/todo/tasks/tree` with the stored token about every 20 minutes (an allow-while-idle alarm), so a reminder set on
+  another device rings without opening the app. Its rule must match `buildTaskJobs` in `nativeReminders.ts`. The Reminders card
+  shows "Allow in background" while battery optimisation is on (`requestBatteryExemption`); the install script turns it off.
 - **FCM push (app closed):** `nativePush.ts` registers the device token (`POST /api/push/fcm-token`, login required, table
   `fcm_tokens`); `src/lib/server/fcm.ts` sends with `firebase-admin` (`POST /api/push/fcm-test`). Needs
   `app/android/app/google-services.json` (Firebase console, Android app id `com.labsninja.app`) **and** the server env

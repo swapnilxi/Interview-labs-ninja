@@ -353,7 +353,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         <span />
       </div>
 
-      <div className="flex items-center gap-2 px-4 pb-2 pt-1 sm:px-5 sm:pt-4">
+      <div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-1 sm:px-5 sm:pt-4">
         {view === 'settings' ? (
           <button
             type="button"
@@ -405,10 +405,12 @@ function Panel({ onClose }: { onClose: () => void }) {
           <div className="shrink-0 px-4 pb-3 sm:px-5">
             <VoiceCapture model="gemini" compact />
           </div>
+          {/* shrink-0: a row that scrolls sideways has no minimum height in a flex column, so a long list squeezed it
+              to half a chip and it scrolled up and down by itself. Only the list below scrolls. */}
           <div
             role="tablist"
             aria-label="Filter notifications"
-            className="scrollbar-clean flex gap-2 overflow-x-auto px-4 pb-2 sm:px-5"
+            className="scrollbar-clean flex shrink-0 touch-pan-x gap-2 overflow-x-auto overflow-y-hidden px-4 pb-3 sm:px-5"
           >
             {FILTERS.map((f) => (
               <button
@@ -448,7 +450,7 @@ function Panel({ onClose }: { onClose: () => void }) {
             )}
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-border px-4 py-2 sm:px-5">
+          <div className="flex shrink-0 flex-col gap-2 border-t border-border px-4 py-2 sm:px-5">
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"

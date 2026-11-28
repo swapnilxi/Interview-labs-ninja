@@ -5,6 +5,7 @@ import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
 import type { LabName, LabPage } from '@/lib/services/labSectionsService';
 import {
+  addLabPageNote,
   addLabPageVideo,
   fetchLabPageVideos,
   fetchLabVideoScript,
@@ -23,8 +24,8 @@ import VideoScriptPanel, { type ScriptStatus } from '@/modules/labs/common/Video
 const SCRIPT_SETTINGS_ID = 'video-script';
 
 /** What the empty section says: only what this viewer can actually do. */
-const EMPTY_ADMIN = 'Add links and video cards, and set a preview.';
-const EMPTY_USER = 'Add links, videos, docs or code repos as cards. Only you can see them.';
+const EMPTY_ADMIN = 'Add videos, links and notes as cards, for you or for everyone.';
+const EMPTY_USER = 'Keep videos, links and notes for this page. Only you can see them.';
 
 /** The ones shared with everyone come first (the server answers in that order). */
 const sharedFirst = (videos: PageVideo[]) => [
@@ -171,6 +172,8 @@ export default function LabPageVideos({
     previewImage: v.preview_image ?? '',
     shape: v.shape,
     icon: v.icon ?? '',
+    kind: v.kind === 'note' ? 'note' : 'link',
+    body: v.body ?? '',
   }));
   const writing = genNow.status === 'generating';
 
@@ -195,19 +198,22 @@ export default function LabPageVideos({
         </button>
       }
       onAdd={async (input) => {
-        const created = await addLabPageVideo(
-          lab,
-          topicId,
-          subtopicId,
-          input.url,
-          input.title,
-          input.shared,
-          {
-            preview_image: input.previewImage || undefined,
-            shape: input.shape ?? undefined,
-            icon: input.icon || undefined,
-          }
-        );
+        const created =
+          input.kind === 'note'
+            ? await addLabPageNote(lab, topicId, subtopicId, input.body, input.title, input.shared)
+            : await addLabPageVideo(
+                lab,
+                topicId,
+                subtopicId,
+                input.url,
+                input.title,
+                input.shared,
+                {
+                  preview_image: input.previewImage || undefined,
+                  shape: input.shape ?? undefined,
+                  icon: input.icon || undefined,
+                }
+              );
         setState((prev) =>
           prev.key === key ? { ...prev, videos: sharedFirst([...prev.videos, created]) } : prev
         );

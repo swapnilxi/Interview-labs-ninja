@@ -19,12 +19,15 @@ async function dispatchGuided(req: Request, segments: string[]): Promise<Respons
   return dispatch(ROUTES, req, segments);
 }
 
-// Saving or resetting progress pushes lab_ninja.sqlite3 to Neon afterwards (Vercel's /tmp isn't durable). The AI
-// endpoints are POSTs that write nothing, so they skip the push.
+// Saving or resetting progress, and adding or removing a shared question, pushes lab_ninja.sqlite3 to Neon afterwards
+// (Vercel's /tmp isn't durable). The AI endpoints are POSTs that write nothing, so they skip the push.
 const writeGuided = withNeonSync(dispatchGuided);
 const readGuided = withNeonRead(dispatchGuided);
 
 export function handleGuidedPractice(req: Request, segments: string[]): Promise<Response> {
-  const savesProgress = req.method === 'PUT' || req.method === 'DELETE';
-  return savesProgress ? writeGuided(req, segments) : readGuided(req, segments);
+  const writes =
+    req.method === 'PUT' ||
+    req.method === 'DELETE' ||
+    (req.method === 'POST' && segments[0] === 'shared-questions');
+  return writes ? writeGuided(req, segments) : readGuided(req, segments);
 }

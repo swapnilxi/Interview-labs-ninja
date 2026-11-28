@@ -181,7 +181,7 @@ export async function checkReminders(): Promise<void> {
   running = true;
   try {
     if (!getPrefs().todoReminders) {
-      void syncNativeReminders([]); // reminders switched off: clear the phone's alarms too
+      void syncNativeReminders([], false); // reminders switched off: clear the phone's alarms too
       schedule(Infinity);
       return;
     }

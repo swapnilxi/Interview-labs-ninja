@@ -24,6 +24,14 @@ public final class SchedulerStore {
     private static final String PREFS = "labninja_scheduler";
     private static final String CONFIG = "config";
     private static final String JOBS = "jobs";
+    private static final String TASKS_ON = "tasks_on";
+
+    /** Task reminders (syncTasks / TaskRefresh) live in the same job list, under keys with this prefix. */
+    static final String TASK_PREFIX = "task:";
+
+    static boolean isTaskKey(String key) {
+        return key.startsWith(TASK_PREFIX);
+    }
 
     private SchedulerStore() {}
 
@@ -54,13 +62,18 @@ public final class SchedulerStore {
             return "agent".equals(kind);
         }
 
+        /** A task reminder (kind "task"): shown like a scheduler reminder. */
+        static Job task(long taskId, long at, String remindAt, String title, String href) {
+            return new Job(TASK_PREFIX + taskId + "@" + remindAt, taskId, "task", at, remindAt, title, "Reminder · due now", href);
+        }
+
         /** Null for an entry the scheduler can't act on (no key, unknown kind, no time). */
         @Nullable
         static Job fromJson(JSONObject o) {
             String key = str(o, "key");
             String kind = str(o, "kind");
             long at = o.optLong("at", 0);
-            if (key == null || key.isEmpty() || at <= 0 || !("reminder".equals(kind) || "agent".equals(kind))) {
+            if (key == null || key.isEmpty() || at <= 0 || !("reminder".equals(kind) || "agent".equals(kind) || "task".equals(kind))) {
                 return null;
             }
             // Only in-app paths: MainActivity appends href to the page origin, so anything else could leave the site.
@@ -140,6 +153,11 @@ public final class SchedulerStore {
             return o;
         }
 
+        /** The same AI settings with a newer origin / API base / token (task syncs carry no AI settings). */
+        Config withLink(@Nullable String origin, @Nullable String apiBase, @Nullable String token) {
+            return new Config(origin, apiBase, token, ai());
+        }
+
         static Config fromJson(JSONObject o) {
             return new Config(str(o, "origin"), str(o, "apiBase"), str(o, "token"), o.optJSONObject("ai"));
         }
@@ -180,6 +198,15 @@ public final class SchedulerStore {
 
     static void save(Context ctx, Config config, Collection<Job> jobs) {
         prefs(ctx).edit().putString(CONFIG, config.toJson().toString()).putString(JOBS, toJson(jobs)).apply();
+    }
+
+    /** Whether the web app wants task reminders on this phone (its "Task reminders" switch); TaskRefresh obeys it. */
+    static boolean tasksOn(Context ctx) {
+        return prefs(ctx).getBoolean(TASKS_ON, false);
+    }
+
+    static void setTasksOn(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean(TASKS_ON, on).apply();
     }
 
     static void saveJobs(Context ctx, Collection<Job> jobs) {

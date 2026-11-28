@@ -9,8 +9,17 @@ import { labConfig } from './labs';
 import { setPref, usePrefs } from './prefs';
 import { QuestionNode, type PathCtx } from './QuestionRow';
 import { Collapse, InlineError, ProgressBar, Spinner, plural } from './ui';
-import { bossStatus, hasProgress, isDone, phaseStatus, progressOf, visibleInPath } from './tree';
+import {
+  bossStatus,
+  hasProgress,
+  isDone,
+  phaseStatus,
+  progressOf,
+  SHARED_PHASE_ID,
+  visibleInPath,
+} from './tree';
 import type { Phase } from './types';
+import WriteQuestionForm, { SharedQuestionAdmin } from './WriteQuestionForm';
 
 const STATUS_TEXT = {
   locked: '',
@@ -182,10 +191,11 @@ function WrittenPhaseStop({ phase, ctx }: { phase: Phase; ctx: PathCtx }) {
   const done = phase.questionIds.filter((id) => isDone(state, id)).length;
   const bodyId = `gp-phase-${phase.id}`;
   const shown = phase.questionIds.filter((id) => visibleInPath(state, id, todoOnly, selectedId));
+  // The questions an admin shared for everyone: no AI actions (they would replace or mix with the admin's questions).
+  const isShared = phase.id === SHARED_PHASE_ID;
   // Regenerating replaces only what nobody worked on, so there has to be something to replace
-  const canRegenerate = phase.questionIds.some(
-    (id) => state.questions[id] && !hasProgress(state, id)
-  );
+  const canRegenerate =
+    !isShared && phase.questionIds.some((id) => state.questions[id] && !hasProgress(state, id));
   const regenKey = `phase:${phase.id}`;
   const regenerating = !!guided.busy[regenKey];
   const regenError = guided.errors[regenKey];
@@ -269,27 +279,35 @@ function WrittenPhaseStop({ phase, ctx }: { phase: Phase; ctx: PathCtx }) {
                 />
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-2 px-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => void guided.actions.appendQuestions(phase.id, addCount)}
-                disabled={adding}
-                className="todo-btn todo-btn-secondary"
-              >
-                {adding ? (
-                  <Spinner size={14} />
-                ) : (
-                  <Icon name="PlusIcon" size={15} aria-hidden="true" />
-                )}
-                {adding ? 'Adding…' : 'Add questions'}
-              </button>
-              <CountPicker
-                value={addCount}
-                onChange={setAddCount}
-                disabled={adding}
-                label={`How many questions to add to phase ${phase.number}`}
-              />
-            </div>
+            {isShared ? (
+              <div className="flex flex-wrap items-center gap-2 px-2.5 pt-2">
+                <WriteQuestionForm guided={guided} phaseId={phase.id} sharedOnly />
+                <SharedQuestionAdmin guided={guided} />
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 px-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => void guided.actions.appendQuestions(phase.id, addCount)}
+                  disabled={adding}
+                  className="todo-btn todo-btn-secondary"
+                >
+                  {adding ? (
+                    <Spinner size={14} />
+                  ) : (
+                    <Icon name="PlusIcon" size={15} aria-hidden="true" />
+                  )}
+                  {adding ? 'Adding…' : 'Add questions'}
+                </button>
+                <CountPicker
+                  value={addCount}
+                  onChange={setAddCount}
+                  disabled={adding}
+                  label={`How many questions to add to phase ${phase.number}`}
+                />
+                <WriteQuestionForm guided={guided} phaseId={phase.id} />
+              </div>
+            )}
             {canRegenerate && (
               <div className="flex flex-wrap items-center gap-2 px-2.5 pt-2">
                 <button

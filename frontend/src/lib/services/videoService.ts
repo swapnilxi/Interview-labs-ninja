@@ -30,6 +30,9 @@ export interface PageVideo {
   shape?: VideoShape;
   /** A LINK_ICONS slug the owner picked; '' = guessed from the url. */
   icon?: string;
+  /** 'note' = a text card (no url, markdown in `body`); absent on an older server = link. */
+  kind?: 'link' | 'note';
+  body?: string;
 }
 
 /** '' for the topic's own page. */
@@ -75,8 +78,33 @@ export function addLabPageVideo(
   });
 }
 
+/** A note (a text card) on a lab page: markdown `body`, optional title. */
+export function addLabPageNote(
+  lab: LabName,
+  topicId: string,
+  subtopicId: string,
+  body: string,
+  title = '',
+  shared = false
+): Promise<PageVideo> {
+  return apiJson<PageVideo>('/lab-sections/videos', {
+    method: 'POST',
+    body: JSON.stringify({
+      lab,
+      topic_id: topicId,
+      subtopic_id: subtopicId,
+      kind: 'note',
+      body,
+      title,
+      shared,
+    }),
+  });
+}
+
 export interface PageVideoPatch extends PageVideoLook {
   title?: string;
+  /** A note's text (a link refuses it). */
+  body?: string;
   /** Admin only. */
   shared?: boolean;
 }

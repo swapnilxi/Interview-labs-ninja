@@ -16,11 +16,12 @@ import {
   type VideoDescription,
   type VideoShape,
 } from '@/lib/video/videoLinks';
+import Markdown from '@/modules/labs/common/Markdown';
 import { LAB_CHIP } from '@/modules/labs/common/WikiParts';
 import { LinkIconPicker, LinkMark, guessLinkIcon, linkIconLabel } from '@/modules/labs/common/linkIcons';
 
 /**
- * Links and videos on a lab page, as rectangular cards, with an inline form to add more. Lab-only (the AI LMS keeps its own
+ * Links, videos and notes on a lab page, as rectangular cards, with an inline form to add more (Link or Note). Lab-only (the AI LMS keeps its own
  * list, components/ui/VideoLinks.tsx).
  *
  * Every item is a card: a video plays in place after Play (nothing from a provider is loaded for the player until then, and
@@ -29,6 +30,9 @@ import { LinkIconPicker, LinkMark, guessLinkIcon, linkIconLabel } from '@/module
  * card's mark (the icon the owner picked, else the site's favicon, else an icon guessed from the url: linkIcons.tsx). The
  * owner of a link picks its shape (wide: image on top; side: image on the left; slim: a small row), its image (an https
  * link, or an upload made small first) and its icon; only an admin chooses who sees it ("Only me" or "Everyone").
+ *
+ * A note is a text card (markdown, rendered with the labs' Markdown component): no url, no picture; a long one spans both
+ * columns and opens with "Show more". Its owner edits its title and text.
  *
  * Presentational: the caller owns the list and passes `onAdd` / `onUpdate` / `onRemove`, which reject with a readable
  * message. `headerExtra` sits beside "Add link" and `children` under the header (the page's video script).
@@ -47,10 +51,18 @@ export interface LinkCardItem {
   shape?: VideoShape;
   /** A link icon slug; '' or absent = automatic. */
   icon?: string;
+  /** 'note' = a text card; absent = a link. */
+  kind?: 'link' | 'note';
+  /** A note's markdown text. */
+  body?: string;
 }
 
 export interface LinkCardAdd {
+  kind: 'link' | 'note';
+  /** '' for a note. */
   url: string;
+  /** A note's text; '' for a link. */
+  body: string;
   title: string;
   shared: boolean;
   /** '' for none. */
@@ -62,6 +74,8 @@ export interface LinkCardAdd {
 
 export interface LinkCardPatch {
   title?: string;
+  /** A note's text. */
+  body?: string;
   preview_image?: string;
   shape?: VideoShape;
   shared?: boolean;
@@ -95,6 +109,20 @@ const ICON_BTN =
 const INPUT =
   'w-full rounded-lg border border-border bg-input px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:mix-ring-primary/40';
 const LABEL = 'mb-1.5 block text-sm font-semibold text-foreground';
+
+/** The longest note, in characters (NOTE_MAX in backend/modules/lab_sections/videos.py and fe-apis/labSections/videos.ts). */
+const NOTE_MAX = 5000;
+/** A note longer than this is clamped (with "Show more") and spans both columns. */
+const NOTE_LONG_CHARS = 360;
+const NOTE_LONG_LINES = 8;
+
+const noteLength = (text: string) => Array.from(text.trim()).length;
+const isLongNote = (text: string) =>
+  text.length > NOTE_LONG_CHARS || text.split('\n').length > NOTE_LONG_LINES;
+
+/** Cmd/Ctrl+Enter in a note's text box. */
+const isSaveChord = (event: React.KeyboardEvent) =>
+  event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing;
 
 const PROVIDER_NAME: Record<VideoDescription['provider'], string> = {
   youtube: 'YouTube',
@@ -944,7 +972,367 @@ function LinkCard({
   );
 }
 
+// ── A note ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The title and text boxes of a note (the add form and a note's editor). */
+function NoteFields({
+  id,
+  title,
+  body,
+  onTitle,
+  onBody,
+  onSave,
+  autoFocus = false,
+}: {
+  id: string;
+  title: string;
+  body: string;
+  onTitle: (value: string) => void;
+  onBody: (value: string) => void;
+  onSave: () => void;
+  autoFocus?: boolean;
+}) {
+  const count = noteLength(body);
+  const over = count > NOTE_MAX;
+  return (
+    <>
+      <div>
+        <label htmlFor={`${id}-note-title`} className={LABEL}>
+          Title <span className="font-normal text-muted-foreground">(optional)</span>
+        </label>
+        <input
+          id={`${id}-note-title`}
+          type="text"
+          value={title}
+          onChange={(event) => onTitle(event.target.value)}
+          maxLength={120}
+          autoComplete="off"
+          placeholder="What is this note about?"
+          className={INPUT}
+        />
+      </div>
+      <div>
+        <label htmlFor={`${id}-note-body`} className={LABEL}>
+          Note
+        </label>
+        <textarea
+          id={`${id}-note-body`}
+          rows={7}
+          value={body}
+          autoFocus={autoFocus}
+          onChange={(event) => onBody(event.target.value)}
+          onKeyDown={(event) => {
+            if (isSaveChord(event)) {
+              event.preventDefault();
+              onSave();
+            }
+          }}
+          placeholder="Write anything: a key idea, a summary, steps to remember, a snippet…"
+          aria-describedby={`${id}-note-help`}
+          className={`${INPUT} min-h-[9rem] resize-y leading-relaxed`}
+        />
+        <p
+          id={`${id}-note-help`}
+          className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground"
+        >
+          <span>Markdown works: **bold**, lists, `code`, links.</span>
+          <span className={over ? 'font-semibold text-error' : ''}>
+            {count.toLocaleString()} / {NOTE_MAX.toLocaleString()}
+          </span>
+        </p>
+      </div>
+    </>
+  );
+}
+
+function NoteCard({
+  item,
+  canEdit,
+  canCurate,
+  onRemove,
+  onUpdate,
+}: {
+  item: LinkCardItem;
+  canEdit: boolean;
+  canCurate: boolean;
+  onRemove: () => Promise<void>;
+  onUpdate: (patch: LinkCardPatch) => Promise<void>;
+}) {
+  const editId = useId();
+  const body = item.body ?? '';
+  const long = isLongNote(body);
+  const title = item.title || 'Note';
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftBody, setDraftBody] = useState('');
+  const [draftShared, setDraftShared] = useState(false);
+
+  const openEditor = () => {
+    setDraftTitle(item.title);
+    setDraftBody(body);
+    setDraftShared(!!item.shared);
+    setEditError(null);
+    setEditing(true);
+  };
+
+  const save = async () => {
+    if (saving) return;
+    const cleaned = cleanVideoTitle(draftTitle);
+    if (!cleaned.ok) {
+      setEditError(cleaned.error);
+      return;
+    }
+    const text = draftBody.trim();
+    if (!text) {
+      setEditError('Write something in the note.');
+      return;
+    }
+    if (noteLength(text) > NOTE_MAX) {
+      setEditError(`A note can be at most ${NOTE_MAX} characters.`);
+      return;
+    }
+    const patch: LinkCardPatch = {};
+    if (cleaned.title !== item.title) patch.title = cleaned.title;
+    if (text !== body) patch.body = text;
+    if (canCurate && draftShared !== !!item.shared) patch.shared = draftShared;
+    if (Object.keys(patch).length === 0) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    setEditError(null);
+    try {
+      await onUpdate(patch);
+      setEditing(false);
+    } catch (err) {
+      setEditError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    setRemoving(true);
+    setError(null);
+    try {
+      await onRemove();
+    } catch (err) {
+      setError(errorMessage(err));
+      setRemoving(false);
+      setConfirming(false);
+    }
+  };
+
+  const copy = () => {
+    try {
+      void navigator.clipboard.writeText(body).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      });
+    } catch {
+      /* clipboard unavailable (insecure context) */
+    }
+  };
+
+  return (
+    <li
+      className={`lab-edge flex flex-col overflow-hidden rounded-xl border bg-card ${long || editing ? 'sm:col-span-2' : ''}`}
+    >
+      <div className="flex items-start gap-3 p-3 pb-0">
+        <span
+          className="flex h-[2.25rem] w-[2.25rem] flex-shrink-0 items-center justify-center rounded-lg lab-tint lab-ink"
+          aria-hidden="true"
+        >
+          <Icon name="PencilSquareIcon" size={16} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-sm font-semibold leading-snug text-foreground">{title}</p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            <span className={LAB_CHIP}>Note</span>
+            {item.shared && <span className={LAB_CHIP}>Everyone</span>}
+          </div>
+        </div>
+      </div>
+
+      {!editing && (
+        <div className="relative px-3 pt-2">
+          <div
+            id={`${editId}-body`}
+            className={long && !expanded ? 'max-h-[11rem] overflow-hidden' : ''}
+          >
+            <Markdown content={body} className="break-words" />
+          </div>
+          {long && !expanded && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[3rem] bg-gradient-to-t from-card to-transparent"
+            />
+          )}
+        </div>
+      )}
+
+      <div className="mt-auto flex flex-wrap items-center gap-2 p-2.5 pt-2">
+        {confirming ? (
+          <>
+            <p className="mr-auto text-sm text-foreground">Remove this note?</p>
+            <button type="button" className={BTN} onClick={() => setConfirming(false)} disabled={removing}>
+              Keep it
+            </button>
+            <button type="button" className={BTN_PRIMARY} onClick={remove} disabled={removing}>
+              {removing ? 'Removing…' : 'Remove'}
+            </button>
+          </>
+        ) : (
+          !editing && (
+            <>
+              {long && (
+                <button
+                  type="button"
+                  className={BTN_QUIET}
+                  onClick={() => setExpanded((v) => !v)}
+                  aria-expanded={expanded}
+                  aria-controls={`${editId}-body`}
+                >
+                  <Icon name={expanded ? 'ChevronUpIcon' : 'ChevronDownIcon'} size={14} />
+                  <span>{expanded ? 'Show less' : 'Show more'}</span>
+                </button>
+              )}
+              <button type="button" className={BTN_QUIET} onClick={copy} aria-label={`Copy ${title}`}>
+                <Icon name={copied ? 'CheckIcon' : 'ClipboardDocumentIcon'} size={14} />
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
+              {canEdit && (
+                <span className="ml-auto flex items-center gap-1">
+                  <button
+                    type="button"
+                    className={BTN_QUIET}
+                    onClick={openEditor}
+                    aria-expanded={false}
+                    aria-controls={editId}
+                    aria-label={`Edit ${title}`}
+                  >
+                    <Icon name="PencilSquareIcon" size={14} />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={BTN_QUIET}
+                    onClick={() => {
+                      setError(null);
+                      setConfirming(true);
+                    }}
+                    aria-label={`Remove ${title}`}
+                  >
+                    <Icon name="TrashIcon" size={14} />
+                    <span>Remove</span>
+                  </button>
+                </span>
+              )}
+            </>
+          )
+        )}
+      </div>
+
+      {editing && (
+        <form
+          id={editId}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !saving) {
+              event.stopPropagation();
+              setEditing(false);
+            }
+          }}
+          className="space-y-3 border-t border-border p-3 sm:p-4"
+        >
+          <NoteFields
+            id={editId}
+            title={draftTitle}
+            body={draftBody}
+            onTitle={setDraftTitle}
+            onBody={setDraftBody}
+            onSave={() => void save()}
+            autoFocus
+          />
+          {canCurate && <AudienceField value={draftShared} onChange={setDraftShared} />}
+          {editError && (
+            <p role="alert" className="text-xs text-error">
+              {editError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button type="button" className={BTN_QUIET} onClick={() => setEditing(false)} disabled={saving}>
+              Cancel
+            </button>
+            <button type="submit" className={BTN_PRIMARY} disabled={saving}>
+              {saving ? 'Saving…' : 'Save note'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {error && (
+        <p role="alert" className="border-t border-border px-3 py-2 text-xs text-error">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** What a single pasted link will become: its picture or mark, its name and where it is from. */
+function LinkDetected({ url, title, icon, preview }: { url: string; title: string; icon: string; preview: string }) {
+  const desc = useMemo(() => describeVideo(url), [url]);
+  const src = safeImage(preview) || youTubeThumbnail(desc) || '';
+  const [failedSrc, setFailedSrc] = useState('');
+  const canEmbed = !!desc.embedUrl;
+  const facts = [
+    desc.provider === 'link' ? linkIconLabel(icon || guessLinkIcon(url)) : PROVIDER_NAME[desc.provider],
+    desc.kind === 'playlist' ? 'Playlist' : null,
+    desc.start ? `Starts at ${formatStart(desc.start)}` : null,
+    canEmbed ? 'Plays on the page' : 'Opens in a new tab',
+  ].filter(Boolean);
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border mix-bg-foreground/[0.03] p-2">
+      <Media
+        src={src}
+        failed={failedSrc === src}
+        onFailed={() => setFailedSrc(src)}
+        desc={desc}
+        canEmbed={canEmbed}
+        url={url}
+        icon={icon}
+        compact
+        className="h-[3rem] w-[5.25rem] flex-shrink-0 rounded-md"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm font-semibold leading-snug text-foreground">
+          {title.trim() || desc.label}
+        </p>
+        <p className="mt-0.5 break-words text-xs text-muted-foreground">
+          {facts.join(' · ')}
+          {desc.host ? ` · ${desc.host}` : ''}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 // ── The list with its add form ───────────────────────────────────────────────────────────────────────────────────
+
+type AddMode = 'link' | 'note';
 
 export default function LinkCards({
   items,
@@ -952,54 +1340,105 @@ export default function LinkCards({
   onAdd,
   onUpdate,
   onRemove,
-  heading = 'Videos and links',
+  heading = 'Videos, links and notes',
   emptyHint,
   headerExtra,
   children,
 }: LinkCardsProps) {
   const formId = useId();
   const [formOpen, setFormOpen] = useState(false);
+  const [mode, setMode] = useState<AddMode>('link');
   const [urlText, setUrlText] = useState('');
   const [titleText, setTitleText] = useState('');
+  const [noteText, setNoteText] = useState('');
   const [shared, setShared] = useState(false);
   const [preview, setPreview] = useState('');
   const [shape, setShape] = useState<VideoShape>(VIDEO_SHAPE_DEFAULT);
   const [icon, setIcon] = useState('');
+  const [customOpen, setCustomOpen] = useState(false);
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [playingId, setPlayingId] = useState<string | number | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const urlRef = useRef<HTMLTextAreaElement>(null);
+  const noteRef = useRef<HTMLDivElement>(null);
 
   // The video being played is gone (removed, or the list changed under it): stop showing a player for it.
   useEffect(() => {
     if (playingId !== null && !items.some((v) => v.id === playingId)) setPlayingId(null);
   }, [items, playingId]);
 
+  // Focus the first box of the chosen tab when the form opens or the tab changes.
   useEffect(() => {
-    if (formOpen) urlRef.current?.focus();
-  }, [formOpen]);
+    if (!formOpen) return;
+    if (mode === 'link') urlRef.current?.focus();
+    else noteRef.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+  }, [formOpen, mode]);
 
   const lines = splitLines(urlText);
   const several = lines.length > 1;
-  const showYouTubeHelper = lines.some((line) => looksLikeYouTube(line));
+  const showYouTubeHelper = mode === 'link' && lines.some((line) => looksLikeYouTube(line));
+  const singleUrl = !several && lines.length === 1 ? normalizeVideoUrl(lines[0]) : null;
+  const detected = singleUrl?.ok ? singleUrl.url : '';
+
+  const openForm = (next: AddMode) => {
+    setMode(next);
+    setFormErrors([]);
+    setFormOpen(true);
+  };
 
   const closeForm = () => {
     setFormOpen(false);
     setUrlText('');
     setTitleText('');
+    setNoteText('');
     setShared(false);
     setPreview('');
     setShape(VIDEO_SHAPE_DEFAULT);
     setIcon('');
+    setCustomOpen(false);
     setFormErrors([]);
     addButtonRef.current?.focus();
   };
 
-  const submit = async () => {
-    if (submitting) return;
-    setFormErrors([]);
+  const submitNote = async () => {
+    const title = cleanVideoTitle(titleText);
+    if (!title.ok) {
+      setFormErrors([title.error]);
+      return;
+    }
+    const text = noteText.trim();
+    if (!text) {
+      setFormErrors(['Write something in the note.']);
+      return;
+    }
+    if (noteLength(text) > NOTE_MAX) {
+      setFormErrors([`A note can be at most ${NOTE_MAX} characters.`]);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onAdd({
+        kind: 'note',
+        url: '',
+        body: text,
+        title: titleText,
+        shared: canCurate && shared,
+        previewImage: '',
+        shape: null,
+        icon: '',
+      });
+      setAnnouncement('Note added.');
+      closeForm();
+    } catch (err) {
+      setFormErrors([errorMessage(err)]);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submitLinks = async () => {
     if (lines.length === 0) {
       setFormErrors([VIDEO_URL_ERROR]);
       return;
@@ -1030,7 +1469,9 @@ export default function LinkCards({
     for (let i = 0; i < lines.length; i++) {
       try {
         await onAdd({
+          kind: 'link',
           url: lines[i],
+          body: '',
           title: several ? '' : titleText,
           shared: canCurate && shared,
           previewImage: several ? '' : preview,
@@ -1060,7 +1501,34 @@ export default function LinkCards({
     );
   };
 
+  const submit = async () => {
+    if (submitting) return;
+    setFormErrors([]);
+    if (mode === 'note') await submitNote();
+    else await submitLinks();
+  };
+
   const empty = items.length === 0;
+  const noteCount = items.filter((item) => item.kind === 'note').length;
+
+  /** What "Customize card" holds right now, shown while it is closed. */
+  const customSummary = [
+    preview ? 'Own image' : null,
+    icon ? `${linkIconLabel(icon)} icon` : null,
+    SHAPE_LABEL[shape],
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const primaryLabel = submitting
+    ? mode === 'note'
+      ? 'Saving…'
+      : 'Adding…'
+    : mode === 'note'
+      ? 'Add note'
+      : several
+        ? `Add ${lines.length} links`
+        : 'Add link';
 
   return (
     <section aria-label={heading} className="space-y-3">
@@ -1069,7 +1537,14 @@ export default function LinkCards({
           <Icon name="Squares2X2Icon" size={18} className="text-muted-foreground" />
           <span>{heading}</span>
           {!empty && (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            <span
+              className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+              title={
+                noteCount
+                  ? `${items.length - noteCount} links, ${noteCount} notes`
+                  : `${items.length} links`
+              }
+            >
               {items.length}
             </span>
           )}
@@ -1081,12 +1556,12 @@ export default function LinkCards({
               ref={addButtonRef}
               type="button"
               className={BTN}
-              onClick={() => setFormOpen(true)}
+              onClick={() => openForm('link')}
               aria-expanded={false}
               aria-controls={formId}
             >
               <Icon name="PlusIcon" size={14} />
-              <span>Add link</span>
+              <span>Add</span>
             </button>
           )}
         </div>
@@ -1095,6 +1570,7 @@ export default function LinkCards({
       {formOpen && (
         <form
           id={formId}
+          aria-label="Add to this page"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
@@ -1105,75 +1581,164 @@ export default function LinkCards({
               closeForm();
             }
           }}
-          className="lab-edge space-y-3 rounded-xl border bg-card p-3 sm:p-4"
+          className="lab-edge overflow-hidden rounded-xl border bg-card"
         >
-          <div>
-            <label htmlFor={`${formId}-url`} className={LABEL}>
-              Link (YouTube, video or any resource)
-            </label>
-            <textarea
-              id={`${formId}-url`}
-              ref={urlRef}
-              rows={Math.min(
-                5,
-                Math.max(1, several ? lines.length + 1 : Math.ceil(urlText.length / 52))
-              )}
-              value={urlText}
-              onChange={(event) => setUrlText(event.target.value)}
-              onKeyDown={(event) => {
-                // Enter sends, Shift+Enter starts another line (a list of links, one per line).
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void submit();
-                }
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-3 py-2.5 sm:px-4">
+            <p className="text-sm font-semibold text-foreground">Add to this page</p>
+            <Segmented
+              label="What to add"
+              value={mode}
+              onChange={(v) => {
+                setFormErrors([]);
+                setMode(v as AddMode);
               }}
-              placeholder="Paste a link. To add several, put one on each line."
-              inputMode="url"
-              autoComplete="off"
-              spellCheck={false}
-              aria-invalid={formErrors.length > 0}
-              aria-describedby={formErrors.length > 0 ? `${formId}-errors` : undefined}
-              className={`${INPUT} resize-none break-all`}
+              options={[
+                {
+                  value: 'link',
+                  label: 'Link or video',
+                  glyph: <Icon name="LinkIcon" size={14} />,
+                },
+                {
+                  value: 'note',
+                  label: 'Note',
+                  glyph: <Icon name="PencilSquareIcon" size={14} />,
+                },
+              ]}
             />
           </div>
-          {!several && (
-            <div>
-              <label htmlFor={`${formId}-title`} className={LABEL}>
-                Title <span className="font-normal text-muted-foreground">(optional)</span>
-              </label>
-              <input
-                id={`${formId}-title`}
-                type="text"
-                value={titleText}
-                onChange={(event) => setTitleText(event.target.value)}
-                maxLength={120}
-                autoComplete="off"
-                className={INPUT}
-              />
-            </div>
-          )}
-          {!several && <PreviewField id={formId} value={preview} onChange={setPreview} />}
-          {!several && <LinkIconPicker value={icon} onChange={setIcon} />}
-          <ShapeField value={shape} onChange={setShape} />
-          {canCurate && <AudienceField value={shared} onChange={setShared} />}
-          {showYouTubeHelper && (
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Private videos and playlists play only for the YouTube account that owns them.
+
+          <div className="space-y-4 p-3 sm:p-4">
+            {mode === 'link' ? (
+              <>
+                <div>
+                  <label htmlFor={`${formId}-url`} className={LABEL}>
+                    Link
+                  </label>
+                  <textarea
+                    id={`${formId}-url`}
+                    ref={urlRef}
+                    rows={Math.min(
+                      5,
+                      Math.max(1, several ? lines.length + 1 : Math.ceil(urlText.length / 52))
+                    )}
+                    value={urlText}
+                    onChange={(event) => setUrlText(event.target.value)}
+                    onKeyDown={(event) => {
+                      // Enter sends, Shift+Enter starts another line (a list of links, one per line).
+                      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                        event.preventDefault();
+                        void submit();
+                      }
+                    }}
+                    placeholder="https://"
+                    inputMode="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={formErrors.length > 0}
+                    aria-describedby={`${formId}-url-help${formErrors.length > 0 ? ` ${formId}-errors` : ''}`}
+                    className={`${INPUT} resize-none break-all`}
+                  />
+                  <p id={`${formId}-url-help`} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                    YouTube, Vimeo and Loom videos play right here. Docs, repos, articles and any other https://
+                    link open in a new tab. Several links? Put one on each line.
+                  </p>
+                </div>
+
+                {detected && (
+                  <LinkDetected url={detected} title={titleText} icon={icon} preview={preview} />
+                )}
+                {several && (
+                  <p className="rounded-lg border border-border mix-bg-foreground/[0.03] px-3 py-2 text-xs text-muted-foreground">
+                    {lines.length} links will be added, each with its own title from the link. Change titles and
+                    pictures on the cards afterwards.
+                  </p>
+                )}
+
+                {!several && (
+                  <div>
+                    <label htmlFor={`${formId}-title`} className={LABEL}>
+                      Title <span className="font-normal text-muted-foreground">(optional)</span>
+                    </label>
+                    <input
+                      id={`${formId}-title`}
+                      type="text"
+                      value={titleText}
+                      onChange={(event) => setTitleText(event.target.value)}
+                      maxLength={120}
+                      autoComplete="off"
+                      placeholder="A name for the card"
+                      className={INPUT}
+                    />
+                  </div>
+                )}
+
+                <div className="rounded-lg border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setCustomOpen((v) => !v)}
+                    aria-expanded={customOpen}
+                    aria-controls={`${formId}-custom`}
+                    className="flex min-h-[2.75rem] w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-foreground transition-colors hover:bg-muted sm:min-h-[2.5rem]"
+                  >
+                    <Icon name="SwatchIcon" size={16} className="text-muted-foreground" />
+                    <span>Customize card</span>
+                    <span className="ml-auto truncate text-xs font-normal text-muted-foreground">
+                      {customSummary}
+                    </span>
+                    <Icon
+                      name={customOpen ? 'ChevronUpIcon' : 'ChevronDownIcon'}
+                      size={14}
+                      className="flex-shrink-0 text-muted-foreground"
+                    />
+                  </button>
+                  {customOpen && (
+                    <div id={`${formId}-custom`} className="space-y-4 border-t border-border p-3">
+                      {!several && <PreviewField id={formId} value={preview} onChange={setPreview} />}
+                      {!several && <LinkIconPicker value={icon} onChange={setIcon} />}
+                      <ShapeField value={shape} onChange={setShape} />
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div ref={noteRef} className="space-y-4">
+                <NoteFields
+                  id={formId}
+                  title={titleText}
+                  body={noteText}
+                  onTitle={setTitleText}
+                  onBody={setNoteText}
+                  onSave={() => void submit()}
+                />
+              </div>
+            )}
+
+            {canCurate && <AudienceField value={shared} onChange={setShared} />}
+            {showYouTubeHelper && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Private videos and playlists play only for the YouTube account that owns them.
+              </p>
+            )}
+            {formErrors.length > 0 && (
+              <div id={`${formId}-errors`} role="alert" className="space-y-0.5 text-xs text-error">
+                {formErrors.map((message) => (
+                  <p key={message}>{message}</p>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2.5 sm:px-4">
+            <p className="mr-auto hidden text-xs text-muted-foreground sm:block">
+              {mode === 'note'
+                ? 'Ctrl + Enter (Cmd + Enter on a Mac) to add · Esc to close'
+                : 'Enter to add · Shift + Enter for another link · Esc to close'}
             </p>
-          )}
-          {formErrors.length > 0 && (
-            <div id={`${formId}-errors`} role="alert" className="space-y-0.5 text-xs text-error">
-              {formErrors.map((message) => (
-                <p key={message}>{message}</p>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" className={BTN_QUIET} onClick={closeForm} disabled={submitting}>
               Cancel
             </button>
             <button type="submit" className={BTN_PRIMARY} disabled={submitting}>
-              {submitting ? 'Adding…' : several ? `Add ${lines.length} links` : 'Add link'}
+              {primaryLabel}
             </button>
           </div>
         </form>
@@ -1182,33 +1747,60 @@ export default function LinkCards({
       {children}
 
       {empty && !formOpen && (
-        <p className="rounded-xl border border-dashed border-border px-3.5 py-3 text-sm text-muted-foreground">
-          {emptyHint}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-border px-3.5 py-3">
+          <p className="mr-auto text-sm text-muted-foreground">{emptyHint}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BTN_QUIET} onClick={() => openForm('link')}>
+              <Icon name="LinkIcon" size={14} />
+              <span>Add a link</span>
+            </button>
+            <button type="button" className={BTN_QUIET} onClick={() => openForm('note')}>
+              <Icon name="PencilSquareIcon" size={14} />
+              <span>Write a note</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {!empty && (
         <ul className="grid grid-flow-row-dense gap-3 sm:grid-cols-2">
-          {items.map((item) => (
-            <LinkCard
-              key={item.id}
-              item={item}
-              canEdit={!item.locked}
-              canCurate={canCurate}
-              busy={false}
-              playing={playingId === item.id}
-              onPlay={() => setPlayingId(item.id)}
-              onStop={() => setPlayingId(null)}
-              onRemove={async () => {
-                await onRemove(item.id);
-                setAnnouncement('Link removed.');
-              }}
-              onUpdate={async (patch) => {
-                await onUpdate(item.id, patch);
-                setAnnouncement('Link updated.');
-              }}
-            />
-          ))}
+          {items.map((item) =>
+            item.kind === 'note' ? (
+              <NoteCard
+                key={item.id}
+                item={item}
+                canEdit={!item.locked}
+                canCurate={canCurate}
+                onRemove={async () => {
+                  await onRemove(item.id);
+                  setAnnouncement('Note removed.');
+                }}
+                onUpdate={async (patch) => {
+                  await onUpdate(item.id, patch);
+                  setAnnouncement('Note updated.');
+                }}
+              />
+            ) : (
+              <LinkCard
+                key={item.id}
+                item={item}
+                canEdit={!item.locked}
+                canCurate={canCurate}
+                busy={false}
+                playing={playingId === item.id}
+                onPlay={() => setPlayingId(item.id)}
+                onStop={() => setPlayingId(null)}
+                onRemove={async () => {
+                  await onRemove(item.id);
+                  setAnnouncement('Link removed.');
+                }}
+                onUpdate={async (patch) => {
+                  await onUpdate(item.id, patch);
+                  setAnnouncement('Link updated.');
+                }}
+              />
+            )
+          )}
         </ul>
       )}
 
