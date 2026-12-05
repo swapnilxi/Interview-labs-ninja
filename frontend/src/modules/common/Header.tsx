@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import Sidebar from '@/modules/common/Sidebar';
+import { OPEN_JOURNEY_SEARCH } from '@/modules/learning-journey/navigation';
 import ThemeToggleIcon from '@/modules/common/ThemeToggleIcon';
 import BrandMark from '@/modules/common/BrandMark';
 import { initialsFor } from '@/lib/ui/initials';
@@ -219,11 +220,16 @@ export default function Header() {
   const [theme, setTheme] = useState<'light' | 'dark' | null>(null);
 
   useEffect(() => {
-    const storedTheme = (localStorage.getItem('lab-ninja-theme') || localStorage.getItem('interview-ninja-theme')) as 'light' | 'dark' | null;
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const initialTheme = storedTheme ?? (prefersDark ? 'dark' : 'light');
-    setTheme(initialTheme);
-    document.documentElement.classList.toggle('dark', initialTheme === 'dark');
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const syncTheme = () => {
+      const preference = localStorage.getItem('lab-ninja-theme') || localStorage.getItem('interview-ninja-theme');
+      const current = preference === 'light' || preference === 'dark' ? preference : media.matches ? 'dark' : 'light';
+      setTheme(current);
+      document.documentElement.classList.toggle('dark', current === 'dark');
+      reapplyStoredAccent();
+    };
+    syncTheme();
+    media.addEventListener('change', syncTheme);
 
     const handleThemeEvent = (e: Event) => {
       const customEvent = e as CustomEvent<'light' | 'dark'>;
@@ -244,6 +250,7 @@ export default function Header() {
       unsub();
       window.removeEventListener(OPEN_NAV_EVENT, openNav);
       window.removeEventListener('lab-ninja-theme-change', handleThemeEvent);
+      media.removeEventListener('change', syncTheme);
     };
   }, []);
 
@@ -315,7 +322,7 @@ export default function Header() {
             </button>
 
             <Link
-              href="/daily-session"
+              href="/journey"
               className="flex items-center gap-2.5 transition-smooth hover:opacity-85 active:opacity-70"
               aria-label="Lab-Ninja home"
             >
@@ -324,6 +331,10 @@ export default function Header() {
                 Lab-Ninja
               </span>
             </Link>
+            <button type="button" className="theme-toggle" title="Search (Cmd/Ctrl + K)" aria-label="Search LabNinja"
+              onClick={() => window.dispatchEvent(new Event(OPEN_JOURNEY_SEARCH))}>
+              <Icon name="MagnifyingGlassIcon" size={18} />
+            </button>
           </div>
 
           <div className="hidden lg:flex items-center gap-2">

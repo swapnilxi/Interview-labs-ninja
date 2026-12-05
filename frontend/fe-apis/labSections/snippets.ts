@@ -86,6 +86,19 @@ function cleanLanguage(raw: unknown): string {
   return lang;
 }
 
+export function listPersonalSnippetIndex(userId: number, lab: string, offset: number, limit: number) {
+  return withLabDb((db) => {
+    const rows = db.all<Row>(
+      `SELECT id, topic_id, subtopic_id, section_id, title, language, created_at
+       FROM lab_section_snippets
+       WHERE user_id = ? AND lab_name = ?
+       ORDER BY id DESC LIMIT ? OFFSET ?`,
+      userId, lab, limit + 1, offset,
+    );
+    return { snippets: rows.slice(0, limit), has_more: rows.length > limit };
+  });
+}
+
 export function listSnippets(userId: number, lab: string, topicId: string, subtopicId: string, sectionId: string) {
   return withLabDb((db) => ({ snippets: sectionRows(db, userId, lab, topicId, subtopicId, sectionId) }));
 }

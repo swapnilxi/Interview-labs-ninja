@@ -14,6 +14,7 @@ interface Message {
 
 interface LabCopilotProps {
   context: string;
+  journeyContext?: { pattern: string; stage: string; evidence?: string };
   labType?: 'dsa' | 'cv' | 'system-design' | 'communication' | 'finance' | 'python' | 'genai';
   onCollapse?: () => void;
   /** Accessible name and tooltip of the collapse button: "Collapse" in the side column, "Close" when the copilot is a phone sheet. */
@@ -50,6 +51,16 @@ const QUICK_PROMPTS: { icon: string; text: string }[] = [
 ];
 
 /** Left rail colour of hint level 1, 2, 3: semantic tokens (they follow light/dark, not the Settings accent). */
+const MENTOR_PROMPTS = [
+  { icon: 'FaceSmileIcon', text: 'Explain more simply' },
+  { icon: 'LightBulbIcon', text: 'Give me a hint' },
+  { icon: 'ListBulletIcon', text: 'Show a dry run' },
+  { icon: 'CodeBracketIcon', text: 'Explain this line' },
+  { icon: 'ChatBubbleLeftRightIcon', text: 'Ask me a question' },
+  { icon: 'PuzzlePieceIcon', text: 'Challenge my understanding' },
+  { icon: 'MicrophoneIcon', text: 'Interview follow-up' },
+];
+
 const HINT_RAIL = ['border-success', 'border-warning', 'border-error'];
 
 /** The Suggestions disclosure is remembered per browser (one key for all three labs). */
@@ -133,6 +144,7 @@ function PanelIntro({ title, children }: { title: string; children: ReactNode })
 
 export default function LabCopilot({
   context,
+  journeyContext,
   labType = 'dsa',
   onCollapse,
   collapseLabel = 'Collapse',
@@ -218,6 +230,9 @@ export default function LabCopilot({
     setGenerating(null);
   }, [context, labType]);
 
+  const mentorContext = journeyContext
+    ? `Pattern: ${journeyContext.pattern}\nStage: ${journeyContext.stage}\n${journeyContext.evidence ?? ''}`
+    : undefined;
   const lab = LAB_KEY[labType];
   const historyOf = (list: Message[]) => list.map((m) => ({ role: m.role, content: m.content }));
 
@@ -231,6 +246,7 @@ export default function LabCopilot({
         lab,
         context,
         mode: tab,
+        mentorContext,
         hintLevel: tab === 'hint' ? hints.length + 1 : undefined,
         history: tab === 'hint' ? hints.map((h) => ({ role: 'ai' as const, content: h })) : undefined,
       });
@@ -258,7 +274,7 @@ export default function LabCopilot({
     setInput('');
     setChatGenerating(true);
     try {
-      const answer = await askLabCopilot({ lab, context, mode: 'chat', question, history });
+      const answer = await askLabCopilot({ lab, context, mode: 'chat', question, history, mentorContext });
       setMessages((p) => [...p, { id: `a${Date.now()}`, role: 'ai', content: answer }]);
     } catch (e) {
       setMessages((p) => [
@@ -292,7 +308,7 @@ export default function LabCopilot({
         />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold leading-tight tracking-tight text-foreground">
-            AI Copilot
+            {journeyContext ? 'AI Mentor' : 'AI Copilot'}
           </h2>
           {/* The context is the topic name: it wraps, it is never cut with an ellipsis */}
           <p className="mt-0.5 text-xs leading-snug mix-text-foreground/[0.74] [overflow-wrap:anywhere]">
@@ -388,7 +404,7 @@ export default function LabCopilot({
               </button>
               {suggestionsOpen && (
                 <div id={suggestionsId} className="mt-0.5 flex flex-col gap-0.5">
-                  {QUICK_PROMPTS.map((p) => (
+                  {(journeyContext ? MENTOR_PROMPTS : QUICK_PROMPTS).map((p) => (
                     <button
                       key={p.text}
                       type="button"

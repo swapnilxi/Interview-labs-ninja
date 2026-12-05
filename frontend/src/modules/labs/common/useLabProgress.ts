@@ -19,6 +19,7 @@ import {
 
 interface Snapshot {
   loaded: boolean;
+  loadFailed: boolean;
   /** page key → server completion time ('' until the server confirms an optimistic completion). */
   done: ReadonlyMap<string, string>;
   pending: ReadonlySet<string>;
@@ -32,7 +33,7 @@ interface LabStore {
   forToken: string | null | undefined;
 }
 
-const EMPTY: Snapshot = { loaded: false, done: new Map(), pending: new Set(), errors: new Map() };
+const EMPTY: Snapshot = { loaded: false, loadFailed: false, done: new Map(), pending: new Set(), errors: new Map() };
 const stores = new Map<LabName, LabStore>();
 
 const pageKey = (topicId: string, subtopicId = '') => `${topicId}|${subtopicId}`;
@@ -71,7 +72,7 @@ function ensureLoaded(lab: LabName) {
       console.error('lab progress:', e);
       if (store.forToken !== token) return;
       store.forToken = undefined; // let the next mount try again
-      setSnap(store, { ...store.snap, loaded: true });
+      setSnap(store, { ...store.snap, loaded: true, loadFailed: true });
     });
 }
 
@@ -149,6 +150,7 @@ export function useLabProgress(lab: LabName) {
   return useMemo(
     () => ({
       loaded: snap.loaded,
+      loadFailed: snap.loadFailed,
       isDone: (topicId: string, subtopicId = '') => snap.done.has(pageKey(topicId, subtopicId)),
       /** Server completion time (UTC "YYYY-MM-DD HH:MM:SS"), '' while an optimistic save is in flight, null if not complete. */
       completedAt: (topicId: string, subtopicId = '') =>

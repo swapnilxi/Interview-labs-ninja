@@ -35,6 +35,7 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-4029/types/**/*.ts",
     ".next-labplan/types/**/*.ts",
     ".next-lint-scratch/types/**/*.ts",
     ".next-polish-a/types/**/*.ts",
@@ -43,7 +44,7 @@
     ".next-scratch/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-4029/types/**/*.ts"
+    ".next-journey-check/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

@@ -174,10 +174,12 @@ export default function LabPageVideos({
     icon: v.icon ?? '',
     kind: v.kind === 'note' ? 'note' : 'link',
     body: v.body ?? '',
-    format: v.format === 'html' ? 'html' : 'markdown',
+    format: v.format === 'html' ? 'html' : v.format === 'code' ? 'code' : 'markdown',
     fileName: v.file_name ?? '',
   }));
   const writing = genNow.status === 'generating';
+  const hasScript = !!scriptNow;
+  const showPanel = scriptOpen || writing || genNow.status === 'error';
 
   return (
     <LinkCards
@@ -185,19 +187,36 @@ export default function LabPageVideos({
       canCurate={isAdmin}
       emptyHint={isAdmin ? EMPTY_ADMIN : EMPTY_USER}
       headerExtra={
-        <button
-          type="button"
-          className={LINK_CARD_BTN}
-          onClick={() => void generate()}
-          disabled={writing}
-        >
-          <Icon
-            name="SparklesIcon"
-            size={14}
-            className={writing ? 'animate-pulse motion-reduce:animate-none' : ''}
-          />
-          <span>{writing ? 'Writing the script…' : 'Generate Video Script'}</span>
-        </button>
+        hasScript && !writing ? (
+          <button
+            type="button"
+            className={LINK_CARD_BTN}
+            aria-expanded={scriptOpen}
+            onClick={() => setScriptOpen((o) => !o)}
+          >
+            <Icon name="DocumentTextIcon" size={14} />
+            <span>Video script</span>
+            <Icon
+              name="ChevronDownIcon"
+              size={14}
+              className={`transition-transform ${scriptOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={LINK_CARD_BTN}
+            onClick={() => void generate()}
+            disabled={writing}
+          >
+            <Icon
+              name="SparklesIcon"
+              size={14}
+              className={writing ? 'animate-pulse motion-reduce:animate-none' : ''}
+            />
+            <span>{writing ? 'Writing the script…' : 'Generate Video Script'}</span>
+          </button>
+        )
       }
       onAdd={async (input) => {
         const created =
@@ -209,7 +228,9 @@ export default function LabPageVideos({
                 input.body,
                 input.title,
                 input.shared,
-                input.fileName ? { format: input.format, file_name: input.fileName } : null
+                input.fileName || input.format !== 'markdown'
+                  ? { format: input.format, file_name: input.fileName || '' }
+                  : null
               )
             : await addLabPageVideo(
                 lab,
@@ -252,15 +273,17 @@ export default function LabPageVideos({
         }
       }}
     >
-      <VideoScriptPanel
-        script={scriptNow}
-        status={genNow.status}
-        error={genNow.error}
-        open={scriptOpen}
-        onToggle={() => setScriptOpen((o) => !o)}
-        onRegenerate={() => void generate()}
-        pageName={subtopic ? `${topic.name} ${subtopic.name}` : topic.name}
-      />
+      {showPanel && (
+        <VideoScriptPanel
+          script={scriptNow}
+          status={genNow.status}
+          error={genNow.error}
+          open={scriptOpen}
+          onToggle={() => setScriptOpen((o) => !o)}
+          onRegenerate={() => void generate()}
+          pageName={subtopic ? `${topic.name} ${subtopic.name}` : topic.name}
+        />
+      )}
     </LinkCards>
   );
 }

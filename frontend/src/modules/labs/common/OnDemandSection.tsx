@@ -9,7 +9,8 @@ import type { ContextMode } from '@/lib/services/labSectionsService';
 import SectionProjectBar, { type SectionSaveInfo } from '@/modules/labs/common/project/SectionProjectBar';
 
 interface OnDemandSectionProps {
-  sectionIndex: number;
+  bookmark?: React.ReactNode;
+  autoPending?: boolean;
   icon: string;
   title: string;
   subtitle?: string;
@@ -39,7 +40,8 @@ interface OnDemandSectionProps {
 }
 
 export default function OnDemandSection({
-  sectionIndex,
+  bookmark,
+  autoPending = false,
   icon,
   title,
   subtitle,
@@ -62,22 +64,14 @@ export default function OnDemandSection({
   const [contextOpen, setContextOpen] = useState(false);
 
   return (
-    <div className="reading-card overflow-hidden p-0 transition-smooth group/section">
+    <div className="reading-card overflow-hidden rounded-xl p-0 transition-smooth group/section">
       {/* ── Header ── (flat: a hairline under it once there is content, no band and no gradient) */}
       <div
-        className={`flex items-center justify-between gap-x-3 gap-y-2 px-[1.25rem] max-sm:flex-wrap py-[0.875rem] transition-colors ${
-          isGenerated ? 'border-b' : ''
+        className={`flex items-center justify-between gap-x-4 gap-y-2 px-[1.25rem] sm:px-[1.5rem] max-sm:flex-wrap py-[1rem] transition-colors ${
+          isGenerated && !collapsed ? 'border-b' : ''
         }`}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          {/* Section number pill */}
-          <div
-            className={`h-[1.5rem] w-[1.5rem] rounded-md flex items-center justify-center flex-shrink-0 text-xs font-semibold leading-none tabular-nums transition-colors
-            ${isGenerated ? 'lab-tint lab-ink' : 'mix-bg-foreground/[0.06] text-muted-foreground'}`}
-          >
-            {String(sectionIndex).padStart(2, '0')}
-          </div>
-
+        <div className="flex items-center gap-3.5 min-w-0">
           {/* Icon + title */}
           <div
             className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors
@@ -91,7 +85,7 @@ export default function OnDemandSection({
           </div>
 
           <div className="min-w-0">
-            <h3 className="break-words text-sm font-semibold leading-snug text-foreground">
+            <h3 className="break-words text-[15px] font-semibold leading-snug tracking-[-0.01em] text-foreground">
               {title}
               {customised && (
                 <span
@@ -102,25 +96,29 @@ export default function OnDemandSection({
                 </span>
               )}
             </h3>
-            {subtitle && (
-              <p className="mt-0.5 break-words text-xs font-medium leading-snug text-muted-foreground">
-                {subtitle}
-              </p>
-            )}
+            <p className="mt-0.5 break-words text-xs font-normal leading-relaxed text-muted-foreground">
+              {subtitle ? `${subtitle}` : ''}
+              {!isGenerated && !isGenerating && !autoPending && (
+                <span className="opacity-80">
+                  {subtitle ? ' · ' : ''}Click Generate to load
+                </span>
+              )}
+            </p>
           </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-2 flex-shrink-0">
+        <div className="ml-auto flex items-center gap-1.5 flex-shrink-0">
+          {bookmark}
           {onOpenPromptSettings && (
             <button
               type="button"
               onClick={onOpenPromptSettings}
               title="Edit section prompt, add-ons & context"
               aria-label="Edit section prompt and configuration"
-              className={`todo-focus relative p-1.5 rounded-lg transition-colors ${
+              className={`todo-focus relative p-1.5 rounded-lg transition-all ${
                 customised
                   ? 'lab-tint lab-ink hover:mix-bg-primary/[0.18]'
-                  : 'text-muted-foreground hover:text-foreground hover:mix-bg-foreground/[0.06]'
+                  : 'text-muted-foreground opacity-60 group-hover/section:opacity-100 focus-visible:opacity-100 hover:text-foreground hover:mix-bg-foreground/[0.06]'
               }`}
             >
               <Icon name="AdjustmentsHorizontalIcon" size={15} />
@@ -136,10 +134,10 @@ export default function OnDemandSection({
               title="Add context"
               aria-label="Add context to this section"
               aria-expanded={contextOpen}
-              className={`todo-focus relative p-1.5 rounded-lg transition-colors ${
-                contextOpen
+              className={`todo-focus relative p-1.5 rounded-lg transition-all ${
+                contextOpen || savedContext
                   ? 'lab-tint lab-ink'
-                  : 'text-muted-foreground hover:text-foreground hover:mix-bg-foreground/[0.06]'
+                  : 'text-muted-foreground opacity-60 group-hover/section:opacity-100 focus-visible:opacity-100 hover:text-foreground hover:mix-bg-foreground/[0.06]'
               }`}
             >
               <Icon name="PencilIcon" size={14} />
@@ -149,7 +147,7 @@ export default function OnDemandSection({
             </button>
           )}
           {!isGenerated ? (
-            <button
+            autoPending ? null : <button
               onClick={onGenerate}
               disabled={isGenerating}
               className="todo-btn border mix-border-primary/30 lab-tint lab-ink hover:mix-bg-primary/[0.18] disabled:cursor-wait"
@@ -206,13 +204,25 @@ export default function OnDemandSection({
         />
       )}
 
+      {!isGenerated && isGenerating && autoPending && (
+        <div className="grid gap-3 px-[1.25rem] pb-4" role="status">
+          <span className="text-sm text-muted-foreground">Preparing {title.toLowerCase()}…</span>
+          <span aria-hidden="true" className="h-2 w-[70%] rounded-full bg-muted" />
+          <span aria-hidden="true" className="h-2 w-[46%] rounded-full bg-muted" />
+        </div>
+      )}
+
       {/* ── Content ── */}
       {isGenerated && !collapsed && (
         <div
-          className={`p-5 animate-fade-in transition-opacity ${isGenerating ? 'opacity-60' : ''}`}
+          className={`px-[1.25rem] py-[1.5rem] sm:px-[1.75rem] animate-fade-in transition-opacity ${isGenerating ? 'opacity-60' : ''}`}
         >
           {children ??
-            (renderContent ? renderContent(content ?? '') : <Markdown content={content ?? ''} />)}
+            (renderContent ? (
+              renderContent(content ?? '')
+            ) : (
+              <Markdown content={content ?? ''} className="lab-section-prose" />
+            ))}
         </div>
       )}
 
@@ -226,23 +236,8 @@ export default function OnDemandSection({
 
       {/* ── Generate failed ── */}
       {!isGenerated && !isGenerating && error && (
-        <div className="px-[1.25rem] py-2.5 border-t mix-bg-error/5">
+        <div className="px-[1.25rem] sm:px-[1.5rem] py-2.5 border-t mix-bg-error/5">
           <AiError message={error} />
-        </div>
-      )}
-
-      {/* ── Locked state ── */}
-      {!isGenerated && !isGenerating && (
-        <div className="px-[1.25rem] pb-[1rem] flex items-center gap-2.5 text-xs font-medium text-muted-foreground">
-          <Icon name="LockClosedIcon" size={13} />
-          <p>
-            Click{' '}
-            <span className="inline-flex items-center gap-1 align-middle font-semibold lab-ink">
-              <Icon name="SparklesIcon" size={12} />
-              Generate
-            </span>{' '}
-            to load this section on-demand
-          </p>
         </div>
       )}
     </div>

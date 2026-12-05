@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from '@/components/ui/AppIcon';
 import { fileToPreviewDataUrl } from '@/lib/video/previewImage';
 import {
@@ -58,13 +59,13 @@ export interface LinkCardItem {
   kind?: 'link' | 'note';
   /** A note's markdown text (or an attached file's text). */
   body?: string;
-  /** A note's format: markdown (default) or html. */
+  /** A note's format: markdown (default), html, or code. */
   format?: NoteFormat;
-  /** The .md/.html file a note was attached from; '' or absent = typed. */
+  /** The .md/.html/code file a note was attached from; '' or absent = typed. */
   fileName?: string;
 }
 
-export type NoteFormat = 'markdown' | 'html';
+export type NoteFormat = 'markdown' | 'html' | 'code';
 
 export interface LinkCardAdd {
   kind: 'link' | 'note';
@@ -134,6 +135,8 @@ const NOTE_LONG_LINES = 8;
 /** The longest attached .md/.html file, in characters (FILE_MAX in videos.py and fe-apis/labSections/videos.ts). */
 const FILE_MAX = 200000;
 const FILE_ACCEPT = '.md,.markdown,.html,.htm,text/markdown,text/html';
+const CODE_FILE_ACCEPT =
+  '.py,.js,.jsx,.ts,.tsx,.mjs,.cjs,.java,.c,.cc,.cpp,.cxx,.h,.hpp,.cs,.go,.rs,.rb,.php,.swift,.kt,.kts,.scala,.sh,.bash,.zsh,.sql,.json,.yaml,.yml,.toml,.xml,.css,.scss,.sass,.less,.txt,.r,.lua,.dart,text/plain';
 
 const noteLength = (text: string) => Array.from(text.trim()).length;
 
@@ -143,11 +146,17 @@ interface AttachedFile {
   name: string;
 }
 
-/** markdown for .md/.markdown, html for .html/.htm, else null (the servers take only these four). */
+/** markdown for .md/.markdown, html for .html/.htm, code for code/text files, else null. */
 function fileFormat(name: string): NoteFormat | null {
-  const match = /\.(md|markdown|html|htm)$/i.exec(name);
+  const match =
+    /\.(md|markdown|html|htm|py|js|jsx|ts|tsx|mjs|cjs|java|c|cc|cpp|cxx|h|hpp|cs|go|rs|rb|php|swift|kt|kts|scala|sh|bash|zsh|sql|json|yaml|yml|toml|xml|css|scss|sass|less|txt|r|lua|dart)$/i.exec(
+      name
+    );
   if (!match) return null;
-  return match[1].toLowerCase().startsWith('h') ? 'html' : 'markdown';
+  const ext = match[1].toLowerCase();
+  if (ext === 'html' || ext === 'htm') return 'html';
+  if (ext === 'md' || ext === 'markdown') return 'markdown';
+  return 'code';
 }
 
 /** A file name the servers accept: no path, at most 200 characters (the extension kept). */
@@ -190,7 +199,7 @@ type ReadFile = { ok: true; file: AttachedFile; text: string; title: string } | 
 /** Reads a dropped or picked file into a note. */
 async function readNoteFile(file: File): Promise<ReadFile> {
   const format = fileFormat(file.name);
-  if (!format) return { ok: false, error: 'Attach a .md or .html file.' };
+  if (!format) return { ok: false, error: 'Attach a .md, .html, or code file.' };
   // UTF-8 uses at most 4 bytes a character: anything bigger than this cannot fit.
   if (file.size > FILE_MAX * 4) {
     return { ok: false, error: `An attached file can be at most ${FILE_MAX.toLocaleString()} characters.` };
@@ -221,7 +230,13 @@ function noteLimitError(text: string, file: AttachedFile | null): string | null 
 
 /** Saves a note's text as its file (a download: nothing is opened or run). */
 function downloadNote(text: string, name: string, format: NoteFormat) {
-  const blob = new Blob([text], { type: format === 'html' ? 'text/html;charset=utf-8' : 'text/markdown;charset=utf-8' });
+  const type =
+    format === 'html'
+      ? 'text/html;charset=utf-8'
+      : format === 'code'
+        ? 'text/plain;charset=utf-8'
+        : 'text/markdown;charset=utf-8';
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -230,6 +245,14 @@ function downloadNote(text: string, name: string, format: NoteFormat) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Opens an attached HTML page in a new browser tab via a temporary Blob URL. */
+function openHtmlInNewTab(html: string) {
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  window.open(url, '_blank', 'noopener,noreferrer');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -642,6 +665,7 @@ function Media({
 
 function LinkCard({
   item,
+  preferHorizontal = false,
   canEdit,
   canCurate,
   busy,
@@ -652,6 +676,7 @@ function LinkCard({
   onUpdate,
 }: {
   item: LinkCardItem;
+  preferHorizontal?: boolean;
   canEdit: boolean;
   canCurate: boolean;
   busy: boolean;
@@ -663,10 +688,13 @@ function LinkCard({
 }) {
   const editId = useId();
   const desc = useMemo(() => describeVideo(item.url), [item.url]);
-  const shape: VideoShape =
+  const isVideo = desc.provider !== 'link' || !!desc.embedUrl;
+  const rawShape: VideoShape =
     item.shape && (VIDEO_SHAPES as readonly string[]).includes(item.shape)
       ? item.shape
       : VIDEO_SHAPE_DEFAULT;
+  const shape: VideoShape =
+    preferHorizontal && isVideo && rawShape === 'wide' ? 'side' : rawShape;
   const attached = safeImage(item.previewImage);
   const src = attached || youTubeThumbnail(desc) || '';
   const [failedSrc, setFailedSrc] = useState('');
@@ -772,7 +800,7 @@ function LinkCard({
     shape === 'wide'
       ? 'w-full'
       : shape === 'side'
-        ? 'flex w-[40%] min-w-[8.5rem] max-w-[17rem] flex-shrink-0 self-stretch'
+        ? 'flex w-full flex-shrink-0 self-stretch sm:w-[40%] sm:min-w-[8.5rem] sm:max-w-[17rem]'
         : 'flex-shrink-0';
 
   /** What a press on the picture does: play a video, or open a plain link. A button / link of its own is below, so it is not a tab stop. */
@@ -1030,7 +1058,7 @@ function LinkCard({
     </div>
   );
 
-  const span = shape === 'wide' ? '' : 'sm:col-span-2';
+  const span = shape === 'wide' ? '' : 'sm:col-span-full';
 
   if (shape === 'wide') {
     return (
@@ -1051,7 +1079,7 @@ function LinkCard({
   if (shape === 'side') {
     return (
       <li className={`lab-edge lab-edge-link overflow-hidden rounded-xl border bg-card ${span}`}>
-        <div className="flex">
+        <div className="flex flex-col sm:flex-row">
           {pictureAction(media, pictureWrap)}
           <div className="flex min-w-0 flex-1 flex-col justify-between p-3">
             {titleBlock}
@@ -1109,6 +1137,7 @@ function LinkCard({
 /** The title and text boxes of a note (the add form and a note's editor), with its attached .md/.html file. */
 function NoteFields({
   id,
+  mode = 'note',
   title,
   body,
   file,
@@ -1119,6 +1148,7 @@ function NoteFields({
   autoFocus = false,
 }: {
   id: string;
+  mode?: 'note' | 'code';
   title: string;
   body: string;
   file: AttachedFile | null;
@@ -1132,6 +1162,7 @@ function NoteFields({
   const [fileError, setFileError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const html = file?.format === 'html';
+  const isCodeMode = mode === 'code' || file?.format === 'code';
   const limit = file ? FILE_MAX : NOTE_MAX;
   const count = noteLength(body);
   const over = count > limit;
@@ -1169,7 +1200,7 @@ function NoteFields({
           onChange={(event) => onTitle(event.target.value)}
           maxLength={120}
           autoComplete="off"
-          placeholder="What is this note about?"
+          placeholder={isCodeMode ? 'What is this code about? (e.g. Two Sum solution)' : 'What is this note about?'}
           className={INPUT}
         />
       </div>
@@ -1195,7 +1226,7 @@ function NoteFields({
             <p className="text-sm font-semibold text-foreground">Page</p>
           ) : (
             <label htmlFor={`${id}-note-body`} className="text-sm font-semibold text-foreground">
-              Note
+              {isCodeMode ? 'Code' : 'Note'}
             </label>
           )}
           <button
@@ -1205,12 +1236,12 @@ function NoteFields({
             aria-describedby={`${id}-note-help`}
           >
             <Icon name="PaperClipIcon" size={14} />
-            <span>{file ? 'Replace file' : 'Attach .md or .html'}</span>
+            <span>{file ? 'Replace file' : isCodeMode ? 'Attach code file' : 'Attach .md or .html'}</span>
           </button>
           <input
             ref={fileInput}
             type="file"
-            accept={FILE_ACCEPT}
+            accept={isCodeMode ? CODE_FILE_ACCEPT : FILE_ACCEPT}
             className="sr-only"
             tabIndex={-1}
             aria-hidden="true"
@@ -1232,7 +1263,7 @@ function NoteFields({
             <div className="min-w-0 flex-1">
               <p className="break-all text-sm font-semibold leading-snug text-foreground">{file.name}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {html ? 'HTML page' : 'Markdown file'} · {fileSize(body)}
+                {html ? 'HTML page' : file.format === 'code' ? 'Code file' : 'Markdown file'} · {fileSize(body)}
               </p>
             </div>
             <button type="button" className={ICON_BTN} onClick={detach} aria-label={`Remove the file ${file.name}`}>
@@ -1256,9 +1287,14 @@ function NoteFields({
                 onSave();
               }
             }}
-            placeholder="Write anything: a key idea, a summary, steps to remember, a snippet…"
+            placeholder={
+              isCodeMode
+                ? 'Paste or write your code here…'
+                : 'Write anything: a key idea, a summary, steps to remember, a snippet…'
+            }
+            spellCheck={!isCodeMode}
             aria-describedby={`${id}-note-help`}
-            className={`${INPUT} min-h-[9rem] resize-y leading-relaxed`}
+            className={`${INPUT} min-h-[9rem] resize-y leading-relaxed ${isCodeMode ? 'font-mono text-xs' : ''}`}
           />
         )}
         <p
@@ -1268,9 +1304,11 @@ function NoteFields({
           <span>
             {html
               ? 'Shown as a page in a sandbox: its scripts run, but it cannot reach the app or your login.'
-              : file
-                ? 'Edit the text here if you like. Markdown works.'
-                : 'Markdown works: **bold**, lists, `code`, links. Or drop a .md or .html file here.'}
+              : isCodeMode
+                ? 'Paste code or drop a code file (.py, .js, .ts, .cpp, .java, .go, etc.) here.'
+                : file
+                  ? 'Edit the text here if you like. Markdown works.'
+                  : 'Markdown works: **bold**, lists, `code`, links. Or drop a .md or .html file here.'}
           </span>
           <span className={over ? 'font-semibold text-error' : ''}>
             {count.toLocaleString()} / {limit.toLocaleString()}
@@ -1302,11 +1340,22 @@ function NoteCard({
   const editId = useId();
   const body = item.body ?? '';
   const html = item.format === 'html';
+  const code = item.format === 'code';
   const fileName = item.fileName ?? '';
   const long = html || isLongNote(body);
-  const title = item.title || fileName || 'Note';
+  const title = item.title || fileName || (code ? 'Code' : 'Note');
   const [expanded, setExpanded] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen]);
 
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -1349,7 +1398,7 @@ function NoteCard({
     const patch: LinkCardPatch = {};
     if (cleaned.title !== item.title) patch.title = cleaned.title;
     if (text !== body) patch.body = text;
-    const nextFormat: NoteFormat = draftFile?.format ?? 'markdown';
+    const nextFormat: NoteFormat = draftFile?.format ?? (code ? 'code' : 'markdown');
     const nextName = draftFile?.name ?? '';
     if (nextFormat !== (item.format ?? 'markdown')) patch.format = nextFormat;
     if (nextName !== fileName) patch.file_name = nextName;
@@ -1395,14 +1444,14 @@ function NoteCard({
 
   return (
     <li
-      className={`lab-edge flex flex-col overflow-hidden rounded-xl border bg-card ${long || editing ? 'sm:col-span-2' : ''}`}
+      className={`lab-edge flex flex-col overflow-hidden rounded-xl border bg-card ${long || editing ? 'sm:col-span-full' : ''}`}
     >
       <div className="flex items-start gap-3 p-3 pb-0">
         <span
           className="flex h-[2.25rem] w-[2.25rem] flex-shrink-0 items-center justify-center rounded-lg lab-tint lab-ink"
           aria-hidden="true"
         >
-          <Icon name={html ? 'CodeBracketIcon' : fileName ? 'DocumentTextIcon' : 'PencilSquareIcon'} size={16} />
+          <Icon name={html || code ? 'CodeBracketIcon' : fileName ? 'DocumentTextIcon' : 'PencilSquareIcon'} size={16} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="break-words text-sm font-semibold leading-snug text-foreground">{title}</p>
@@ -1410,11 +1459,99 @@ function NoteCard({
             <p className="mt-0.5 break-all text-xs text-muted-foreground">{fileName}</p>
           )}
           <div className="mt-1 flex flex-wrap gap-1.5">
-            <span className={LAB_CHIP}>{html ? 'HTML page' : fileName ? 'Markdown file' : 'Note'}</span>
+            <span className={LAB_CHIP}>
+              {html ? 'HTML page' : code ? 'Code' : fileName ? 'Markdown file' : 'Note'}
+            </span>
             {item.shared && <span className={LAB_CHIP}>Everyone</span>}
           </div>
         </div>
+        {html && !editing && (
+          <div className="flex flex-shrink-0 items-center gap-1">
+            <button
+              type="button"
+              className={ICON_BTN}
+              onClick={() => openHtmlInNewTab(body)}
+              title="Open in new tab"
+              aria-label={`Open ${title} in new tab`}
+            >
+              <Icon name="ArrowTopRightOnSquareIcon" size={16} />
+            </button>
+            <button
+              type="button"
+              className={ICON_BTN}
+              onClick={() => setFullscreen(true)}
+              title="Expand HTML screen"
+              aria-label={`Expand ${title} screen`}
+            >
+              <Icon name="ArrowsPointingOutIcon" size={16} />
+            </button>
+          </div>
+        )}
       </div>
+
+      {fullscreen &&
+        html &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] flex flex-col mix-bg-background/95 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setFullscreen(false);
+            }}
+          >
+            <div className="flex items-center gap-3 border-b border-border bg-card px-4 py-2.5">
+              <button
+                type="button"
+                className={BTN}
+                onClick={() => setFullscreen(false)}
+                aria-label="Back to page"
+              >
+                <Icon name="ArrowLeftIcon" size={14} />
+                <span>Back</span>
+              </button>
+              <span
+                className="flex h-[2rem] w-[2rem] flex-shrink-0 items-center justify-center rounded-lg lab-tint lab-ink"
+                aria-hidden="true"
+              >
+                <Icon name="CodeBracketIcon" size={15} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-foreground">{title}</p>
+                {fileName && fileName !== title && (
+                  <p className="truncate text-xs text-muted-foreground">{fileName}</p>
+                )}
+              </div>
+              <div className="flex flex-shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  className={ICON_BTN}
+                  onClick={() => openHtmlInNewTab(body)}
+                  title="Open in new tab"
+                  aria-label={`Open ${title} in new tab`}
+                >
+                  <Icon name="ArrowTopRightOnSquareIcon" size={16} />
+                </button>
+                <button
+                  type="button"
+                  className={BTN}
+                  onClick={() => setFullscreen(false)}
+                  title="Shrink HTML screen"
+                  aria-label="Shrink expanded HTML view"
+                >
+                  <Icon name="ArrowsPointingInIcon" size={14} />
+                  <span>Shrink</span>
+                </button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 p-3 sm:p-[1.25rem]">
+              <HtmlFrame html={body} title={title} className="h-full w-full" />
+            </div>
+          </div>,
+          document.body
+        )}
 
       {!editing && (
         <div className="relative px-3 pt-2">
@@ -1424,6 +1561,10 @@ function NoteCard({
           >
             {html ? (
               <HtmlFrame html={body} title={title} className={expanded ? 'h-[75vh]' : 'h-[20rem]'} />
+            ) : code ? (
+              <pre className="overflow-x-auto rounded-lg border border-border mix-bg-foreground/[0.03] p-3 font-mono text-xs leading-relaxed text-foreground">
+                <code>{body}</code>
+              </pre>
             ) : (
               <Markdown content={body} className="break-words" />
             )}
@@ -1469,7 +1610,7 @@ function NoteCard({
               )}
               <button type="button" className={BTN_QUIET} onClick={copy} aria-label={`Copy ${title}`}>
                 <Icon name={copied ? 'CheckIcon' : 'ClipboardDocumentIcon'} size={14} />
-                <span>{copied ? 'Copied' : html ? 'Copy HTML' : 'Copy'}</span>
+                <span>{copied ? 'Copied' : html ? 'Copy HTML' : code ? 'Copy code' : 'Copy'}</span>
               </button>
               {fileName && (
                 <button
@@ -1606,7 +1747,7 @@ function LinkDetected({ url, title, icon, preview }: { url: string; title: strin
 
 // ── The list with its add form ───────────────────────────────────────────────────────────────────────────────────
 
-type AddMode = 'link' | 'note';
+type AddMode = 'link' | 'note' | 'code';
 
 export default function LinkCards({
   items,
@@ -1700,7 +1841,7 @@ export default function LinkCards({
         kind: 'note',
         url: '',
         body: text,
-        format: noteFile?.format ?? 'markdown',
+        format: noteFile?.format ?? (mode === 'code' ? 'code' : 'markdown'),
         fileName: noteFile?.name ?? '',
         title: titleText,
         shared: canCurate && shared,
@@ -1708,7 +1849,7 @@ export default function LinkCards({
         shape: null,
         icon: '',
       });
-      setAnnouncement(noteFile ? `${noteFile.name} added.` : 'Note added.');
+      setAnnouncement(noteFile ? `${noteFile.name} added.` : mode === 'code' ? 'Code added.' : 'Note added.');
       closeForm();
     } catch (err) {
       setFormErrors([errorMessage(err)]);
@@ -1785,7 +1926,7 @@ export default function LinkCards({
   const submit = async () => {
     if (submitting) return;
     setFormErrors([]);
-    if (mode === 'note') await submitNote();
+    if (mode === 'note' || mode === 'code') await submitNote();
     else await submitLinks();
   };
 
@@ -1802,35 +1943,51 @@ export default function LinkCards({
     .join(' · ');
 
   const primaryLabel = submitting
-    ? mode === 'note'
+    ? mode === 'note' || mode === 'code'
       ? 'Saving…'
       : 'Adding…'
-    : mode === 'note'
-      ? 'Add note'
-      : several
-        ? `Add ${lines.length} links`
-        : 'Add link';
+    : mode === 'code'
+      ? 'Add code'
+      : mode === 'note'
+        ? 'Add note'
+        : several
+          ? `Add ${lines.length} links`
+          : 'Add link';
 
   return (
-    <section aria-label={heading} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 className="flex items-center gap-2 font-heading text-base font-semibold text-foreground">
-          <Icon name="Squares2X2Icon" size={18} className="text-muted-foreground" />
-          <span>{heading}</span>
-          {!empty && (
-            <span
-              className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-              title={
-                noteCount
-                  ? `${items.length - noteCount} links, ${noteCount} notes`
-                  : `${items.length} links`
-              }
-            >
-              {items.length}
-            </span>
-          )}
-        </h3>
-        <div className="flex flex-wrap items-center gap-2">
+    <section
+      aria-label={heading}
+      className="reading-card overflow-hidden rounded-xl p-0"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-[1.25rem] py-[1rem] sm:px-[1.5rem]">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg mix-bg-foreground/[0.05]">
+            <Icon name="Squares2X2Icon" size={16} className="text-muted-foreground" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="font-heading text-[15px] font-semibold leading-snug tracking-[-0.01em] text-foreground">
+                {heading}
+              </h3>
+              {!empty && (
+                <span
+                  className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground"
+                  title={
+                    noteCount
+                      ? `${items.length - noteCount} links, ${noteCount} notes`
+                      : `${items.length} links`
+                  }
+                >
+                  {items.length}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs font-normal leading-relaxed text-muted-foreground">
+              {empty ? emptyHint : noteCount ? `${items.length - noteCount} links · ${noteCount} notes` : `${items.length} saved`}
+            </p>
+          </div>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {headerExtra}
           {!formOpen && (
             <button
@@ -1847,6 +2004,8 @@ export default function LinkCards({
           )}
         </div>
       </div>
+
+      <div className="space-y-4 p-[1.25rem] sm:p-[1.5rem]">
 
       {formOpen && (
         <form
@@ -1883,6 +2042,11 @@ export default function LinkCards({
                   value: 'note',
                   label: 'Note or file',
                   glyph: <Icon name="PencilSquareIcon" size={14} />,
+                },
+                {
+                  value: 'code',
+                  label: 'Code',
+                  glyph: <Icon name="CodeBracketIcon" size={14} />,
                 },
               ]}
             />
@@ -1985,6 +2149,7 @@ export default function LinkCards({
               <div ref={noteRef} className="space-y-4">
                 <NoteFields
                   id={formId}
+                  mode={mode === 'code' ? 'code' : 'note'}
                   title={titleText}
                   body={noteText}
                   file={noteFile}
@@ -2013,7 +2178,7 @@ export default function LinkCards({
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2.5 sm:px-4">
             <p className="mr-auto hidden text-xs text-muted-foreground sm:block">
-              {mode === 'note'
+              {mode === 'note' || mode === 'code'
                 ? noteFile?.format === 'html'
                   ? 'Esc to close'
                   : 'Ctrl + Enter (Cmd + Enter on a Mac) to add · Esc to close'
@@ -2032,8 +2197,10 @@ export default function LinkCards({
       {children}
 
       {empty && !formOpen && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-border px-3.5 py-3">
-          <p className="mr-auto text-sm text-muted-foreground">{emptyHint}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border mix-bg-foreground/[0.025] px-4 py-3">
+          <span className="text-xs font-medium text-muted-foreground">
+            Add a YouTube/Vimeo link, markdown note, or .md / .html file
+          </span>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={BTN_QUIET} onClick={() => openForm('link')}>
               <Icon name="LinkIcon" size={14} />
@@ -2045,53 +2212,63 @@ export default function LinkCards({
             </button>
             <button type="button" className={BTN_QUIET} onClick={() => openForm('note')}>
               <Icon name="PaperClipIcon" size={14} />
-              <span>Attach a file</span>
+              <span>Attach file</span>
+            </button>
+            <button type="button" className={BTN_QUIET} onClick={() => openForm('code')}>
+              <Icon name="CodeBracketIcon" size={14} />
+              <span>Add code</span>
             </button>
           </div>
         </div>
       )}
 
-      {!empty && (
-        <ul className="grid grid-flow-row-dense gap-3 sm:grid-cols-2">
-          {items.map((item) =>
-            item.kind === 'note' ? (
-              <NoteCard
-                key={item.id}
-                item={item}
-                canEdit={!item.locked}
-                canCurate={canCurate}
-                onRemove={async () => {
-                  await onRemove(item.id);
-                  setAnnouncement('Note removed.');
-                }}
-                onUpdate={async (patch) => {
-                  await onUpdate(item.id, patch);
-                  setAnnouncement('Note updated.');
-                }}
-              />
-            ) : (
-              <LinkCard
-                key={item.id}
-                item={item}
-                canEdit={!item.locked}
-                canCurate={canCurate}
-                busy={false}
-                playing={playingId === item.id}
-                onPlay={() => setPlayingId(item.id)}
-                onStop={() => setPlayingId(null)}
-                onRemove={async () => {
-                  await onRemove(item.id);
-                  setAnnouncement('Link removed.');
-                }}
-                onUpdate={async (patch) => {
-                  await onUpdate(item.id, patch);
-                  setAnnouncement('Link updated.');
-                }}
-              />
-            )
-          )}
-        </ul>
-      )}
+      {!empty && (() => {
+        const linkCount = items.filter((item) => item.kind !== 'note').length;
+        const gridCols = linkCount >= 3 ? 'sm:grid-cols-2 md:grid-cols-3' : 'sm:grid-cols-2';
+        return (
+          <ul className={`grid grid-flow-row-dense gap-3 ${gridCols}`}>
+            {items.map((item) =>
+              item.kind === 'note' ? (
+                <NoteCard
+                  key={item.id}
+                  item={item}
+                  canEdit={!item.locked}
+                  canCurate={canCurate}
+                  onRemove={async () => {
+                    await onRemove(item.id);
+                    setAnnouncement('Note removed.');
+                  }}
+                  onUpdate={async (patch) => {
+                    await onUpdate(item.id, patch);
+                    setAnnouncement('Note updated.');
+                  }}
+                />
+              ) : (
+                <LinkCard
+                  key={item.id}
+                  item={item}
+                  preferHorizontal={linkCount === 1}
+                  canEdit={!item.locked}
+                  canCurate={canCurate}
+                  busy={false}
+                  playing={playingId === item.id}
+                  onPlay={() => setPlayingId(item.id)}
+                  onStop={() => setPlayingId(null)}
+                  onRemove={async () => {
+                    await onRemove(item.id);
+                    setAnnouncement('Link removed.');
+                  }}
+                  onUpdate={async (patch) => {
+                    await onUpdate(item.id, patch);
+                    setAnnouncement('Link updated.');
+                  }}
+                />
+              )
+            )}
+          </ul>
+        );
+      })()}
+      </div>
 
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}

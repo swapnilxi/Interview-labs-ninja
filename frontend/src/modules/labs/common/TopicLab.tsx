@@ -69,7 +69,6 @@ import {
 import {
   LabBackBar,
   LabScreenLoading,
-  jumpToAnchor,
   useLabNav,
   useScrollToTopOnChange,
 } from '@/modules/labs/common/labNavigation';
@@ -88,6 +87,8 @@ import GuidedPracticeCard from '@/modules/labs/guided/GuidedPracticeCard';
 import { useLabQuiz } from '@/modules/labs/common/useLabQuiz';
 import { useLabSections, type SectionState } from '@/modules/labs/common/useLabSections';
 import { useLabSettings } from '@/modules/labs/common/useLabSettings';
+import { TopicStudyHeader, TopicStudyMaterial, useTopicNightReading } from './TopicStudy';
+import study from './TopicStudy.module.css';
 
 interface LabSectionRow {
   id: number;
@@ -316,6 +317,7 @@ export default function TopicLab<T extends TopicLabTopic>({
   const { lab, apiPrefix, fallbackTopics } = config;
   const slug = labSlug(lab);
   const sectionDefs = config.sectionDefs;
+  const night = useTopicNightReading();
   const defaultGuidance = useMemo(
     () =>
       Object.fromEntries(
@@ -623,7 +625,7 @@ export default function TopicLab<T extends TopicLabTopic>({
   const genCount = sectionDefs.filter((d) => sections[d.id]?.generated).length;
 
   return (
-    <div className="lab-shell flex flex-col" data-lab={config.shellLab}>
+    <div className={`lab-shell flex flex-col ${currentTopic ? study.frame : ''}`} data-lab={config.shellLab}>
       <div className="lab-workspace flex">
         {sheets.isMobile && sheets.sheet && <LabSheetBackdrop onClose={sheets.close} />}
 
@@ -895,7 +897,11 @@ export default function TopicLab<T extends TopicLabTopic>({
         </aside>
 
         {/* ── CENTER ── */}
-        <main ref={mainRef} className="lab-main scrollbar-clean">
+        <main
+          ref={mainRef}
+          className={`lab-main scrollbar-clean ${currentTopic ? study.pane : ''}`}
+          data-night={currentTopic && night.enabled ? 'true' : undefined}
+        >
           {sheets.isMobile && (
             <LabMobileBar
               title={contextLabel}
@@ -964,29 +970,40 @@ export default function TopicLab<T extends TopicLabTopic>({
               </p>
             </div>
           ) : (
-            <div className="lab-container max-w-card space-y-[1.5rem]">
-              {/* ── Header ── */}
-              <header className="lab-edge lab-rim rounded-lg border bg-card p-[1.25rem] sm:p-[1.5rem]">
-                <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <span className={LAB_CHIP_ACCENT}>{currentTopic.category}</span>
-                  <DifficultyTag difficulty={currentTopic.difficulty} />
-                  <TopicTags tags={config.topicTags?.(currentTopic, 'header') ?? []} />
-                  {currentSubtopic && (
-                    <span className={LAB_CHIP}>{config.subtopicLabel ?? 'Subtopic'}</span>
-                  )}
-                  {currentTopic.isCustom && <span className={LAB_CHIP}>Custom</span>}
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                    {/* every control in the row is one height (h-8) and one corner, so they sit on one line */}
+            <div className={`lab-container max-w-card ${study.page}`}>
+              <TopicStudyHeader
+                title={currentSubtopic?.name ?? currentTopic.name}
+                description={currentSubtopic?.brief ?? currentTopic.brief}
+                night={night}
+                onGuide={() => setGuideOpen(true)}
+                readyCount={genCount}
+                sectionCount={sectionDefs.length}
+                metadata={
+                  <>
+                    <span className={LAB_CHIP_ACCENT}>{currentTopic.category}</span>
+                    <DifficultyTag difficulty={currentTopic.difficulty} />
+                    <TopicTags tags={config.topicTags?.(currentTopic, 'header') ?? []} />
+                    {currentSubtopic && (
+                      <span className={LAB_CHIP}>{config.subtopicLabel ?? 'Subtopic'}</span>
+                    )}
+                    {currentTopic.isCustom && <span className={LAB_CHIP}>Custom</span>}
+                  </>
+                }
+                prerequisites={
+                  Boolean(currentTopic.prerequisites?.length) && (
+                    <div className="mt-[1rem] flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-muted-foreground">Prereqs</span>
+                      {currentTopic.prerequisites?.map((p) => (
+                        <span key={p} className={LAB_CHIP}>
+                          {p}
+                        </span>
+                      ))}
+                    </div>
+                  )
+                }
+                actions={
+                  <>
                     <ProjectSelector className="h-8" />
-                    <button
-                      type="button"
-                      onClick={() => setGuideOpen(true)}
-                      className="todo-btn todo-btn-secondary h-8 rounded-lg px-3 text-xs"
-                      title={`${config.labName} guide`}
-                    >
-                      <Icon name="BookOpenIcon" size={14} />
-                      <span>Lab guide</span>
-                    </button>
                     <Link
                       href={manageHref(management, {
                         tab: 'topic',
@@ -1014,49 +1031,9 @@ export default function TopicLab<T extends TopicLabTopic>({
                       subtopicId={currentSubtopic?.id ?? ''}
                       className="h-8"
                     />
-                  </div>
-                </div>
-
-                <h1 className="mb-2 break-words text-xl font-semibold leading-snug tracking-tight text-foreground">
-                  {currentSubtopic?.name ?? currentTopic.name}
-                </h1>
-                <p className="text-sm font-semibold leading-relaxed mix-text-foreground/[0.78]">
-                  {currentSubtopic?.brief ?? currentTopic.brief}
-                </p>
-
-                {currentTopic.prerequisites && currentTopic.prerequisites.length > 0 && (
-                  <div className="mt-[1rem] flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-semibold text-muted-foreground">Prereqs</span>
-                    {currentTopic.prerequisites.map((p) => (
-                      <span key={p} className={LAB_CHIP}>
-                        {p}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-[1.25rem]">
-                  <div className="mb-1.5 flex justify-between text-xs font-medium text-muted-foreground">
-                    <span>Sections generated</span>
-                    <span className="font-semibold tabular-nums text-foreground">
-                      {genCount} / {sectionDefs.length}
-                    </span>
-                  </div>
-                  <div
-                    className="h-1.5 overflow-hidden rounded-full mix-bg-foreground/10"
-                    role="progressbar"
-                    aria-label="Sections generated"
-                    aria-valuemin={0}
-                    aria-valuemax={sectionDefs.length}
-                    aria-valuenow={genCount}
-                  >
-                    <div
-                      className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out motion-reduce:transition-none"
-                      style={{ width: `${(genCount / sectionDefs.length) * 100}%` }}
-                    />
-                  </div>
-                </div>
-              </header>
+                  </>
+                }
+              />
 
               {/* ── Video-based content (from the YouTube generator) ── */}
               {currentSubtopic?.content && (
@@ -1079,57 +1056,42 @@ export default function TopicLab<T extends TopicLabTopic>({
                 </div>
               )}
 
-              {/* ── Your video links for this page (personal) ── */}
-              <LabPageVideos lab={lab} topic={currentTopic} subtopic={currentSubtopic ?? null} />
-
-              {/* ── Content outline ── */}
-              <div className="lab-card-muted p-4">
-                <p className="lab-caption mb-3">Content Outline</p>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-1">
-                  {sectionDefs.map((def) => {
-                    const s = sections[def.id];
-                    return (
-                      <a
-                        key={def.id}
-                        href={`#sec-${def.id}`}
-                        onClick={jumpToAnchor}
-                        className={`todo-focus flex items-start gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium leading-snug transition-smooth ${s?.generated ? 'lab-ink lab-tint hover:mix-bg-primary/[0.18]' : 'text-muted-foreground hover:text-foreground hover:mix-bg-foreground/[0.05]'}`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-[0.3125rem] h-1.5 w-1.5 flex-shrink-0 rounded-full ${s?.generated ? 'bg-primary' : s?.generating ? 'bg-primary animate-pulse motion-reduce:animate-none' : 'mix-bg-foreground/[0.25]'}`}
-                        />
-                        <span className="min-w-0 break-words">{def.label}</span>
-                        {s?.generated && <span className="sr-only">(generated)</span>}
-                      </a>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <GenerateQuestionsPanel
-                topicName={currentTopic.name}
-                subtopicName={currentSubtopic?.name}
-                labName={slug}
-                accentVar="--lab-accent"
-                onAddSubtopic={(generated) =>
-                  handleAddGeneratedSubtopic(currentTopic.id, generated)
+              <TopicStudyMaterial
+                key={JSON.stringify([lab, currentTopic.id, currentSubtopic?.id])}
+                lab={lab}
+                topicId={currentTopic.id}
+                subtopicId={currentSubtopic?.id}
+                definitions={sectionDefs}
+                isReady={(id) => Boolean(sections[id]?.generated)}
+                resources={
+                  <LabPageVideos
+                    lab={lab}
+                    topic={currentTopic}
+                    subtopic={currentSubtopic ?? null}
+                  />
                 }
-              />
-
-              {/* ── Guided Practice: a dedicated page (/<lab>-lab/guided-practice), for the labs that have it ── */}
-              {config.guidedPractice && (
-                <GuidedPracticeCard
-                  lab={config.guidedPractice}
-                  topicId={currentTopic.id}
-                  subtopicId={currentSubtopic?.id ?? ''}
-                  name={currentSubtopic?.name ?? currentTopic.name}
-                />
-              )}
-
-              {/* ── On-demand sections ── */}
-              <div className="space-y-4">
-                {sectionDefs.map((def, idx) => {
+                practice={
+                  <>
+                    {config.guidedPractice && (
+                      <GuidedPracticeCard
+                        lab={config.guidedPractice}
+                        topicId={currentTopic.id}
+                        subtopicId={currentSubtopic?.id ?? ''}
+                        name={currentSubtopic?.name ?? currentTopic.name}
+                      />
+                    )}
+                    <GenerateQuestionsPanel
+                      topicName={currentTopic.name}
+                      subtopicName={currentSubtopic?.name}
+                      labName={slug}
+                      accentVar="--lab-accent"
+                      onAddSubtopic={(generated) =>
+                        handleAddGeneratedSubtopic(currentTopic.id, generated)
+                      }
+                    />
+                  </>
+                }
+                renderSection={(def, bookmark) => {
                   const s = sections[def.id] ?? {
                     generated: false,
                     generating: false,
@@ -1139,57 +1101,55 @@ export default function TopicLab<T extends TopicLabTopic>({
                   };
                   const isQuiz = def.id === 'quiz';
                   return (
-                    <div key={def.id} id={`sec-${def.id}`} className="scroll-mt-[4.5rem]">
-                      <OnDemandSection
-                        sectionIndex={idx + 1}
-                        icon={def.icon}
-                        title={def.label}
-                        subtitle={def.subtitle}
-                        content={s.content}
-                        isGenerated={s.generated}
-                        isGenerating={s.generating}
-                        onGenerate={isQuiz ? quiz.generateFirst : () => generateSection(def.id)}
-                        onGenerateWithContext={
-                          isQuiz
-                            ? undefined
-                            : (context, mode) => generateWithContext(def.id, context, mode)
-                        }
-                        onOpenPromptSettings={isQuiz ? undefined : () => setPromptModalSection(def)}
-                        savedContext={s.context}
-                        customised={labSettings.isCustomised(def.id)}
-                        allowEmptyRegenerate={!isQuiz && canRegenerateWithoutContext(def.id)}
-                        projectSave={
-                          isQuiz
-                            ? undefined
-                            : sectionSaveInfo({
-                                lab,
-                                topic: currentTopic,
-                                subtopic: currentSubtopic ?? null,
-                                sectionId: def.id,
-                                sectionLabel: def.label,
-                                state: s,
-                              })
-                        }
-                        renderContent={
-                          def.id === 'references' ? (c) => <ResourceCards content={c} /> : undefined
-                        }
-                        error={s.error}
-                      >
-                        {isQuiz && s.generated ? (
-                          <QuizCarousel
-                            key={`${currentTopic.id}|${currentSubtopic?.id ?? ''}`}
-                            questions={quiz.questions}
-                            hasMore={true}
-                            generateMore={quiz.generate}
-                            lab={lab}
-                            topicName={currentSubtopic?.name ?? currentTopic.name}
-                          />
-                        ) : undefined}
-                      </OnDemandSection>
-                    </div>
+                    <OnDemandSection
+                      bookmark={bookmark}
+                      icon={def.icon}
+                      title={def.label}
+                      subtitle={def.subtitle}
+                      content={s.content}
+                      isGenerated={s.generated}
+                      isGenerating={s.generating}
+                      onGenerate={isQuiz ? quiz.generateFirst : () => generateSection(def.id)}
+                      onGenerateWithContext={
+                        isQuiz
+                          ? undefined
+                          : (context, mode) => generateWithContext(def.id, context, mode)
+                      }
+                      onOpenPromptSettings={isQuiz ? undefined : () => setPromptModalSection(def)}
+                      savedContext={s.context}
+                      customised={labSettings.isCustomised(def.id)}
+                      allowEmptyRegenerate={!isQuiz && canRegenerateWithoutContext(def.id)}
+                      projectSave={
+                        isQuiz
+                          ? undefined
+                          : sectionSaveInfo({
+                              lab,
+                              topic: currentTopic,
+                              subtopic: currentSubtopic ?? null,
+                              sectionId: def.id,
+                              sectionLabel: def.label,
+                              state: s,
+                            })
+                      }
+                      renderContent={
+                        def.id === 'references' ? (c) => <ResourceCards content={c} /> : undefined
+                      }
+                      error={s.error}
+                    >
+                      {isQuiz && s.generated ? (
+                        <QuizCarousel
+                          key={`${currentTopic.id}|${currentSubtopic?.id ?? ''}`}
+                          questions={quiz.questions}
+                          hasMore={true}
+                          generateMore={quiz.generate}
+                          lab={lab}
+                          topicName={currentSubtopic?.name ?? currentTopic.name}
+                        />
+                      ) : undefined}
+                    </OnDemandSection>
                   );
-                })}
-              </div>
+                }}
+              />
 
               <div className="flex justify-center pt-2">
                 <CompleteButton

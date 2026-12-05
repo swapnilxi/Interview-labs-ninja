@@ -65,14 +65,17 @@ NOTE_NOT_TEXT = "A note must be text."
 NOTE_TOO_LONG = f"A note can be at most {NOTE_MAX} characters."
 NOTE_ONLY = "Only a note has text to change."
 _NOTE_EDGE = " \t\r\n"
-# Attached files (.md or .html).
-FORMATS = ("markdown", "html")
-FORMAT_ERROR = "format must be markdown or html."
+# Attached files (.md, .html, or code files).
+FORMATS = ("markdown", "html", "code")
+FORMAT_ERROR = "format must be markdown, html, or code."
 FILE_MAX = 200000
 FILE_TOO_LONG = f"An attached file can be at most {FILE_MAX} characters."
 FILE_NAME_MAX = 200
-FILE_NAME_ERROR = f"file_name must be a .md, .markdown, .html or .htm file name of at most {FILE_NAME_MAX} characters."
-_FILE_NAME_RE = re.compile(r"^[^/\\\x00-\x1f]+\.(md|markdown|html|htm)$", re.IGNORECASE)
+FILE_NAME_ERROR = f"file_name must be a valid .md, .html, or code file name of at most {FILE_NAME_MAX} characters."
+_FILE_NAME_RE = re.compile(
+    r"^[^/\\\x00-\x1f]+\.(md|markdown|html|htm|py|js|jsx|ts|tsx|mjs|cjs|java|c|cc|cpp|cxx|h|hpp|cs|go|rs|rb|php|swift|kt|kts|scala|sh|bash|zsh|sql|json|yaml|yml|toml|xml|css|scss|sass|less|txt|r|lua|dart)$",
+    re.IGNORECASE,
+)
 
 
 def clean_format(raw: Any) -> str | None:

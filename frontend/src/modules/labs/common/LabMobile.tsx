@@ -134,7 +134,7 @@ export function LabMobileBar({
 }: {
   title: string;
   onTopics: () => void;
-  onCopilot: () => void;
+  onCopilot?: () => void;
   onGuide?: () => void;
 }) {
   return (
@@ -163,14 +163,16 @@ export function LabMobileBar({
           <Icon name="BookOpenIcon" size={18} />
         </button>
       )}
-      <button
-        type="button"
-        onClick={onCopilot}
-        className="flex h-11 w-11 items-center justify-center rounded-xl text-primary active:bg-muted cursor-pointer"
-        aria-label="Open Copilot"
-      >
-        <Icon name="SparklesIcon" size={20} variant="solid" />
-      </button>
+      {onCopilot && (
+        <button
+          type="button"
+          onClick={onCopilot}
+          className="flex h-11 w-11 items-center justify-center rounded-xl text-primary active:bg-muted cursor-pointer"
+          aria-label="Open Copilot"
+        >
+          <Icon name="SparklesIcon" size={20} variant="solid" />
+        </button>
+      )}
     </div>
   );
 }

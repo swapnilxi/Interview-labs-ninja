@@ -42,20 +42,21 @@ const NOTE_EMPTY = 'Write something in the note.';
 const NOTE_NOT_TEXT = 'A note must be text.';
 const NOTE_TOO_LONG = `A note can be at most ${NOTE_MAX} characters.`;
 const NOTE_ONLY = 'Only a note has text to change.';
-// Attached files (.md or .html).
-export const NOTE_FORMATS = ['markdown', 'html'] as const;
-const FORMAT_ERROR = 'format must be markdown or html.';
+// Attached files (.md, .html, or code files).
+export const NOTE_FORMATS = ['markdown', 'html', 'code'] as const;
+const FORMAT_ERROR = 'format must be markdown, html, or code.';
 export const FILE_MAX = 200000;
 const FILE_TOO_LONG = `An attached file can be at most ${FILE_MAX} characters.`;
 const FILE_NAME_MAX = 200;
-const FILE_NAME_ERROR = `file_name must be a .md, .markdown, .html or .htm file name of at most ${FILE_NAME_MAX} characters.`;
+const FILE_NAME_ERROR = `file_name must be a valid .md, .html, or code file name of at most ${FILE_NAME_MAX} characters.`;
 // eslint-disable-next-line no-control-regex
-const FILE_NAME_RE = /^[^/\\\u0000-\u001f]+\.(md|markdown|html|htm)$/i;
+const FILE_NAME_RE =
+  /^[^/\\\u0000-\u001f]+\.(md|markdown|html|htm|py|js|jsx|ts|tsx|mjs|cjs|java|c|cc|cpp|cxx|h|hpp|cs|go|rs|rb|php|swift|kt|kts|scala|sh|bash|zsh|sql|json|yaml|yml|toml|xml|css|scss|sass|less|txt|r|lua|dart)$/i;
 
 /** null = not sent. */
-function cleanFormat(raw: unknown): 'markdown' | 'html' | null {
+function cleanFormat(raw: unknown): 'markdown' | 'html' | 'code' | null {
   if (raw === undefined || raw === null) return null;
-  if (raw !== 'markdown' && raw !== 'html') throw new HttpError(422, FORMAT_ERROR);
+  if (raw !== 'markdown' && raw !== 'html' && raw !== 'code') throw new HttpError(422, FORMAT_ERROR);
   return raw;
 }
 
@@ -127,7 +128,7 @@ function rowOut(row: Row) {
     icon: (row.icon as string) ?? '',
     kind: ((row.kind as string) || 'link') as 'link' | 'note',
     body: (row.body as string) ?? '',
-    format: ((row.format as string) || 'markdown') as 'markdown' | 'html',
+    format: ((row.format as string) || 'markdown') as 'markdown' | 'html' | 'code',
     file_name: (row.file_name as string) ?? '',
   };
 }
@@ -184,7 +185,7 @@ export function addPageVideo(
   const kind = cleanKind(kindRaw);
   let url = { ok: true, url: '', error: '' };
   let body = '';
-  let format: 'markdown' | 'html' = 'markdown';
+  let format: 'markdown' | 'html' | 'code' = 'markdown';
   let fileName = '';
   if (kind === 'note') {
     format = cleanFormat(formatRaw) ?? 'markdown';

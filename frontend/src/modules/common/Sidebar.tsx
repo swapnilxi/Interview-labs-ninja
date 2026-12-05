@@ -13,6 +13,7 @@ import { initialsFor } from '@/lib/ui/initials';
 import { useIsNativeApp } from '@/lib/pwa/installApp';
 import { LAB_GROUPS, LABS_HOME, LABS_PROJECT_LINK, isLabsPath, labsInGroup } from '@/modules/labs/common/labCatalog';
 import { useAuth } from '@/contexts/AuthContext';
+import { LEARNING_NAV } from '@/modules/learning-journey/navigation';
 import {
   SidebarMode,
   applySidebarMode,
@@ -130,6 +131,7 @@ export default function Sidebar({
   const isNativeApp = useIsNativeApp();
   // Live ?query (same on server and first client render): the 'current tab' highlight must not read window.location in render.
   const search = useLocationSearch();
+  const locationParams = new URLSearchParams(search);
   const { user, isGuest, isAdmin, logout } = useAuth();
   const [internalMode, setInternalMode] = useState<SidebarMode>('icon-only');
 
@@ -413,7 +415,7 @@ export default function Sidebar({
           ───────────────────────────────────────────────────────────── */}
       {mode === 'icon-only' && (
         <aside
-          aria-label="Icon Sidebar"
+          aria-label="Workspace navigation"
           className="app-rail fixed top-0 bottom-0 z-[110] w-[60px] border-r hidden md:flex flex-col justify-between items-center transition-transform duration-200"
         >
           {/* Top header: 60px height to perfectly match app-header height end-to-end */}
@@ -431,6 +433,8 @@ export default function Sidebar({
 
           {/* Middle navigation items */}
           <nav className="flex-1 w-full overflow-y-auto overscroll-contain scrollbar-none flex flex-col items-center gap-1 pt-2 pb-[4rem] min-h-0">
+            {renderRailLink('/journey', 'MapIcon', 'gray', 'My Journey', pathname === '/journey')}
+
             {renderRailGroup('daily', '/daily-session', 'AcademicCapIcon', 'blue', 'Daily Session', dailySessionLinks, isDailySessionRoute, isDailySessionTabActive)}
 
             {renderRailLink('/swipe-learn', 'Square3Stack3DIcon', 'pink', 'SwipeLearn', isActivePath('/swipe-learn'), 'SwipeLearn · Feed', 'bg-primary')}
@@ -617,6 +621,27 @@ export default function Sidebar({
 
         {/* Drawer Links Navigation */}
         <nav className="app-drawer-nav scrollbar-clean">
+          {LEARNING_NAV.map(({ label, links }) => (
+            <section key={label} className="drawer-group" aria-label={label}>
+              <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">{label}</p>
+              {links.map((link) => {
+                const [path, query = ''] = link.path.split('?');
+                const target = new URLSearchParams(query);
+                const active = pathname === path && (
+                  path === '/journey'
+                    ? (locationParams.get('tab') ?? '') === (target.get('tab') ?? '') && (locationParams.get('mode') ?? '') === (target.get('mode') ?? '')
+                    : [...target.entries()].every(([key, value]) => locationParams.get(key) === value)
+                );
+                return (
+                  <Link key={link.path} href={link.path} onClick={onClose} aria-current={active ? 'page' : undefined} className={drawerRowClass(active)}>
+                    <Icon name={link.icon} size={18} />
+                    <span>{link.label}</span>
+                  </Link>
+                );
+              })}
+            </section>
+          ))}
+          <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">More workspaces</p>
           {/* Phones: the account card leads, as in iOS Settings (the md+ footer below holds the same actions). */}
           <section className="drawer-group md:hidden" aria-label="Account">
             {isGuest ? (

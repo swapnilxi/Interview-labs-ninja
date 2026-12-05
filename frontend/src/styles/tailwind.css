@@ -37,39 +37,39 @@
 @layer base {
   :root {
     color-scheme: light;
-    --color-background: #f5f6fa;
-    --color-foreground: #111827;
+    --color-background: #f7f8fa;
+    --color-foreground: #202a39;
     --color-card: #ffffff;
-    --color-card-foreground: #111827;
+    --color-card-foreground: #202a39;
     --color-popover: #ffffff;
-    --color-popover-foreground: #111827;
-    --color-primary: #357316;
+    --color-popover-foreground: #202a39;
+    --color-primary: #6264d9;
     --color-primary-foreground: #ffffff;
     /* The built-in accent when none is chosen (appearanceService "Default"). A chosen accent overrides --color-primary
        on <html>; this stays put, so the Settings swatch can always show what Default looks like. */
-    --accent-default: #357316;
-    --color-secondary: #0e7490;
+    --accent-default: #6264d9;
+    --color-secondary: #21866b;
     --color-secondary-foreground: #ffffff;
     --color-accent: #b45309;
     --color-accent-foreground: #ffffff;
-    --color-muted: #eceef3;
-    --color-muted-foreground: #5c6679;
-    --color-border: rgba(17, 24, 39, 0.1);
+    --color-muted: #f0f2f6;
+    --color-muted-foreground: #536278;
+    --color-border: #e2e8f0;
     --color-input: #ffffff;
-    --color-ring: #4c9a26;
-    --color-success: #0b7f55;
+    --color-ring: #6264d9;
+    --color-success: #21866b;
     --color-success-foreground: #ffffff;
-    --color-warning: #a65a00;
+    --color-warning: #915711;
     --color-warning-foreground: #ffffff;
-    --color-error: #d1344a;
+    --color-error: #b73143;
     --color-error-foreground: #ffffff;
-    --color-destructive: #d1344a;
+    --color-destructive: #b73143;
     --color-destructive-foreground: #ffffff;
-    --color-sidebar: #eef0f5;
+    --color-sidebar: #f0f2f6;
     --color-surface: #ffffff;
     --color-elevated: #ffffff;
-    --color-subtle: #e3e6ed;
-    --color-glow: rgba(53, 115, 22, 0.14);
+    --color-subtle: #e2e8f0;
+    --color-glow: rgba(98, 100, 217, 0.14);
     /* Multicolor accents (To-Do). The set reads: accent = --color-primary (AI action, focus, selected), green =
        --color-success, coral = --color-error, amber = --color-warning, plus two roles that had no token before:
        blue = daily progress / active work, cyan = informational metrics / weekly summaries. */
@@ -84,7 +84,7 @@
     --color-depth-5: color-mix(in srgb, var(--color-foreground) 46%, transparent);
     /* iOS-style materials and lines. --color-separator is the list hairline; --material is the translucent bar fill
        (nav bar, tab bar, sticky headers), always paired with backdrop-filter and an opaque fallback. */
-    --color-separator: rgba(17, 24, 39, 0.08);
+    --color-separator: #e2e8f0;
     --color-fill: rgba(118, 118, 128, 0.12);
     --color-fill-strong: rgba(118, 118, 128, 0.2);
     --material: rgba(250, 250, 252, 0.78);
@@ -180,25 +180,25 @@
 
   .dark {
     color-scheme: dark;
-    --color-background: #080b12;
-    --color-foreground: #f5f7fa;
-    --color-card: #151b27;
-    --color-card-foreground: #f5f7fa;
-    --color-popover: #202938;
-    --color-popover-foreground: #f5f7fa;
-    --color-primary: #a6f36a;
-    --color-primary-foreground: #0a1104;
-    --accent-default: #a6f36a;
-    --color-secondary: #5cc8d7;
+    --color-background: #101218;
+    --color-foreground: #f2f3f5;
+    --color-card: #191c25;
+    --color-card-foreground: #f2f3f5;
+    --color-popover: #222632;
+    --color-popover-foreground: #f2f3f5;
+    --color-primary: #989aff;
+    --color-primary-foreground: #14152a;
+    --accent-default: #989aff;
+    --color-secondary: #55b89a;
     --color-secondary-foreground: #04161a;
     --color-accent: #f6b654;
     --color-accent-foreground: #1f1405;
-    --color-muted: #1e2533;
-    --color-muted-foreground: #929aaa;
-    --color-border: rgba(255, 255, 255, 0.08);
-    --color-input: #1a2130;
-    --color-ring: #b9f68a;
-    --color-success: #3ddc97;
+    --color-muted: #222632;
+    --color-muted-foreground: #9ca3af;
+    --color-border: #2c303b;
+    --color-input: #222632;
+    --color-ring: #989aff;
+    --color-success: #55b89a;
     --color-success-foreground: #04170e;
     --color-warning: #ffb547;
     --color-warning-foreground: #1f1405;
@@ -206,11 +206,11 @@
     --color-error-foreground: #2b0a0e;
     --color-destructive: #ff6b73;
     --color-destructive-foreground: #2b0a0e;
-    --color-sidebar: #0c1019;
-    --color-surface: #151b27;
-    --color-elevated: #202938;
-    --color-subtle: #2a3344;
-    --color-glow: rgba(166, 243, 106, 0.16);
+    --color-sidebar: #141720;
+    --color-surface: #191c25;
+    --color-elevated: #222632;
+    --color-subtle: #2c303b;
+    --color-glow: rgba(152, 154, 255, 0.16);
     --color-progress: #4da3ff;
     --color-info: #3ccfe0;
     --color-depth-1: color-mix(in srgb, var(--color-foreground) 80%, transparent);
@@ -218,7 +218,7 @@
     --color-depth-3: color-mix(in srgb, var(--color-foreground) 58%, transparent);
     --color-depth-4: color-mix(in srgb, var(--color-foreground) 50%, transparent);
     --color-depth-5: color-mix(in srgb, var(--color-foreground) 46%, transparent);
-    --color-separator: rgba(255, 255, 255, 0.07);
+    --color-separator: #2c303b;
     --color-fill: rgba(118, 118, 128, 0.2);
     --color-fill-strong: rgba(118, 118, 128, 0.3);
     --material: rgba(12, 16, 25, 0.72);
@@ -5808,5 +5808,17 @@
     .lp-bar {
       animation: none;
     }
+  }
+}
+
+@layer components {
+  :is(.app-rail, .app-drawer-nav) .nav-tile {
+    color: var(--color-muted-foreground);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  :is(.app-rail, .app-drawer-nav) [aria-current='page'] .nav-tile {
+    color: var(--color-primary);
   }
 }

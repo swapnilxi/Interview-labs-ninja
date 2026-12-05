@@ -7,6 +7,7 @@ import {
   applyAccent,
   getStoredAccent,
   isValidHex,
+  reapplyStoredAccent,
   setStoredAccent,
   withColorTransition,
 } from '@/lib/services/appearanceService';
@@ -56,6 +57,7 @@ export default function AppearanceSettingsCard({
   const [customHex, setCustomHex] = useState('#7131CC');
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('icon-only');
   const [hydrated, setHydrated] = useState(false);
+  const [theme, setTheme] = useState('system');
   const { applied, fallbackDefault } = useAppliedAccent();
 
   useEffect(() => {
@@ -63,6 +65,7 @@ export default function AppearanceSettingsCard({
     setAccentHex(stored);
     if (stored && !ACCENT_PRESETS.some((p) => p.hex?.toLowerCase() === stored.toLowerCase())) setCustomHex(stored);
     setSidebarMode(getStoredSidebarMode());
+    setTheme(localStorage.getItem('lab-ninja-theme') || localStorage.getItem('interview-ninja-theme') || 'system');
     setHydrated(true);
     const unsub = subscribeSidebarMode((m) => setSidebarMode(m));
     return () => unsub();
@@ -96,6 +99,25 @@ export default function AppearanceSettingsCard({
           description="Pick an accent color for buttons, highlights, focus rings, and glow effects across the whole app"
         />
       )}
+
+      <label className="mb-4 flex items-center justify-between gap-3 text-sm font-medium">
+        Theme
+        <select value={theme} onChange={(event) => {
+          const value = event.target.value;
+          setTheme(value);
+          localStorage.setItem('lab-ninja-theme', value);
+          const dark = value === 'dark' || (value === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          withColorTransition(() => {
+            document.documentElement.classList.toggle('dark', dark);
+            reapplyStoredAccent();
+          });
+          window.dispatchEvent(new CustomEvent('lab-ninja-theme-change', { detail: dark ? 'dark' : 'light' }));
+        }} className="todo-input">
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="system">System</option>
+        </select>
+      </label>
 
       {/* Live preview: real controls drawn with the accent tokens, so the choice is visible right here as well as
           everywhere else (the whole app re-tints at the same moment). */}

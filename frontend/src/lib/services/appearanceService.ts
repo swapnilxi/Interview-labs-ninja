@@ -25,6 +25,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   { key: 'orange', label: 'Orange', hex: '#F97316' },
   { key: 'indigo-purple', label: 'Indigo', hex: '#7131CC' },
   { key: 'violet', label: 'Violet', hex: '#6B4F8A' },
+  { key: 'lavender', label: 'Lavender', hex: '#DFB8FF' },
   { key: 'emerald', label: 'Emerald', hex: '#10B981' },
   { key: 'sky', label: 'Sky Blue', hex: '#0EA5E9' },
   { key: 'rose', label: 'Rose', hex: '#EC4899' },
@@ -87,8 +88,8 @@ const WHITE: RGB = [255, 255, 255];
 const BLACK: RGB = [0, 0, 0];
 const INK: RGB = [11, 16, 32]; // #0b1020: the dark text used on light accent fills
 /** The surface accent TEXT is hardest to read on: the light page background, and the lightest dark surface (elevated). */
-const LIGHT_SURFACE: RGB = [245, 246, 250]; // --color-background (light)
-const DARK_SURFACE: RGB = [32, 41, 56]; // --color-elevated (dark)
+const LIGHT_SURFACE: RGB = [247, 248, 250]; // --color-background (light)
+const DARK_SURFACE: RGB = [34, 38, 50]; // --color-elevated (dark)
 /** `text-primary` is used as running text in ~450 places, so the accent must read as small text (WCAG AA). */
 const MIN_TEXT_CONTRAST = 4.5;
 

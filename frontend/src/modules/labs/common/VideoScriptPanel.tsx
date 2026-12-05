@@ -90,9 +90,9 @@ export default function VideoScriptPanel({
   return (
     <section
       aria-label="Video script"
-      className="lab-edge overflow-hidden rounded-xl border bg-card"
+      className="overflow-hidden rounded-lg border border-border mix-bg-foreground/[0.025]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-2.5">
         <button
           type="button"
           onClick={onToggle}

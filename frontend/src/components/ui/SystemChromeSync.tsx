@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 
 /** The page background of each theme (tailwind.css --color-background): what the status / address bar should match. */
-const THEME_COLOR = { dark: '#080b12', light: '#f5f6fa' } as const;
+const THEME_COLOR = { dark: '#101218', light: '#f7f8fa' } as const;
 
 function applySystemChrome(isDark: boolean) {
   // Android Chrome / installed PWAs tint the status + address bar from theme-color. The in-app theme can differ from

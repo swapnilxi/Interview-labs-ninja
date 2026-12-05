@@ -41,6 +41,14 @@ Every bullet names ONE concrete skill, never a vague area like "basic Python" or
 
 export const SECTION_DEFS = [
   {
+    id: 'problem',
+    label: 'Problem statement',
+    icon: 'DocumentTextIcon',
+    subtitle: 'Task, constraints, and worked input/output examples',
+    aiGenerated: true,
+    guidance: 'Restate the task in your own words, define the input and output, and use two small original examples with expected results. Include concrete constraints only when known reliably. End with one question to check the learner understands the task. Keep the algorithm and solution out of this stage.',
+  },
+  {
     id: 'prerequisites',
     label: 'Prerequisites',
     icon: 'AcademicCapIcon',

@@ -296,6 +296,7 @@ export async function askLabCopilot(args: {
   mode: CopilotMode;
   question?: string;
   hintLevel?: number;
+  mentorContext?: string;
   history?: { role: 'user' | 'ai'; content: string }[];
 }): Promise<string> {
   const res = await apiFetch('/lab-sections/copilot', {
@@ -304,7 +305,8 @@ export async function askLabCopilot(args: {
       lab: args.lab,
       context: args.context.slice(0, 400),
       mode: args.mode,
-      question: args.question ?? '',
+      question: args.question?.slice(0, 2000) ?? '',
+      mentor_context: args.mentorContext?.slice(0, 3600) ?? '',
       hint_level: args.hintLevel ?? 1,
       history: (args.history ?? []).slice(-8).map((t) => ({ role: t.role, content: t.content.slice(0, 4000) })),
       ...defaultAIRequestFields(),

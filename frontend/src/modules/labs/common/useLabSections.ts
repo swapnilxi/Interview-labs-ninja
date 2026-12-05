@@ -95,10 +95,12 @@ export function useLabSections({
   // Sections are stored with the page they belong to, so the first render after navigating can't
   // briefly show the previous page's content.
   const [store, setStore] = useState(() => ({ key, sections: initSections() }));
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const inFlight = useRef(new Set<string>());
+  const retrySavedSections = useCallback(() => setRevision((n) => n + 1), []);
   const sections = store.key === key ? store.sections : initSections();
-
-  const defaultRef = useRef(getDefaultContent);
-  defaultRef.current = getDefaultContent;
 
   const patch = useCallback((forKey: string, sectionId: string, change: Partial<SectionState>) => {
     setStore((prev) =>
@@ -112,12 +114,15 @@ export function useLabSections({
   }, []);
 
   useEffect(() => {
-    setStore({ key, sections: initSections() });
+    setLoadedKey(null);
+    setFailedKey(null);
+    setStore((previous) => (previous.key === key ? previous : { key, sections: initSections() }));
     if (!topicId) return;
     let cancelled = false;
     fetchSavedSections(lab, topicId, subtopicId)
       .then((saved) => {
         if (cancelled) return;
+        setLoadedKey(key);
         setStore((prev) => {
           if (prev.key !== key) return prev;
           const next = { ...prev.sections };
@@ -138,23 +143,28 @@ export function useLabSections({
         });
       })
       // Saved content is an extra: if it can't be loaded, the default Generate flow still works.
-      .catch((e) => console.error('lab sections:', e));
+      .catch((e) => {
+        if (!cancelled) setFailedKey(key);
+        console.error('lab sections:', e);
+      });
     return () => {
       cancelled = true;
     };
-  }, [lab, key, topicId, subtopicId, initSections]);
+  }, [lab, key, topicId, subtopicId, initSections, revision]);
 
-  const generate = (sectionId: string) => {
-    if (!topic) return;
-    const forKey = key;
+  const generate = (sectionId: string, forceAi = false) => {
     const def = sectionDefs.find((d) => d.id === sectionId);
+    if (!topic || !def) return;
+    const forKey = key;
+    const requestKey = JSON.stringify([lab, key, sectionId]);
+    if (inFlight.current.has(requestKey)) return;
+    inFlight.current.add(requestKey);
     patch(forKey, sectionId, { generating: true, error: null });
     void (async () => {
-      // Read at click time (after the project list has loaded), so the stored selection is honoured.
-      const project = await resolveSelectedProject();
-      if (def && (def.aiGenerated || settings.usesAi(sectionId, topicId) || project)) {
-        const instructions = instructionsFor(def);
-        try {
+      try {
+        const project = await resolveSelectedProject();
+        if (forceAi || def.aiGenerated || settings.usesAi(sectionId, topicId) || project) {
+          const instructions = instructionsFor(def);
           const saved = await generateSectionWithContext({
             lab,
             topic,
@@ -174,26 +184,23 @@ export function useLabSections({
             projectId: saved.projectId ?? null,
             updatedAt: saved.updatedAt ?? null,
           });
-        } catch (e) {
-          patch(forKey, sectionId, {
-            generating: false,
-            error: e instanceof Error ? e.message : 'Generation failed. Try again.',
-          });
-        }
-        return;
-      }
-      const content = defaultRef.current(sectionId);
-      setTimeout(
-        () =>
+        } else {
           patch(forKey, sectionId, {
             generated: true,
             generating: false,
-            content,
+            content: getDefaultContent(sectionId),
             projectId: null,
             updatedAt: null,
-          }),
-        900 + Math.random() * 700
-      );
+          });
+        }
+      } catch (e) {
+        patch(forKey, sectionId, {
+          generating: false,
+          error: e instanceof Error ? e.message : 'Generation failed. Try again.',
+        });
+      } finally {
+        inFlight.current.delete(requestKey);
+      }
     })();
   };
 
@@ -202,6 +209,9 @@ export function useLabSections({
     const def = sectionDefs.find((d) => d.id === sectionId);
     if (!topic || !def) return;
     const forKey = key;
+    const requestKey = JSON.stringify([lab, key, sectionId]);
+    if (inFlight.current.has(requestKey)) throw new Error('This section is already generating.');
+    inFlight.current.add(requestKey);
     const instructions = instructionsFor(def);
     patch(forKey, sectionId, { generating: true, error: null });
     try {
@@ -228,6 +238,8 @@ export function useLabSections({
     } catch (e) {
       patch(forKey, sectionId, { generating: false });
       throw e;
+    } finally {
+      inFlight.current.delete(requestKey);
     }
   };
 
@@ -240,5 +252,13 @@ export function useLabSections({
     return !!(i.guidance || i.standingContext || selectedProject);
   };
 
-  return { sections, generate, generateWithContext, canRegenerateWithoutContext };
+  return {
+    sections,
+    generate,
+    generateWithContext,
+    canRegenerateWithoutContext,
+    savedSectionsReady: loadedKey === key && settings.loaded,
+    savedSectionsFailed: failedKey === key,
+    retrySavedSections,
+  };
 }

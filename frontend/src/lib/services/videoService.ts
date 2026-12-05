@@ -39,7 +39,7 @@ export interface PageVideo {
   file_name?: string;
 }
 
-export type NoteFormat = 'markdown' | 'html';
+export type NoteFormat = 'markdown' | 'html' | 'code';
 
 /** A note's attached file (the browser reads it; the server gets its text). */
 export interface NoteFile {

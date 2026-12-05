@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import LabPageVideos from '@/modules/labs/common/LabPageVideos';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import Icon from '@/components/ui/AppIcon';
@@ -45,6 +46,20 @@ import { parseBrief, SECTION_DEFS, getContent } from './sectionContent';
 import type { DSATopic } from './types';
 import DSAWikiIndex from './DSAWikiIndex';
 import { STATIC_DSA_TOPICS } from './fallbackTopics';
+import study from '../common/TopicStudy.module.css';
+import { TopicStudyHeader, TopicStudyMaterial, useTopicNightReading } from '../common/TopicStudy';
+import { EMPTY_EVIDENCE, isStage, mastery, recordQuizAnswer, scheduleReview, STAGES, type StageId } from '@/modules/learning-journey/model';
+import { useJourney } from '@/modules/learning-journey/useJourney';
+import { StageNavigation } from '@/modules/learning-journey/StageNavigation';
+import journeyStyles from '@/modules/learning-journey/journey.module.css';
+
+const AlgorithmVisualizer = dynamic(() => import('@/modules/learning-journey/AlgorithmVisualizer'), {
+  loading: () => <p role="status">Loading visualization…</p>,
+});
+const ProblemPractice = dynamic(() => import('@/modules/learning-journey/ProblemPractice'), {
+  loading: () => <p role="status">Loading Python workspace…</p>,
+});
+
 export type { DSATopic };
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -95,6 +110,13 @@ export default function DSALabInteractive() {
   const selectedTopicId = nav.topicId;
   const selectedSubId = nav.subId;
   const { pathname, searchParams, get: getParam, update: updateUrl } = useUrlState();
+  const stageParam = getParam('stage');
+  const stage = isStage(stageParam) ? stageParam : 'understand';
+  const overview = stageParam === 'overview';
+  const requestedMode = getParam('mode');
+  const mode = requestedMode === 'independent' || requestedMode === 'interview' ? requestedMode : 'guided';
+  const [focus, setFocus] = useState(false);
+  const [coachCode, setCoachCode] = useState<{ topicId: string; text: string } | null>(null);
   const [expandedSecs, setExpandedSecs] = useState<Set<string>>(new Set());
   const [expandedTopics, setExpandedTopics] = useState<Set<string>>(
     () => new Set(nav.topicParam ? [nav.topicParam] : [])
@@ -117,6 +139,8 @@ export default function DSALabInteractive() {
 
   const mainRef = useRef<HTMLElement>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const night = useTopicNightReading();
+  const { data: mentorHistory } = useJourney();
 
   /* ── fetch ── */
   useEffect(() => {
@@ -124,7 +148,7 @@ export default function DSALabInteractive() {
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((data: { id: number; labName: string; name: string; isCustom: boolean }[]) => {
         setSectionsData(data);
-        setExpandedSecs(new Set(data.map((s) => s.name)));
+
       })
       .catch((e) => console.error('sections:', e));
 
@@ -212,10 +236,20 @@ export default function DSALabInteractive() {
 
   const currentTopic = topics.find((t) => t.id === selectedTopicId) ?? null;
   const currentSub = currentTopic?.subtopics.find((s) => s.id === selectedSubId) ?? null;
+  const currentCategory = currentTopic?.category;
+  useEffect(() => {
+    if (currentCategory) setExpandedSecs((previous) => new Set([...previous, currentCategory]));
+  }, [currentCategory]);
+  useEffect(() => {
+    if (selectedTopicId !== 'wiki') collapseRight();
+  }, [selectedTopicId, collapseRight]);
   const {
     sections,
     generate: generateSection,
     generateWithContext,
+    savedSectionsReady,
+    savedSectionsFailed,
+    retrySavedSections,
   } = useLabSections({
     lab: 'dsa',
     topic: currentTopic,
@@ -239,6 +273,11 @@ export default function DSALabInteractive() {
           .slice(0, 8)
       : [],
   });
+  const priorMistakes = mentorHistory.notes
+    .filter((entry) => entry.topicId === currentTopic?.id && !entry.resolved)
+    .slice(0, 2)
+    .map((entry) => entry.text.slice(0, 250))
+    .join('\n');
   const weekPlan = useWeekPlan(topics);
   const contextLabel =
     selectedTopicId === 'wiki'
@@ -285,7 +324,7 @@ export default function DSALabInteractive() {
   };
 
   const selectTopic = (id: string) => {
-    nav.openTopic(id);
+    updateUrl({ topic: id === 'wiki' ? null : id, sub: null, stage: null, mode: null, assessment: null });
     if (id !== 'wiki') {
       setExpandedTopics((prev) => {
         const n = new Set(prev);
@@ -299,10 +338,10 @@ export default function DSALabInteractive() {
   };
 
   // The sidebar's Wiki Index entry: the Wiki itself (in its current view), never the organizer board.
-  const openWiki = () => updateUrl({ topic: null, sub: null, organize: null });
+  const openWiki = () => updateUrl({ topic: null, sub: null, organize: null, stage: null, mode: null, assessment: null, from: null });
 
   const selectSub = (topicId: string, subId: string) => {
-    nav.openSub(topicId, subId);
+    updateUrl({ topic: topicId, sub: subId, stage: null, mode: null, assessment: null });
     setExpandedTopics((prev) => new Set([...prev, topicId]));
     const t = topics.find((tt) => tt.id === topicId);
     const s = t?.subtopics.find((ss) => ss.id === subId);
@@ -310,8 +349,7 @@ export default function DSALabInteractive() {
   };
 
   const navigateTo = (item: (typeof flatItems)[0]) => {
-    if (item.type === 'subtopic') nav.openSub(item.topicId, item.id);
-    else nav.openTopic(item.topicId);
+    updateUrl({ topic: item.topicId === 'wiki' ? null : item.topicId, sub: item.type === 'subtopic' ? item.id : null, stage: null, mode: null, assessment: null });
     setExpandedTopics((prev) => new Set([...prev, item.topicId]));
   };
 
@@ -398,7 +436,11 @@ export default function DSALabInteractive() {
 
   /* ── render ── */
   return (
-    <div className="lab-shell dsa-type flex flex-col">
+    <div
+      className={`lab-shell dsa-type flex flex-col ${currentTopic ? study.frame : ''}`}
+      data-journey-focus={Boolean(currentTopic && focus)}
+      data-journey-practice={Boolean(currentTopic && mode !== 'guided')}
+    >
       <div className="lab-workspace flex">
         {lab.isMobile && lab.sheet && <LabSheetBackdrop onClose={lab.close} />}
 
@@ -720,20 +762,24 @@ export default function DSALabInteractive() {
         </aside>
 
         {/* ═══════════════════════ CENTER PANEL ═══════════════════════════ */}
-        <main ref={mainRef} className="lab-main scrollbar-clean">
-          {lab.isMobile && (
+        <main
+          ref={mainRef}
+          className={`lab-main scrollbar-clean ${currentTopic ? study.pane : ''}`}
+          data-night={currentTopic && night.enabled ? 'true' : undefined}
+        >
+          {lab.isMobile && !focus && (
             <LabMobileBar
               title={contextLabel}
               onTopics={lab.openTopics}
-              onCopilot={lab.openCopilot}
+              onCopilot={mode === 'guided' ? lab.openCopilot : undefined}
               onGuide={() => setGuideOpen(true)}
             />
           )}
           {/* Back to the parent screen: a topic goes back to the Wiki Index (or the week plan / organizer it was opened from), a subtopic to its topic */}
           {selectedTopicId !== 'wiki' && currentTopic && (
             <LabBackBar
-              href={currentSub ? nav.topicHref : nav.wikiHref}
-              parentName={currentSub ? currentTopic.name : wikiParentName}
+              href={currentSub ? nav.topicHref : getParam('from') === 'journey' ? '/journey' : nav.wikiHref}
+              parentName={currentSub ? currentTopic.name : getParam('from') === 'journey' ? 'My Journey' : wikiParentName}
               currentName={currentSub ? currentSub.name : currentTopic.name}
             />
           )}
@@ -768,6 +814,23 @@ export default function DSALabInteractive() {
             </div>
           ) : (
             <TopicDetail
+              key={`${currentTopic.id}|${currentSub?.id ?? ''}`}
+              night={night}
+              stage={stage}
+              overview={overview}
+              scrollOnResume={!overview && stage !== 'understand' && getParam('from') === 'journey'}
+              revealSectionId={getParam('section') ?? undefined}
+              mode={mode}
+              assessment={mode === 'independent' && getParam('assessment') === '1'}
+              focus={focus}
+              onStage={(id) => updateUrl({ stage: id }, 'replace')}
+              onOverview={() => updateUrl({ stage: overview ? stage : 'overview' }, 'replace')}
+              onFocus={() => { lab.close(); setFocus((value) => !value); }}
+              onMode={(value) => updateUrl({ mode: value === 'guided' ? null : value, assessment: null }, 'replace')}
+              savedSectionsReady={savedSectionsReady}
+              savedSectionsFailed={savedSectionsFailed}
+              retrySavedSections={retrySavedSections}
+              onCodeEvidence={(value) => setCoachCode({ topicId: currentTopic.id, text: value })}
               topic={currentTopic}
               subtopic={currentSub}
               sections={sections}
@@ -803,6 +866,14 @@ export default function DSALabInteractive() {
           <div className={rightExpanded ? 'h-full w-[300px] max-md:w-full' : 'hidden'}>
             <LabCopilot
               context={contextLabel}
+              journeyContext={currentTopic && mode === 'guided' ? {
+                pattern: currentTopic.category,
+                stage: STAGES.find((entry) => entry.id === stage)?.title ?? '',
+                evidence: [
+                  priorMistakes && `Recent unresolved mistakes:\n${priorMistakes}`,
+                  coachCode?.topicId === currentTopic.id ? coachCode.text : '',
+                ].filter(Boolean).join('\n'),
+              } : undefined}
               labType="dsa"
               collapseLabel={lab.isMobile ? 'Close' : 'Collapse'}
               onCollapse={() => collapseRight()}
@@ -860,6 +931,22 @@ function SectionSnippetSlot({
 }
 
 function TopicDetail({
+  night,
+  stage,
+  overview,
+  scrollOnResume,
+  revealSectionId,
+  mode,
+  assessment,
+  focus,
+  onStage,
+  onOverview,
+  onFocus,
+  onMode,
+  savedSectionsReady,
+  savedSectionsFailed,
+  retrySavedSections,
+  onCodeEvidence,
   topic,
   subtopic,
   sections: baseSections,
@@ -873,6 +960,22 @@ function TopicDetail({
   onAddGeneratedSubtopic,
   onOpenGuide,
 }: {
+  night: ReturnType<typeof useTopicNightReading>;
+  stage: StageId;
+  overview: boolean;
+  scrollOnResume: boolean;
+  revealSectionId?: string;
+  mode: 'guided' | 'independent' | 'interview';
+  assessment: boolean;
+  focus: boolean;
+  onStage: (stage: StageId) => void;
+  onOverview: () => void;
+  onFocus: () => void;
+  onMode: (mode: 'guided' | 'independent' | 'interview') => void;
+  savedSectionsReady: boolean;
+  savedSectionsFailed: boolean;
+  retrySavedSections: () => void;
+  onCodeEvidence: (evidence: string) => void;
   topic: DSATopic;
   subtopic: DSATopic['subtopics'][0] | null;
   sections: Record<string, SectionState>;
@@ -880,7 +983,7 @@ function TopicDetail({
   week: number | null;
   prevItem: NavItem | null;
   nextItem: NavItem | null;
-  onGenerate: (id: string) => void;
+  onGenerate: (id: string, forceAi?: boolean) => void;
   onGenerateWithContext: (id: string, context: string, mode: ContextMode) => Promise<void>;
   onNavigate: (item: NavItem) => void;
   onAddGeneratedSubtopic: (topicId: string, generated: GeneratedSubtopic) => void;
@@ -888,7 +991,11 @@ function TopicDetail({
 }) {
   const { hint } = parseBrief(topic.brief);
   const name = subtopic?.name ?? topic.name;
-  const desc = subtopic?.brief ?? hint ?? topic.brief;
+  const courseSchedule =
+    !subtopic && !topic.isCustom && ['gr-course-schedule', 'dsa-34'].includes(topic.id);
+  const desc = courseSchedule
+    ? 'Given a list of prerequisites, can you finish every course? Model the prerequisites as directed edges and look for a cycle.'
+    : (subtopic?.brief ?? hint ?? topic.brief);
   const labSettings = useLabSettings('dsa');
   const [promptModalSection, setPromptModalSection] = useState<
     (typeof SECTION_DEFS)[number] | null
@@ -904,106 +1011,155 @@ function TopicDetail({
       error: quiz.error,
     },
   };
+  const { data: journey, update: updateJourney, loaded: journeyLoaded } = useJourney();
+  const problemEvidence = journey.evidence[topic.id];
+  const bookmarked = journey.savedTopics.includes(topic.id);
+  const [previousStage, setPreviousStage] = useState<StageId>(stage);
+  useEffect(() => {
+    if (!overview) setPreviousStage(stage);
+  }, [overview, stage]);
+  const subtopicId = subtopic?.id;
+  useEffect(() => {
+    if (!journeyLoaded || mode !== 'guided' || overview) return;
+    const recordVisibleStage = () => {
+      if (document.visibilityState !== 'visible') return;
+      const at = Date.now();
+      updateJourney((current) => ({
+        ...current,
+        position: { topicId: topic.id, subtopicId, stage, at },
+        visits: { ...current.visits, [topic.id]: at },
+      }));
+    };
+    recordVisibleStage();
+    document.addEventListener('visibilitychange', recordVisibleStage);
+    return () => document.removeEventListener('visibilitychange', recordVisibleStage);
+  }, [journeyLoaded, mode, overview, stage, subtopicId, topic.id, updateJourney]);
+
+  const recordQuiz = (question: { q: string }, correct: boolean, assisted: boolean) => {
+    const at = Date.now();
+    updateJourney((current) =>
+      recordQuizAnswer(current, topic.id, question.q, correct, assisted, at)
+    );
+  };
+
   const genCount = Object.values(sections).filter((s) => s.generated).length;
   const navCard =
-    'todo-focus group flex min-w-0 flex-1 items-center gap-3 rounded-lg border bg-card px-4 py-3 lab-edge lab-edge-link';
+    'todo-focus group flex min-w-0 flex-1 items-center gap-3 rounded-lg border bg-card px-4 py-3 hover:bg-muted';
 
   return (
-    <div className="lab-container max-w-card space-y-[1.5rem]">
-      {/* ── Header: a glow-edge card (the signature wash is the wiki hero's); meta chips, title and description, prerequisites, progress, actions ── */}
-      <header className="lab-edge lab-rim rounded-lg border bg-card p-[1.25rem] sm:p-[1.5rem]">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Tag tone="accent">{topic.category}</Tag>
-          <DifficultyTag difficulty={topic.difficulty} />
-          <LcTag brief={topic.brief} />
-          <WeekPill week={week} />
-          {subtopic && <Tag>Subtopic</Tag>}
-          {topic.isCustom && <Tag>Custom</Tag>}
-          {topic.isCustom && (topic.isShared ? <Tag>Everyone</Tag> : <Tag>Only you</Tag>)}
-        </div>
-        <div className="mt-3.5 flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-semibold leading-snug tracking-tight text-foreground">
-                {name}
-              </h1>
-              {onOpenGuide && (
-                <button
-                  type="button"
-                  onClick={onOpenGuide}
-                  aria-label="How to use DSA Lab"
-                  title="How to use DSA Lab"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium mix-bg-muted/80 hover:bg-muted text-muted-foreground hover:text-foreground border mix-border-border/70 transition-colors shadow-2xs cursor-pointer flex-shrink-0"
-                >
-                  <Icon name="BookOpenIcon" size={12} className="text-primary flex-shrink-0" />
-                  <span>Lab Guide</span>
-                </button>
-              )}
-            </div>
-            <p className="mt-1.5 text-sm font-semibold leading-relaxed mix-text-foreground/[0.78]">
-              {desc}
-            </p>
-          </div>
-        </div>
-
-        {/* Prerequisites */}
-        {topic.prerequisites.length > 0 && (
-          <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium mix-text-foreground/[0.74]">Prereqs:</span>
-            {topic.prerequisites.map((p) => (
-              <Tag key={p}>{p}</Tag>
-            ))}
-          </div>
-        )}
-
-        {/* Progress: always there, so the card does not change height when the first section is written */}
-        <div className="mt-4">
-          <div className="mb-1.5 flex justify-between text-xs font-medium text-muted-foreground">
-            <span>Sections generated</span>
-            <span className="font-semibold tabular-nums text-foreground">
-              {genCount} / {SECTION_DEFS.length}
-            </span>
-          </div>
-          <div
-            className="h-1.5 overflow-hidden rounded-full mix-bg-foreground/10"
-            role="progressbar"
-            aria-label="Sections generated"
-            aria-valuemin={0}
-            aria-valuemax={SECTION_DEFS.length}
-            aria-valuenow={genCount}
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-700 ease-out motion-reduce:transition-none"
-              style={{ width: `${(genCount / SECTION_DEFS.length) * 100}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Actions: every control in the row is one height (h-8) and one corner, so they sit on one line */}
-        <div className="mt-[1.25rem] flex flex-wrap items-start gap-2">
-          <ProjectSelector className="h-8" />
-          <Link
-            href={manageHref(DSA_MANAGEMENT, { tab: 'topic', topic: topic.id, sub: subtopic?.id })}
-            className="todo-btn todo-btn-secondary relative h-8 w-8 rounded-lg px-0"
-            aria-label="Topic management"
-            title="Topic management"
-          >
-            <Icon name="Cog6ToothIcon" size={16} />
-            {labSettings.hasTopicSettings(topic.id) && (
-              <>
-                <span aria-hidden="true" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
-                <span className="sr-only">(has topic settings)</span>
-              </>
+    <div className={`lab-container max-w-card ${study.page}`}>
+      <TopicStudyHeader
+        title={name}
+        description={
+          mode === 'guided'
+            ? desc
+            : mode === 'interview'
+              ? 'Timed interview practice'
+              : 'Independent problem-solving'
+        }
+        night={night}
+        onGuide={onOpenGuide}
+        readyCount={genCount}
+        sectionCount={mode === 'guided' ? SECTION_DEFS.length : 0}
+        metadata={
+          <>
+            {!assessment && <span>{topic.category}</span>}
+            <DifficultyTag difficulty={topic.difficulty} />
+            <LcTag brief={topic.brief} />
+            <WeekPill week={week} />
+            {mode === 'guided' && (
+              <Tag>{mastery(problemEvidence, Boolean(journey.visits[topic.id]), false)}</Tag>
             )}
-          </Link>
-          <div className="ml-auto">
-            <CompleteButton lab="dsa" topicId={topic.id} subtopicId={subtopic?.id ?? ''} className="h-8" />
-          </div>
-        </div>
-      </header>
+            {topic.isCustom && <Tag>{topic.isShared ? 'Everyone' : 'Only you'}</Tag>}
+          </>
+        }
+        prerequisites={
+          mode === 'guided' &&
+          topic.prerequisites.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted-foreground">Prerequisites</span>
+              {topic.prerequisites.map((prerequisite) => (
+                <Tag key={prerequisite}>{prerequisite}</Tag>
+              ))}
+            </div>
+          )
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              className={study.quietButton}
+              aria-pressed={bookmarked}
+              aria-label="Bookmark problem"
+              onClick={() =>
+                updateJourney((current) => ({
+                  ...current,
+                  savedTopics: current.savedTopics.includes(topic.id)
+                    ? current.savedTopics.filter((id) => id !== topic.id)
+                    : [...current.savedTopics, topic.id],
+                }))
+              }
+            >
+              <Icon name="BookmarkIcon" size={16} variant={bookmarked ? 'solid' : 'outline'} />
+              {bookmarked ? 'Saved' : 'Save problem'}
+            </button>
+            <Link className={study.quietButton} href="/journey">
+              My Journey
+            </Link>
+            <label className={study.quietSelect} title="Study mode">
+              <Icon name="AdjustmentsHorizontalIcon" size={15} className="flex-shrink-0" />
+              <select
+                aria-label="Study mode"
+                className={study.quietSelectControl}
+                value={mode}
+                onChange={(event) => onMode(event.target.value as typeof mode)}
+              >
+                <option value="guided">Guided learning</option>
+                <option value="independent">Independent practice</option>
+                <option value="interview">Mock interview</option>
+              </select>
+              <Icon
+                name="ChevronUpDownIcon"
+                size={14}
+                className="pointer-events-none absolute right-2.5 flex-shrink-0 opacity-70"
+              />
+            </label>
+            <ProjectSelector className="h-8" />
+            <Link
+              href={manageHref(DSA_MANAGEMENT, {
+                tab: 'topic',
+                topic: topic.id,
+                sub: subtopic?.id,
+              })}
+              className="todo-btn todo-btn-secondary relative h-8 w-8 rounded-lg px-0"
+              aria-label="Topic management"
+              title="Topic management"
+            >
+              <Icon name="Cog6ToothIcon" size={16} />
+              {labSettings.hasTopicSettings(topic.id) && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary"
+                  />
+                  <span className="sr-only">(has topic settings)</span>
+                </>
+              )}
+            </Link>
+            <div className="ml-auto">
+              <CompleteButton
+                lab="dsa"
+                topicId={topic.id}
+                subtopicId={subtopic?.id ?? ''}
+                className="h-8"
+              />
+            </div>
+          </>
+        }
+      />
 
       {/* ── Video-based lab content (from YouTube generator) ── */}
-      {subtopic?.content && (
+      {mode === 'guided' && subtopic?.content && (
         <div className="lab-card p-4 sm:p-[1.25rem]">
           <div className="mb-2 flex items-center justify-between gap-3">
             <p className="dsa-caption text-muted-foreground">Video-based lab</p>
@@ -1023,130 +1179,156 @@ function TopicDetail({
         </div>
       )}
 
-      {/* ── Content outline (quick-jump) ── */}
-      <nav aria-labelledby="dsa-content-outline" className="lab-card-muted p-4 sm:p-[1.25rem]">
-        <p id="dsa-content-outline" className="dsa-caption mb-3 text-muted-foreground">
-          Content outline
-        </p>
-        <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(10rem,100%),1fr))] gap-1">
-          {SECTION_DEFS.map((def) => {
-            const s = sections[def.id];
-            return (
-              <li key={def.id}>
-                <a
-                  href={`#sec-${def.id}`}
-                  onClick={jumpToAnchor}
-                  title={def.label}
-                  data-semantic={s?.generated ? 'done' : undefined}
-                  className={`todo-focus flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs leading-snug transition-smooth ${s?.generated ? 'text-success mix-bg-success/10 hover:mix-bg-success/[0.16]' : 'text-muted-foreground hover:text-foreground hover:mix-bg-foreground/[0.05]'}`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${s?.generated ? 'bg-success' : s?.generating ? 'bg-primary motion-safe:animate-pulse' : 'mix-bg-muted-foreground/30'}`}
-                  />
-                  <span className="min-w-0 break-words leading-snug">{def.label}</span>
-                  {s?.generated && <span className="sr-only">(generated)</span>}
-                </a>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-
-      {/* ── Generate Questions ── */}
-      <GenerateQuestionsPanel
-        topicName={topic.name}
-        subtopicName={subtopic?.name}
-        labName="dsa"
-        accentVar="--lab-accent"
-        onAddSubtopic={(generated) => onAddGeneratedSubtopic(topic.id, generated)}
-      />
-
-      {/* ── Guided Practice: a dedicated page (/dsa-lab/guided-practice), not a section of this one ── */}
-      <GuidedPracticeCard lab="dsa" topicId={topic.id} subtopicId={subtopic?.id ?? ''} name={name} />
-
-      <LabPageVideos lab="dsa" topic={topic} subtopic={subtopic ?? null} />
-
-      {/* ── On-demand sections ── */}
-      <div className="space-y-4">
-        {SECTION_DEFS.map((def, idx) => {
-          const s = sections[def.id] ?? {
-            generated: false,
-            generating: false,
-            content: '',
-            context: '',
-            error: null,
-          };
-          return (
-            // scroll-mt clears the sticky Back bar (md and up) or the Topics bar (phones) when the outline jumps here
-            <div key={def.id} id={`sec-${def.id}`} className="scroll-mt-[4.5rem]">
-              <OnDemandSection
-                sectionIndex={idx + 1}
-                icon={def.icon}
-                title={def.label}
-                subtitle={def.subtitle}
-                content={s.content}
-                isGenerated={s.generated}
-                isGenerating={s.generating}
-                onGenerate={def.id === 'quiz' ? quiz.generateFirst : () => onGenerate(def.id)}
-                onGenerateWithContext={
-                  def.id === 'quiz'
-                    ? undefined
-                    : (context, mode) => onGenerateWithContext(def.id, context, mode)
-                }
-                onOpenPromptSettings={
-                  def.id === 'quiz' ? undefined : () => setPromptModalSection(def)
-                }
-                savedContext={s.context}
-                customised={labSettings.isCustomised(def.id)}
-                allowEmptyRegenerate={
-                  def.id !== 'quiz' && !!(def.guidance || DSA_DEFAULT_GUIDANCE[def.id])
-                }
-                projectSave={
-                  def.id === 'quiz'
-                    ? undefined
-                    : sectionSaveInfo({
-                        lab: 'dsa',
-                        topic,
-                        subtopic,
-                        sectionId: def.id,
-                        sectionLabel: def.label,
-                        state: s,
-                      })
-                }
-                renderContent={
-                  def.id === 'approaches'
-                    ? (c) => <ApproachTabs content={c} />
-                    : def.id === 'references'
-                      ? (c) => <ResourceCards content={c} />
-                      : undefined
-                }
-                snippetSlot={
-                  (def.id === 'approaches' || def.id === 'implementation') ? (
-                    <SectionSnippetSlot
-                      topicId={topic.id}
-                      subtopicId={subtopic?.id ?? ''}
-                      sectionId={def.id}
-                    />
-                  ) : undefined
-                }
-                error={s.error}
-              >
-                {def.id === 'quiz' && s.generated ? (
-                  <QuizCarousel
-                    key={`${topic.id}|${subtopic?.id ?? ''}`}
-                    questions={quiz.questions}
-                    hasMore={true}
-                    generateMore={quiz.generate}
-                    lab="dsa"
-                    topicName={subtopic?.name ?? topic.name}
-                  />
-                ) : undefined}
-              </OnDemandSection>
+      {mode !== 'guided' ? (
+        <ProblemPractice
+          key={`${topic.id}:${mode}:${assessment}`}
+          topic={topic}
+          mode={mode}
+          assessment={assessment}
+          update={updateJourney}
+          onEvidence={onCodeEvidence}
+        />
+      ) : (
+        <div className="space-y-[1.5rem]">
+          {savedSectionsFailed && (
+            <div className={journeyStyles.lessonAlert} role="alert">
+              Saved lesson content could not load.
+              <button type="button" className={journeyStyles.button} onClick={retrySavedSections}>
+                Retry loading
+              </button>
             </div>
-          );
-        })}
-      </div>
+          )}
+
+          {topic.id === 'tp-container-most-water' && (
+            <AlgorithmVisualizer initial="container" fixed />
+          )}
+
+          {/* ── Content outline (quick-jump across all 13 sections) ── */}
+          <nav aria-labelledby="dsa-content-outline" className="lab-card-muted p-4 sm:p-[1.25rem]">
+            <p id="dsa-content-outline" className="dsa-caption mb-3 text-muted-foreground">
+              Content outline
+            </p>
+            <ol className="grid grid-cols-[repeat(auto-fill,minmax(min(10rem,100%),1fr))] gap-1">
+              {SECTION_DEFS.map((def) => {
+                const s = sections[def.id];
+                return (
+                  <li key={def.id}>
+                    <a
+                      href={`#sec-${def.id}`}
+                      onClick={jumpToAnchor}
+                      title={def.label}
+                      data-semantic={s?.generated ? 'done' : undefined}
+                      className={`todo-focus flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs leading-snug transition-smooth ${s?.generated ? 'text-success mix-bg-success/10 hover:mix-bg-success/[0.16]' : 'text-muted-foreground hover:text-foreground hover:mix-bg-foreground/[0.05]'}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${s?.generated ? 'bg-success' : s?.generating ? 'bg-primary motion-safe:animate-pulse' : 'mix-bg-muted-foreground/30'}`}
+                      />
+                      <span className="min-w-0 break-words leading-snug">{def.label}</span>
+                      {s?.generated && <span className="sr-only">(generated)</span>}
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+
+          {/* ── Generate Questions ── */}
+          <GenerateQuestionsPanel
+            topicName={topic.name}
+            subtopicName={subtopic?.name}
+            labName="dsa"
+            accentVar="--lab-accent"
+            onAddSubtopic={(generated) => onAddGeneratedSubtopic(topic.id, generated)}
+          />
+
+          {/* ── Guided Practice ── */}
+          <GuidedPracticeCard lab="dsa" topicId={topic.id} subtopicId={subtopic?.id ?? ''} name={name} />
+
+          {/* ── Videos, Links & Notes ── */}
+          <LabPageVideos lab="dsa" topic={topic} subtopic={subtopic ?? null} />
+
+          {/* ── All 13 On-demand sections ── */}
+          <div className="space-y-4">
+            {SECTION_DEFS.map((def) => {
+              const s = sections[def.id] ?? {
+                generated: false,
+                generating: false,
+                content: '',
+                context: '',
+                error: null,
+              };
+              return (
+                <div key={def.id} id={`sec-${def.id}`} className="scroll-mt-[4.5rem]">
+                  <OnDemandSection
+                    icon={def.icon}
+                    title={def.label}
+                    subtitle={def.subtitle}
+                    content={s.content}
+                    isGenerated={s.generated}
+                    isGenerating={s.generating}
+                    onGenerate={def.id === 'quiz' ? quiz.generateFirst : () => onGenerate(def.id)}
+                    onGenerateWithContext={
+                      def.id === 'quiz'
+                        ? undefined
+                        : (context, mode) => onGenerateWithContext(def.id, context, mode)
+                    }
+                    onOpenPromptSettings={
+                      def.id === 'quiz' ? undefined : () => setPromptModalSection(def)
+                    }
+                    savedContext={s.context}
+                    customised={labSettings.isCustomised(def.id)}
+                    allowEmptyRegenerate={
+                      def.id !== 'quiz' && !!(def.guidance || DSA_DEFAULT_GUIDANCE[def.id])
+                    }
+                    projectSave={
+                      def.id === 'quiz'
+                        ? undefined
+                        : sectionSaveInfo({
+                            lab: 'dsa',
+                            topic,
+                            subtopic,
+                            sectionId: def.id,
+                            sectionLabel: def.label,
+                            state: s,
+                          })
+                    }
+                    renderContent={
+                      def.id === 'approaches'
+                        ? (c) => <ApproachTabs content={c} />
+                        : def.id === 'references'
+                          ? (c) => <ResourceCards content={c} />
+                          : undefined
+                    }
+                    snippetSlot={
+                      def.id === 'approaches' || def.id === 'implementation' ? (
+                        <SectionSnippetSlot
+                          topicId={topic.id}
+                          subtopicId={subtopic?.id ?? ''}
+                          sectionId={def.id}
+                        />
+                      ) : undefined
+                    }
+                    error={s.error}
+                  >
+                    {def.id === 'quiz' && s.generated ? (
+                      <QuizCarousel
+                        key={`${topic.id}|${subtopic?.id ?? ''}`}
+                        questions={quiz.questions}
+                        hasMore={true}
+                        generateMore={quiz.generate}
+                        onAnswer={recordQuiz}
+                        lab="dsa"
+                        topicName={subtopic?.name ?? topic.name}
+                      />
+                    ) : undefined}
+                  </OnDemandSection>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ── Mark as complete (again, at the end of the page) ── */}
       <div className="flex justify-center pt-2">

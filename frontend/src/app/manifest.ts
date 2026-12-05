@@ -3,7 +3,7 @@ import type { MetadataRoute } from 'next';
 /**
  * Web app manifest (served at /manifest.webmanifest). It makes the app installable — "Add to Home Screen" on iPhone,
  * "Install app" on Android/desktop — which iPhones require before a web app may show notifications at all.
- * It opens on the To-Do's Today screen, where voice capture and reminders live. See public/notification-setup.html.
+ * Installed launches open My Journey. The voice shortcut still opens Today.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -11,12 +11,12 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'LabNinja',
     description: 'Say a task, get reminded. AI To-Do, labs and learning in one place.',
     id: '/ai-todo',
-    start_url: '/ai-todo?tab=today',
+    start_url: '/journey',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#080b12',
-    theme_color: '#080b12',
+    background_color: '#101218',
+    theme_color: '#101218',
     categories: ['productivity', 'education'],
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

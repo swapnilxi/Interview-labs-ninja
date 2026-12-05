@@ -134,6 +134,20 @@ def _section_rows(
     return [_row(r) for r in rows]
 
 
+def list_personal_snippet_index(user_id: int, lab: str, offset: int, limit: int) -> Dict[str, Any]:
+    with _db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, topic_id, subtopic_id, section_id, title, language, created_at
+            FROM lab_section_snippets
+            WHERE user_id = ? AND lab_name = ?
+            ORDER BY id DESC LIMIT ? OFFSET ?
+            """,
+            (user_id, lab, limit + 1, offset),
+        ).fetchall()
+    return {"snippets": [dict(row) for row in rows[:limit]], "has_more": len(rows) > limit}
+
+
 def _clean_title(raw: Any) -> str:
     if raw is None:
         return ""
