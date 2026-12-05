@@ -197,6 +197,19 @@ export const LABS_CONFIG: Record<LabName, LabMeta> = {
       { label: 'Interview Focus', text: 'Tie every section back to GenAI and ML engineering interviews, including system-design style questions.' },
     ],
   },
+  leadership: {
+    key: 'leadership',
+    name: 'Leadership Lab',
+    shortName: 'Leadership',
+    icon: 'FlagIcon',
+    description: 'A 90-day workbook for aspiring engineering managers, from 1:1s to org strategy.',
+    identity: 'var(--lab-communication)',
+    sampleTopic: { name: 'First 1:1 with a Senior Engineer', brief: 'Build trust and surface blockers without micromanaging.', subtopic: 'Playbook' },
+    defaultPromptAddons: [
+      { label: 'New Manager', text: 'Assume I recently transitioned from IC to EM and need concrete, word-for-word scripts.' },
+      { label: 'Executive Framing', text: 'Frame advice around business impact, stakeholder alignment, and trade-offs.' },
+    ],
+  },
 };
 
 export function getSectionDefsForLab(lab: LabName): readonly SectionDef[] {
@@ -208,6 +221,7 @@ export function getSectionDefsForLab(lab: LabName): readonly SectionDef[] {
     case 'finance': return FINANCE_SECTION_DEFS;
     case 'python': return PYTHON_SECTION_DEFS;
     case 'genai': return GENAI_SECTION_DEFS;
+    case 'leadership': return COMMUNICATION_SECTION_DEFS;
   }
 }
 

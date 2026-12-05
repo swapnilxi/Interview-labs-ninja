@@ -3,8 +3,8 @@
  * rating saved to the question bank. Pure functions, no React, so the numbers on every screen agree.
  */
 
-import type { Tone } from '../ds';
-import type { QuestionKind } from '../../coach/questionKind';
+import type { Tone } from '../components/ds';
+import type { QuestionKind } from '../coach/questionKind';
 
 export type Grade = 'nailed' | 'almost' | 'review';
 

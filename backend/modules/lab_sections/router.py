@@ -45,7 +45,7 @@ from .store import (
 
 router = APIRouter(prefix="/lab-sections", tags=["lab-sections"], dependencies=[Depends(get_current_user_id)])
 
-LabName = Literal["dsa", "cv", "system_design", "communication", "finance", "python", "genai"]
+LabName = Literal["dsa", "cv", "system_design", "communication", "finance", "python", "genai", "leadership"]
 
 _DOMAINS: Dict[str, str] = {
     "dsa": "Data Structures & Algorithms",
@@ -55,6 +55,7 @@ _DOMAINS: Dict[str, str] = {
     "finance": "Finance",
     "python": "Python",
     "genai": "Generative AI and AI engineering",
+    "leadership": "Engineering Leadership & Management",
 }
 
 # Who a section (and the copilot) is written for. The three interview labs share the default, so their prompts are
@@ -65,6 +66,7 @@ _AUDIENCE: Dict[str, str] = {
     "finance": "a beginner learning finance step by step, from the basics up to using AI in finance",
     "python": "a learner going from Python basics to writing professional Python for software, data and AI work",
     "genai": "a learner going from AI and machine learning fundamentals to building, evaluating and shipping generative AI applications",
+    "leadership": "an engineer transitioning into engineering management and technical leadership",
 }
 _DEFAULT_COPILOT_GOAL = "helping someone prepare for technical interviews"
 _COPILOT_GOAL: Dict[str, str] = {
@@ -72,6 +74,7 @@ _COPILOT_GOAL: Dict[str, str] = {
     "finance": "helping a beginner learn finance and how AI is used in it",
     "python": "helping someone learn Python, from the basics to professional, data and AI work",
     "genai": "helping someone learn AI and generative AI, from the fundamentals to building and shipping LLM applications",
+    "leadership": "helping an aspiring engineering manager apply leadership frameworks, coaching, and team strategy",
 }
 
 # A section is a long document; the default 2048-token budget would silently truncate it mid-output.

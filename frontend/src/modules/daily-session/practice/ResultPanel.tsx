@@ -2,11 +2,11 @@
 
 import React from 'react';
 import Icon from '@/components/ui/AppIcon';
-import Mascot from '../../companion/Mascot';
-import { EvaluationView } from '../../coach/AnswerCoach';
-import type { Evaluation } from '../../coach/answerCoachService';
-import { detectKind, KIND_LABEL } from '../../coach/questionKind';
-import { Ring, toneClass } from '../ds';
+import Mascot from '../companion/Mascot';
+import { EvaluationView } from '../coach/AnswerCoach';
+import type { Evaluation } from '../coach/answerCoachService';
+import { detectKind, KIND_LABEL } from '../coach/questionKind';
+import { Ring, toneClass } from '../components/ds';
 import { GRADE_META, SELF_CHECK, type Grade } from './progression';
 import { useCountUp, useSettle } from './useCountUp';
 

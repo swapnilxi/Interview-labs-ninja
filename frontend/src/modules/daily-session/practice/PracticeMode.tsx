@@ -11,7 +11,7 @@ import { questionReviewService } from '@/modules/question-review/questionReviewS
 import { isLoggedIn } from '@/lib/auth/tokenStore';
 import { openLoginModal } from '@/components/auth/LoginModal';
 import { notify } from '@/lib/ui/notifications';
-import { useUrlState, type NavMode } from '@/lib/navigation/urlState';
+import { buildUrl, useUrlState, type NavMode, type ParamUpdates } from '@/lib/navigation/urlState';
 import { useSmartBack } from '@/lib/navigation/smartBack';
 import Mascot from '../companion/Mascot';
 import CompanionBubble from '../companion/CompanionBubble';
@@ -20,12 +20,16 @@ import CompanionControls from '../companion/CompanionControls';
 import { useCompanionSettings, useCompanionStats, xpToday } from '../companion/useCompanion';
 import { playSoundscape, stopSoundscape, setSoundscapeVolume, playChime } from '../companion/soundscape';
 import { speak, stopSpeaking } from '../companion/voice';
-import { DifficultyChip, PipStrip, clock, isTypingTarget, toneClass, uniqueByText } from './ds';
+import { defaultAIRequestFields, isMissingKeyError } from '@/lib/services/settingsService';
+import { AI_TIMEOUT_MS, backendFetch, isNetworkFailure } from '@/lib/http/backendAvailability';
+import { parseApiError } from '@/lib/http/apiClient';
+import { readFocusTopics } from '../topics';
+import { DifficultyChip, PipStrip, clock, isTypingTarget, readPracticeDays, toneClass, uniqueByText } from '../components/ds';
 import { MANTRAS, MOODS, MoodId, Mood, blessingFor, greeting, line, randomShloka } from '../companion/content';
-import PracticeSetup from './practice/PracticeSetup';
-import RunSummary from './practice/RunSummary';
-import type { Mission } from './practice/Missions';
-import { CheckError, CheckingPanel, ScoredPanel, SelfCheck, SelfPanel, type ReviewChange } from './practice/ResultPanel';
+import PracticeSetup from './PracticeSetup';
+import RunSummary from './RunSummary';
+import type { Mission } from './Missions';
+import { CheckError, CheckingPanel, ScoredPanel, SelfCheck, SelfPanel, type ReviewChange } from './ResultPanel';
 import {
   COMBO_BONUS,
   COMBO_FROM,
@@ -39,7 +43,7 @@ import {
   writeGoal,
   type Earned,
   type Grade,
-} from './practice/progression';
+} from './progression';
 import {
   HISTORY_KEY,
   SAMPLE_FALLBACK_QUESTIONS,
@@ -49,10 +53,10 @@ import {
   readHistory,
   topicLabel,
   type PracticeRun,
-} from './practice/drill';
+} from './drill';
 
 interface PracticeModeProps {
-  onSwitchTab?: (tab: 'session' | 'quick-practice' | 'progress' | 'question-bank') => void;
+  onSwitchTab?: (tab: 'quick-practice' | 'progress' | 'question-bank') => void;
 }
 
 /** question: answering. checking: the AI is scoring it. reveal: grading it yourself. feedback: the result. */
@@ -62,8 +66,7 @@ type Phase = 'question' | 'checking' | 'reveal' | 'feedback';
 // Setup is /daily-session?tab=practice. A run in progress is &run=<id>&q=<n> (n counts from 1) and its finished
 // summary is &run=<id>&done=1. The run itself is kept in localStorage, so a reload, a new tab or Forward can bring
 // it back; an address whose run is not in storage falls back to setup. `&practice=<question id>` (from the question
-// bank) is an entry link that opens a one-question run in its own place; an unknown id falls back to setup. The run's
-// Back uses preferHistory, so a run opened from the bank returns to the bank rather than to setup.
+// bank) is an entry link that opens a one-question run in its own place. Unknown IDs fall back to setup.
 const PRACTICE_URL = '/daily-session?tab=practice';
 const RUN_KEY = 'labninja.practice.run.v1';
 
@@ -96,6 +99,16 @@ const newRunId = () => Date.now().toString(36);
 /** The address params that say where a run is: question n, or the finished summary. */
 const runParams = (completed: boolean, index: number) =>
   completed ? { q: null, done: '1' } : { q: String(index + 1), done: null };
+
+// Practice is client-side. Next observes native history changes without requesting a new server render.
+function updatePracticeAddress(params: ParamUpdates, mode: NavMode = 'replace') {
+  const { pathname, search } = window.location;
+  const url = buildUrl(pathname, search, params);
+  if (url !== pathname + search) {
+    if (mode === 'push') window.history.pushState(null, '', url);
+    else window.history.replaceState(null, '', url);
+  }
+}
 
 const asRecord = <T,>(v: unknown): Record<string, T> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, T>) : {};
@@ -233,6 +246,109 @@ export default function PracticeMode(_props: PracticeModeProps) {
   const [isCompleted, setIsCompleted] = useState(false);
   const [finishInfo, setFinishInfo] = useState<{ streak: number; grew: boolean } | null>(null);
   const [runId, setRunId] = useState('');
+  const [viewAll, setViewAll] = useState(false);
+
+  // Tailoring & AI-tuned generation (merged from Today mode)
+  const [topics, setTopics] = useState<string[]>(() => readFocusTopics('default'));
+  const [companies, setCompanies] = useState<string[]>([]);
+  const [cvText, setCvText] = useState('');
+  const [jdText, setJdText] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState('');
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiGenError, setAiGenError] = useState<string | null>(null);
+  const activeDays = useMemo(() => new Set(readPracticeDays()), [isPracticing, isCompleted]);
+
+  const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingResume(true);
+    setAiGenError(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await backendFetch('/sessions/upload-resume', { method: 'POST', body: formData });
+      if (!res.ok) throw new Error(await parseApiError(res));
+      const data = await res.json();
+      setCvText(data.extracted_text);
+      setUploadedFileName(data.filename);
+    } catch (err) {
+      if (isNetworkFailure(err) && /\.(txt|md)$/i.test(file.name)) {
+        const text = (await file.text()).trim();
+        setCvText(text);
+        setUploadedFileName(file.name);
+      } else {
+        setAiGenError(
+          err instanceof Error
+            ? err.message
+            : 'Failed to extract resume text. Please paste your resume text or upload a .txt file.'
+        );
+      }
+    } finally {
+      setUploadingResume(false);
+    }
+  };
+
+  const startAiTuned = async () => {
+    if (generatingAi) return;
+    setGeneratingAi(true);
+    setAiGenError(null);
+    try {
+      const diffArg = selectedDifficulty === 'All' ? 'Mixed' : selectedDifficulty;
+      const genRes = await backendFetch('/sessions/generate-session-questions', {
+        method: 'POST',
+        timeoutMs: AI_TIMEOUT_MS,
+        body: JSON.stringify({
+          difficulty: diffArg,
+          cv_present: !!cvText.trim(),
+          jd_present: !!jdText.trim(),
+          cv_text: cvText.trim() || undefined,
+          jd_text: jdText.trim() || undefined,
+          topics: topics.length ? topics : undefined,
+          companies: companies.length ? companies : undefined,
+          ...defaultAIRequestFields(),
+        }),
+      });
+      if (!genRes.ok) {
+        const detail = await parseApiError(genRes);
+        if (isMissingKeyError(detail)) {
+          throw new Error('Add an AI key in Config to generate AI-tuned questions.');
+        }
+        throw new Error(detail);
+      }
+      const genData = await genRes.json();
+      if (genData?.needs_key) {
+        throw new Error('Add an AI key in Config to generate AI-tuned questions.');
+      }
+      const rawQs: unknown[] = Array.isArray(genData?.questions) ? genData.questions : [];
+      if (!rawQs.length) {
+        throw new Error(genData?.warning || 'No new AI questions could be generated. Try different topics.');
+      }
+      const todayStr = new Date().toISOString().split('T')[0];
+      const built: Question[] = rawQs
+        .map((raw, idx): Question => {
+          const q = (raw ?? {}) as Record<string, unknown>;
+          return {
+            id: String(q.id ?? `ai-${Date.now()}-${idx + 1}`),
+            questionText: String(q.question_text ?? q.questionText ?? ''),
+            category: String(q.category ?? 'Interview') === 'cv_skill' ? 'CV Skill' : 'Interview',
+            subType: String(q.sub_type ?? q.subType ?? q.question_type ?? 'Technical'),
+            difficulty:
+              q.difficulty === 'Easy' || q.difficulty === 'Hard' ? q.difficulty : 'Medium',
+            questionType: String(q.question_type ?? q.questionType ?? q.sub_type ?? 'Technical'),
+            dateEncountered: todayStr,
+            lastReviewed: null,
+          };
+        })
+        .filter((q) => q.questionText.trim().length > 0);
+      if (!built.length) throw new Error('Generated set was empty. Try again.');
+      beginRun(built, 'push', true, 'AI-tuned 10');
+    } catch (err) {
+      setAiGenError(err instanceof Error ? err.message : 'Could not generate AI-tuned questions.');
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
   // The current question's check: its error, and how many messages the learner sent the tutor (chat mode).
   const [checkError, setCheckError] = useState<string | null>(null);
   const [learnerTurns, setLearnerTurns] = useState(0);
@@ -241,7 +357,7 @@ export default function PracticeMode(_props: PracticeModeProps) {
   const checkSeq = useRef(0);
 
   // The address says which screen: no `run` is setup, `run`+`q` a question, `run`+`done` the summary.
-  const { get, update } = useUrlState();
+  const { get } = useUrlState();
   const goBack = useSmartBack();
   const urlRun = get('run');
   const urlQ = get('q');
@@ -301,7 +417,7 @@ export default function PracticeMode(_props: PracticeModeProps) {
 
   // The run in memory is mirrored into localStorage, so its address still works after a reload.
   const abandonedRun = useRef(''); // set by exitPractice: a write already queued for that run must not bring it back
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isPracticing || !runId || activeSet.length === 0 || abandonedRun.current === runId) return;
     writeRun({
       id: runId,
@@ -335,6 +451,7 @@ export default function PracticeMode(_props: PracticeModeProps) {
 
   const applyRun = (s: StoredRun) => {
     resetQuestionUi();
+    setDeeper({});
     setRunId(s.id);
     setActiveSet(s.set);
     setCurrentIndex(s.index);
@@ -386,26 +503,25 @@ export default function PracticeMode(_props: PracticeModeProps) {
         if (loading) return;
         const target = allQuestions.find((x) => x.id === urlPractice);
         if (target) beginRun([target], 'replace', false, 'One question');
-        else update({ practice: null, run: null, q: null, done: null }, 'replace');
+        else updatePracticeAddress({ practice: null, q: null, done: null });
         return;
       }
-      if (urlRun !== null || urlQ !== null || urlDone !== null) update({ run: null, q: null, done: null }, 'replace'); // stray run params
+      if (urlRun !== null || urlQ !== null || urlDone !== null) updatePracticeAddress({ run: null, q: null, done: null });
       return;
     }
     if (run.on && run.id === urlRun) {
       // The run on screen: the address must say exactly where it is (q out of range, q on a finished run, ...).
-      // This is also what catches the address up after a slow start (see syncAddress).
       const want = runParams(run.done, run.index);
-      if (urlQ !== want.q || urlDone !== want.done) update({ run: urlRun, ...want }, 'replace');
+      if (urlQ !== want.q || urlDone !== want.done) updatePracticeAddress(want);
       return;
     }
     const stored = readRun();
     if (stored && stored.id === urlRun) {
       applyRun(stored);
       const want = runParams(stored.completed, stored.index);
-      if (urlQ !== want.q || urlDone !== want.done) update({ run: urlRun, ...want }, 'replace');
+      if (urlQ !== want.q || urlDone !== want.done) updatePracticeAddress(want);
     } else {
-      update({ run: null, q: null, done: null }, 'replace'); // not restorable: back to setup
+      updatePracticeAddress({ run: null, q: null, done: null });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlRun, urlQ, urlDone, urlPractice, loading]);
@@ -424,14 +540,6 @@ export default function PracticeMode(_props: PracticeModeProps) {
     say(m.tip, id === 'energised' ? 'cheer' : 'comfort');
   };
 
-  // Keep the address in step with the run (replace: a step is not a new screen). Every write carries the run id,
-  // because the router can still be busy with the previous one. While the address has not even caught up with the
-  // start of the run (urlRun !== runId) a write would replace the start's history entry instead of following it:
-  // skip it, the address effect above writes the right place as soon as the start lands.
-  const syncAddress = (params: Record<string, string | number | null>) => {
-    if (urlRun === runId) update({ run: runId, ...params }, 'replace');
-  };
-
   // `push` from setup (Back returns to setup); `replace` from the finished summary (a new run takes its place).
   const startPractice = (mode: NavMode = 'push') => {
     const pool = eligibleQuestions.length > 0 ? eligibleQuestions : allQuestions;
@@ -447,33 +555,34 @@ export default function PracticeMode(_props: PracticeModeProps) {
       playSoundscape(settings.sound);
       setSoundscapeVolume(settings.volume);
     }
-    resetQuestionUi();
-    const id = newRunId();
-    setRunId(id);
-    setActiveSet(selected);
-    setCurrentIndex(0);
-    setNotes({});
-    setCodes({});
-    setGrades({});
-    setEvals({});
-    setEarned({});
-    setChanges({});
-    setSaveFailed({});
-    setDeeper({});
-    setSessionXp(0);
-    setCombo(0);
-    setBestCombo(0);
-    setXpAtStart(stats.xp);
-    setMission(label);
-    setPhase('question');
-    setElapsedSeconds(0);
-    setIsCompleted(false);
-    setFinishInfo(null);
-    setIsPracticing(true);
+    const run: StoredRun = {
+      id: newRunId(),
+      set: selected,
+      index: 0,
+      phase: 'question',
+      notes: {},
+      codes: {},
+      grades: {},
+      evals: {},
+      earned: {},
+      changes: {},
+      xp: 0,
+      combo: 0,
+      bestCombo: 0,
+      xpAtStart: stats.xp,
+      mission: label,
+      seconds: 0,
+      completed: false,
+      finishInfo: null,
+      category: selectedCategory,
+      difficulty: selectedDifficulty,
+    };
+    writeRun(run);
+    applyRun(run);
     const deity = MANTRAS[blessingFor(selectedDifficulty, mood ?? 'calm')];
     say(settings.spiritual ? `${line('start')} ${deity.mantra}: ${deity.for}.` : line('start'), 'cheer', byTap);
     window.scrollTo({ top: 0 }); // the run opens at its top, where Back is
-    update({ run: id, q: 1, done: null, practice: null }, mode);
+    updatePracticeAddress({ run: run.id, q: 1, done: null, practice: null }, mode);
   };
 
   const startMission = (m: Mission) => beginRun(m.questions, 'push', true, m.title);
@@ -602,7 +711,7 @@ export default function PracticeMode(_props: PracticeModeProps) {
       setPhase('question');
       say('Next one! You are warmed up now.', 'happy', false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      syncAddress({ q: currentIndex + 2, done: null }); // the next question, not a new history entry
+      updatePracticeAddress(runParams(false, currentIndex + 1));
       return;
     }
     addXp(FINISH_XP);
@@ -635,7 +744,7 @@ export default function PracticeMode(_props: PracticeModeProps) {
     const info = completeSession();
     setFinishInfo(info);
     setIsCompleted(true);
-    syncAddress({ q: null, done: 1 }); // the summary takes the last question's place
+    updatePracticeAddress(runParams(true, currentIndex));
     window.scrollTo({ top: 0 });
     if (settings.chimes && !settings.soundMuted) playChime('finish', settings.volume);
     say(info.grew ? `${line('finish')} ${line('streakUp')}` : line('finish'), 'cheer');
@@ -778,6 +887,17 @@ export default function PracticeMode(_props: PracticeModeProps) {
               <Icon name="SparklesIcon" size={14} variant="solid" />
               {sessionXp}
             </span>
+            <button
+              type="button"
+              onClick={() => setViewAll((v) => !v)}
+              aria-pressed={viewAll}
+              className={`ds-btn ds-btn-sm ds-runbar-all ${viewAll ? 'ds-btn-soft ds-tone-indigo' : 'ds-btn-ghost'}`}
+              title={viewAll ? 'Back to current question' : `View all ${activeSet.length} questions`}
+              aria-label={viewAll ? 'Back to current question' : `View all ${activeSet.length} questions`}
+            >
+              <Icon name={viewAll ? 'ArrowLeftIcon' : 'ListBulletIcon'} size={16} />
+              <span className="hidden sm:inline">{viewAll ? 'Single' : `All (${activeSet.length})`}</span>
+            </button>
           </div>
           <PipStrip
             count={activeSet.length}
@@ -788,12 +908,77 @@ export default function PracticeMode(_props: PracticeModeProps) {
           />
         </div>
 
-        <div className={`pm-companion mt-3 flex items-center gap-2 ${settings.mascotOn ? '' : 'justify-end'}`}>
-          <CompanionBubble text={msg} mood={msgMood} speaking={speaking} onSpeak={() => say(msg, msgMood)} className="min-w-0 flex-1" />
-          {SoundButton}
-        </div>
+        {viewAll ? (
+          <section className="mt-3 space-y-3 ds-enter" aria-label="All questions in this drill">
+            <div className="flex items-center justify-between gap-3 px-1">
+              <p className="text-sm font-semibold ds-ink">
+                All {activeSet.length} questions
+              </p>
+              <button
+                type="button"
+                onClick={() => setViewAll(false)}
+                className="ds-btn ds-btn-ghost ds-btn-sm"
+              >
+                Back to Question {currentIndex + 1}
+              </button>
+            </div>
+            <ul className="ds-list" data-icons="true">
+              {activeSet.map((item, idx) => {
+                const itemGrade = grades[item.id];
+                const itemMeta = itemGrade ? GRADE_META[itemGrade] : null;
+                const hasDraft = !!(notes[item.id]?.trim() || codes[item.id]?.trim());
+                const isCurrent = idx === currentIndex;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="ds-list-row w-full text-left"
+                      onClick={() => {
+                        setCurrentIndex(idx);
+                        setPhase(itemGrade ? 'feedback' : 'question');
+                        setViewAll(false);
+                      }}
+                    >
+                      <span
+                        className={`ds-icon-tile ds-icon-tile-sm ds-num text-xs font-semibold ${
+                          itemMeta
+                            ? toneClass(itemMeta.tone)
+                            : isCurrent
+                              ? 'ds-tone-indigo'
+                              : 'ds-tone-neutral'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium leading-snug ds-ink">
+                          {item.questionText}
+                        </span>
+                        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs ds-faint">
+                          {item.subType && <span>{item.subType}</span>}
+                          <span>· {item.difficulty}</span>
+                          {itemMeta ? (
+                            <span>· {itemMeta.label}</span>
+                          ) : hasDraft ? (
+                            <span>· Draft saved</span>
+                          ) : null}
+                        </span>
+                      </span>
+                      <Icon name="ChevronRightIcon" size={16} className="ds-chevron" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : (
+          <>
+            <div className={`pm-companion mt-2.5 flex items-center gap-2 ${settings.mascotOn ? '' : 'justify-end'}`}>
+              <CompanionBubble text={msg} mood={msgMood} speaking={speaking} onSpeak={() => say(msg, msgMood)} className="min-w-0 flex-1" />
+              {SoundButton}
+            </div>
 
-        <section key={q.id} className="ds-card-raised ds-qmain mt-3 ds-enter" aria-labelledby="pm-q-text">
+            <section key={q.id} className="ds-card-raised ds-qmain mt-2.5 ds-enter" aria-labelledby="pm-q-text">
           <div className="flex flex-wrap items-center gap-2">
             {q.subType && <span className="ds-chip ds-tone-neutral">{q.subType}</span>}
             <DifficultyChip difficulty={q.difficulty} />
@@ -814,7 +999,7 @@ export default function PracticeMode(_props: PracticeModeProps) {
                 {(
                   [
                     ['write', 'PencilSquareIcon', 'Write it out', 'Write'],
-                    ['chat', 'ChatBubbleLeftRightIcon', 'Talk it through with the tutor', 'AI tutor'],
+                    ['chat', 'ChatBubbleLeftRightIcon', 'Talk with AI tutor', 'AI tutor'],
                   ] as const
                 ).map(([m, icon, label, short]) => (
                   <button key={m} type="button" role="tab" aria-selected={answerMode === m} onClick={() => setAnswerMode(m)}>
@@ -837,11 +1022,11 @@ export default function PracticeMode(_props: PracticeModeProps) {
                     coach={false}
                   />
                   {phase === 'question' && (
-                    <div className="pm-stuck mt-4">
-                      <span className="text-[13px] ds-faint">Stuck?</span>
+                    <div className="pm-stuck mt-4 border-t border-[var(--ds-line)] pt-3">
+                      <span className="text-xs font-medium ds-faint">Stuck?</span>
                       <button type="button" onClick={() => setAnswerMode('chat')} className="ds-btn ds-btn-soft ds-btn-sm ds-tone-indigo">
                         <Icon name="ChatBubbleLeftRightIcon" size={15} />
-                        Ask the tutor
+                        Ask AI tutor
                       </button>
                       <button type="button" onClick={() => say(line('stuck'), 'comfort')} className="ds-btn ds-btn-ghost ds-btn-sm">
                         <Icon name="LightBulbIcon" size={15} />
@@ -910,6 +1095,8 @@ export default function PracticeMode(_props: PracticeModeProps) {
             </div>
           )}
         </section>
+          </>
+        )}
 
         {/* Dock: the one next step, thumb-reachable; tinted by the result once there is one */}
         <div className="ds-dock pm-dock" data-grade={phase === 'feedback' ? g : undefined}>
@@ -1001,7 +1188,7 @@ export default function PracticeMode(_props: PracticeModeProps) {
               }
             : null
         }
-        onResume={() => pendingRun && update({ run: pendingRun.id, q: pendingRun.index + 1, done: null, practice: null }, 'push')}
+        onResume={() => pendingRun && updatePracticeAddress({ run: pendingRun.id, ...runParams(false, pendingRun.index), practice: null }, 'push')}
         onDiscard={() => {
           writeRun(null);
           setPendingRun(null);
@@ -1018,6 +1205,22 @@ export default function PracticeMode(_props: PracticeModeProps) {
         eligible={eligibleQuestions.length}
         total={allQuestions.length}
         onStart={() => startPractice()}
+        topics={topics}
+        onTopics={setTopics}
+        companies={companies}
+        onCompanies={setCompanies}
+        cvText={cvText}
+        onCvText={setCvText}
+        jdText={jdText}
+        onJdText={setJdText}
+        uploadedFileName={uploadedFileName}
+        uploadingResume={uploadingResume}
+        onResumeUpload={(e) => void handleResumeUpload(e)}
+        onGenerateAi={() => void startAiTuned()}
+        generatingAi={generatingAi}
+        aiGenError={aiGenError}
+        activeDays={activeDays}
+        streak={stats.streak}
         mood={mood}
         onMood={pickMood}
         companion={{

@@ -83,6 +83,10 @@ export const LAB_MANAGEMENT: Record<LabName, LabManagementConfig> = {
     groupNoun: CATEGORY,
     shell: { dataLab: 'genai' },
   }),
+  leadership: entry('leadership', 'Leadership Lab', 'FlagIcon', '/leadership-lab', '/leadership-lab', {
+    groupNoun: CATEGORY,
+    shell: { dataLab: 'communication' },
+  }),
 };
 
 export function labManagementConfig(lab: LabName): LabManagementConfig {

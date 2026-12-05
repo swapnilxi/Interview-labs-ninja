@@ -38,6 +38,7 @@ const API_PREFIX: Record<LabName, string> = {
   finance: '/finance',
   python: '/python',
   genai: '/genai',
+  leadership: '/leadership-lab',
 };
 
 /**

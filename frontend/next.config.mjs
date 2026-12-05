@@ -56,6 +56,7 @@ const nextConfig = {
     // Career Studio (fe-apis/career): its own DB plus lab_ninja for the auth lookup.
     '/api/career/[[...path]]': ['../backend/data/career_studio.sqlite3', '../backend/data/lab_ninja.sqlite3'],
     // Guided Practice (fe-apis/guidedPractice): the saved path and progress of a DSA page, plus its AI endpoints.
+    '/api/leadership-data': ['../backend/data/lab_ninja.sqlite3'],
     '/api/guided-practice/[[...path]]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/sessions/[[...path]]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/lab/[...path]': ['../backend/data/lab_ninja.sqlite3'],
@@ -130,6 +131,7 @@ const nextConfig = {
   },
   async rewrites() {
     return [
+      { source: '/leadership-data', destination: '/api/leadership-data' },
       { source: '/health', destination: '/api/health' },
       { source: '/auth/:path*', destination: '/api/auth/:path*' },
       { source: '/admin/:path*', destination: '/api/admin/:path*' },

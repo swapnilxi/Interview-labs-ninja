@@ -22,7 +22,7 @@ export const LAB_GROUPS: readonly LabGroup[] = [
   {
     id: 'learning',
     label: 'Learning Labs',
-    description: 'Skills built from the basics up: communication, finance, Python and GenAI.',
+    description: 'Skills built from the basics up: communication, finance, Python, GenAI and leadership.',
   },
 ];
 
@@ -130,6 +130,24 @@ export const LABS_PROJECT_LINK = {
   hint: 'Projects the labs generate for',
 } as const;
 
+export const LEADERSHIP_LAB = {
+  key: 'leadership',
+  group: 'learning',
+  path: '/leadership-lab',
+  label: 'Leadership Lab',
+  icon: 'FlagIcon',
+  hint: 'From technical contributor to team leader',
+  description: 'A 90-day workbook with workplace scenarios, guided practice and personal reflection.',
+  noun: 'lessons',
+} as const;
+
+export const LAB_NAV_CATALOG = [...LAB_CATALOG, LEADERSHIP_LAB];
+export type LabNavEntry = (typeof LAB_NAV_CATALOG)[number];
+
+export function navigableLabsInGroup(group: LabGroupId) {
+  return LAB_NAV_CATALOG.filter((lab) => lab.group === group);
+}
+
 export function labsInGroup(group: LabGroupId): LabCatalogEntry[] {
   return LAB_CATALOG.filter((lab) => lab.group === group);
 }
@@ -139,6 +157,6 @@ export function isLabsPath(pathname: string): boolean {
   return (
     pathname === LABS_HOME.path ||
     pathname === LABS_PROJECT_LINK.path ||
-    LAB_CATALOG.some((lab) => lab.path === pathname)
+    LAB_NAV_CATALOG.some((lab) => lab.path === pathname)
   );
 }

@@ -257,34 +257,31 @@ export default function AILearnChat({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="bs-tutor-shell">
       {/* Header: who, how deep, read-aloud */}
-      <div className="flex items-center gap-3 px-0.5">
+      <div className="bs-tutor-head">
         <span
-          className="ds-icon-tile bs-round ds-tone-indigo text-sm font-medium"
+          className="ds-icon-tile bs-round ds-tone-indigo text-sm font-semibold"
           aria-hidden="true"
         >
           {name.replace('Dr. ', '')[0]}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium ds-ink">
-            {name} <span className="font-normal ds-faint">· {meta?.tutor.role ?? '…'} (AI)</span>
-          </p>
-          <div className="bs-depth mt-1.5" aria-label={`Depth ${depth} of 5`} role="img">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="text-sm font-semibold ds-ink">{name}</p>
+            <span className="text-xs ds-faint">{meta?.tutor.role ?? 'AI Tutor'}</span>
+            <span className="ds-chip ds-tone-indigo ds-num ml-auto text-xs">
+              {depth ? `${DEPTH_LABELS[depth - 1]} (${depth}/5)` : 'Starting'} · {candidateCount}/{meta?.max_turns ?? 8}
+            </span>
+          </div>
+          <div className="bs-depth mt-2" aria-label={`Depth ${depth} of 5`} role="img">
             {DEPTH_LABELS.map((l, i) => (
               <span key={l} title={l} data-on={i < depth} />
             ))}
           </div>
-          <p className="mt-1 text-xs ds-faint">
-            {depth
-              ? `${DEPTH_LABELS[depth - 1]}${meta?.focus ? ` · ${meta.focus}` : ''}`
-              : 'Getting started'}{' '}
-            ·{' '}
-            <span className="ds-num">
-              {candidateCount}/{meta?.max_turns ?? 8}
-            </span>{' '}
-            messages
-          </p>
+          {meta?.focus && (
+            <p className="mt-1 truncate text-xs ds-faint">Focus: {meta.focus}</p>
+          )}
         </div>
         <button
           type="button"
@@ -297,7 +294,7 @@ export default function AILearnChat({
           title="Read the tutor's messages aloud"
           className={`ds-btn ds-btn-icon bs-round flex-shrink-0 ${voiceOn ? 'ds-btn-soft ds-tone-indigo' : 'ds-btn-ghost'}`}
         >
-          <Icon name={voiceOn ? 'SpeakerWaveIcon' : 'SpeakerXMarkIcon'} size={19} />
+          <Icon name={voiceOn ? 'SpeakerWaveIcon' : 'SpeakerXMarkIcon'} size={18} />
         </button>
       </div>
 
@@ -305,11 +302,7 @@ export default function AILearnChat({
       <div ref={scroller} className="bs-chat" aria-live="polite">
         {turns.map((t, i) => (
           <div key={i} className="bs-msg" data-role={t.role === 'learner' ? 'learner' : 'tutor'}>
-            {t.role === 'learner' ? (
-              <RichText text={t.content} />
-            ) : (
-              <span className="whitespace-pre-wrap">{t.content}</span>
-            )}
+            <RichText text={t.content} />
           </div>
         ))}
         {busy && (
@@ -337,7 +330,7 @@ export default function AILearnChat({
       )}
 
       {!ev && (
-        <>
+        <div className="bs-tutor-foot">
           {wantsCode(kind) && showCode && (
             <CodeSpace
               kind={kind}
@@ -442,7 +435,7 @@ export default function AILearnChat({
               </button>
             )}
           </div>
-        </>
+        </div>
       )}
 
       {ev && (

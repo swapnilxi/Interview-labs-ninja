@@ -2744,6 +2744,16 @@
     box-shadow: none;
   }
 
+  :is(.rail-item-sub, .drawer-row-sub) .nav-tile {
+    color: var(--color-muted-foreground);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  :is(.rail-item-sub, .drawer-row-sub)[aria-current='page'] .nav-tile {
+    color: var(--color-foreground);
+  }
+
   /* iOS system colours, light then dark. The light ones (orange, green, teal, cyan, gray, brown) are deepened so the
      white glyph keeps 3:1 against the tile (WCAG non-text contrast): in the icon rail the glyph is the only label. */
   .nav-tile[data-tint='blue'] { --tile: #007aff; }
@@ -5808,17 +5818,5 @@
     .lp-bar {
       animation: none;
     }
-  }
-}
-
-@layer components {
-  :is(.app-rail, .app-drawer-nav) .nav-tile {
-    color: var(--color-muted-foreground);
-    background: transparent;
-    box-shadow: none;
-  }
-
-  :is(.app-rail, .app-drawer-nav) [aria-current='page'] .nav-tile {
-    color: var(--color-primary);
   }
 }

@@ -11,7 +11,7 @@ import ThemeToggleIcon from '@/modules/common/ThemeToggleIcon';
 import BrandMark from '@/modules/common/BrandMark';
 import { initialsFor } from '@/lib/ui/initials';
 import { useIsNativeApp } from '@/lib/pwa/installApp';
-import { LAB_GROUPS, LABS_HOME, LABS_PROJECT_LINK, isLabsPath, labsInGroup } from '@/modules/labs/common/labCatalog';
+import { LAB_GROUPS, LABS_HOME, LABS_PROJECT_LINK, isLabsPath, navigableLabsInGroup } from '@/modules/labs/common/labCatalog';
 import { useAuth } from '@/contexts/AuthContext';
 import { LEARNING_NAV } from '@/modules/learning-journey/navigation';
 import {
@@ -47,6 +47,7 @@ const LAB_TINTS: Record<string, Tint> = {
   '/system-design-lab': 'indigo',
   '/cv-lab': 'teal',
   '/communication-lab': 'green',
+  '/leadership-lab': 'teal',
   '/finance-lab': 'orange',
   '/python-lab': 'purple',
   '/genai-lab': 'red',
@@ -58,7 +59,7 @@ const toLink = (l: { label: string; path: string; icon: string }): SidebarLink =
   icon: l.icon,
   tint: LAB_TINTS[l.path] ?? 'gray',
 });
-const LAB_GROUP_LINKS = LAB_GROUPS.map((g) => ({ ...g, links: labsInGroup(g.id).map(toLink) }));
+const LAB_GROUP_LINKS = LAB_GROUPS.map((g) => ({ ...g, links: navigableLabsInGroup(g.id).map(toLink) }));
 const LAB_LINKS: SidebarLink[] = [toLink(LABS_HOME), ...LAB_GROUP_LINKS.flatMap((g) => g.links), toLink(LABS_PROJECT_LINK)];
 /** Icon rail: a thin divider before each of these (between the groups of the Labs menu). */
 const LAB_RAIL_DIVIDERS = [...LAB_GROUP_LINKS.map((g) => g.links[0]?.path), LABS_PROJECT_LINK.path].filter(Boolean) as string[];
@@ -433,7 +434,7 @@ export default function Sidebar({
 
           {/* Middle navigation items */}
           <nav className="flex-1 w-full overflow-y-auto overscroll-contain scrollbar-none flex flex-col items-center gap-1 pt-2 pb-[4rem] min-h-0">
-            {renderRailLink('/journey', 'MapIcon', 'gray', 'My Journey', pathname === '/journey')}
+            {renderRailLink('/journey', 'MapIcon', 'indigo', 'My Journey', pathname === '/journey')}
 
             {renderRailGroup('daily', '/daily-session', 'AcademicCapIcon', 'blue', 'Daily Session', dailySessionLinks, isDailySessionRoute, isDailySessionTabActive)}
 
@@ -634,7 +635,7 @@ export default function Sidebar({
                 );
                 return (
                   <Link key={link.path} href={link.path} onClick={onClose} aria-current={active ? 'page' : undefined} className={drawerRowClass(active)}>
-                    <Icon name={link.icon} size={18} />
+                    <NavTile icon={link.icon} tint={link.tint} soft={!active} />
                     <span>{link.label}</span>
                   </Link>
                 );

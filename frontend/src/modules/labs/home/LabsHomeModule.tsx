@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import {
-  LAB_CATALOG,
+  LAB_NAV_CATALOG,
   LAB_GROUPS,
   LABS_PROJECT_LINK,
-  labsInGroup,
-  type LabCatalogEntry,
+  navigableLabsInGroup,
+  type LabNavEntry,
 } from '@/modules/labs/common/labCatalog';
 import { labTileStyle } from '@/modules/labs/common/labSectionDefaults';
 
@@ -18,9 +18,9 @@ import { labTileStyle } from '@/modules/labs/common/labSectionDefaults';
 const CARD =
   'lab-glow todo-focus group flex h-full flex-col rounded-lg border bg-card p-[1.25rem] lab-edge lab-edge-link';
 
-function LabCard({ lab }: { lab: LabCatalogEntry }) {
+function LabCard({ lab }: { lab: LabNavEntry }) {
   return (
-    <Link href={lab.path} className={CARD} style={labTileStyle(lab.key)}>
+    <Link href={lab.path} className={CARD} style={labTileStyle(lab.key === 'leadership' ? 'communication' : lab.key)}>
       <div className="relative flex h-full flex-col">
         <div className="flex items-start gap-3">
           <span className="lab-tile h-10 w-10" aria-hidden="true">
@@ -58,12 +58,11 @@ export default function LabsHomeModule() {
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">Labs</h1>
             <p className="mt-1 max-w-[42rem] text-sm leading-relaxed text-muted-foreground">
-              Study one topic at a time. Each lab writes its sections on demand with your AI model,
-              keeps a quiz and a copilot next to every page, and tracks what you have completed.
+              Build technical and professional skills with focused lessons, practice and progress tracking.
             </p>
             <p className="mt-3 text-xs font-medium text-muted-foreground">
               <span className="font-semibold tabular-nums text-foreground">
-                {LAB_CATALOG.length}
+                {LAB_NAV_CATALOG.length}
               </span>{' '}
               labs ·{' '}
               <span className="font-semibold tabular-nums text-foreground">
@@ -88,7 +87,7 @@ export default function LabsHomeModule() {
             <p className="mt-0.5 text-sm text-muted-foreground">{group.description}</p>
           </div>
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-[1rem]">
-            {labsInGroup(group.id).map((lab) => (
+            {navigableLabsInGroup(group.id).map((lab) => (
               <li key={lab.path}>
                 <LabCard lab={lab} />
               </li>

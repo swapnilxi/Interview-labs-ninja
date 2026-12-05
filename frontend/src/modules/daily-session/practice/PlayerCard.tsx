@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
-import { Bar, Ring } from '../ds';
+import { Bar, Ring } from '../components/ds';
 import { GOAL_OPTIONS, levelInfo } from './progression';
 
 interface Props {

@@ -3,12 +3,11 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
-import DailySessionInteractive from './DailySessionModule';
+import { DailySessionRunner, PracticeMode, UnifiedPractice } from './practice';
 import DailySessionTabSwitcher, {
   DailySessionTab,
   tabHref,
 } from './components/DailySessionTabSwitcher';
-import PracticeMode from './components/PracticeMode';
 import QuickPractice from './components/QuickPractice';
 import ProgressDashboardInteractive from '@/modules/progress-dashboard/ProgressDashboardModule';
 import QuestionBankInteractive from '@/modules/question-bank/QuestionBankModule';
@@ -20,14 +19,10 @@ import './styles/blitz-space.css';
 import './styles/practice.css';
 
 const TAB_HEADER: Record<DailySessionTab, { title: string; subtitle: string }> = {
-  session: {
-    title: "Today's session",
-    subtitle:
-      'Ten questions picked for you. Answer at your own pace, with hints when you need them.',
-  },
   practice: {
     title: 'Practice',
-    subtitle: 'Answer, get scored by the AI, level up. Missed ones come back until you nail them.',
+    subtitle:
+      "Today's 10 AI-tuned questions, one-tap missions, and custom drills with instant AI scoring and tutor.",
   },
   'quick-practice': {
     title: 'Quick blitz',
@@ -52,7 +47,6 @@ const TAB_HEADER: Record<DailySessionTab, { title: string; subtitle: string }> =
 };
 
 const VALID_TABS: DailySessionTab[] = [
-  'session',
   'practice',
   'quick-practice',
   'progress',
@@ -77,19 +71,22 @@ function DailySessionContent() {
   const { stats } = useCompanionStats();
   const today = useToday();
 
-  const tabParam = searchParams.get('tab') as DailySessionTab | null;
+  const rawTab = searchParams.get('tab');
+  const tabParam = (rawTab === 'session' ? 'practice' : rawTab) as DailySessionTab | null;
+  const hasSessionParam = searchParams.get('session') !== null;
+  const hasRunOrDrillParam =
+    searchParams.get('run') !== null || searchParams.get('practice') !== null;
 
   // The URL is the source of truth for the tab, so Back/Forward, a reload and a shared link all land on the
-  // same one. A missing or unknown ?tab= is the default tab (Today), which is also what Back to a
-  // tab-less /daily-session must show.
+  // same one. A missing or unknown ?tab= is the default tab (Practice).
   const activeTab: DailySessionTab =
-    tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'session';
+    tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'practice';
 
   // A hand-edited ?tab=zzz shows the default tab, so the address is corrected to match (replace: no history entry).
   useEffect(() => {
-    if (tabParam && !VALID_TABS.includes(tabParam))
+    if (rawTab && rawTab !== 'session' && !VALID_TABS.includes(rawTab as DailySessionTab))
       router.replace('/daily-session', { scroll: false });
-  }, [tabParam, router]);
+  }, [rawTab, router]);
 
   const handleTabChange = (newTab: DailySessionTab) => {
     router.push(tabHref(newTab), { scroll: false });
@@ -98,12 +95,10 @@ function DailySessionContent() {
   // Focus mode: while a question is on screen (a session's quiz, a practice run) the page header steps aside,
   // like a lesson in a language app. The run's own top bar has the way out.
   const focused =
-    (activeTab === 'session' &&
-      searchParams.get('session') !== null &&
-      searchParams.get('q') !== null) ||
-    (activeTab === 'practice' && searchParams.get('run') !== null);
+    activeTab === 'practice' &&
+    ((hasSessionParam && searchParams.get('q') !== null) || searchParams.get('run') !== null);
 
-  const meta = TAB_HEADER[activeTab] || TAB_HEADER.session;
+  const meta = TAB_HEADER[activeTab] || TAB_HEADER.practice;
 
   // Focus mode on a phone also hides the app's floating tab bar (daily-session.css, html.ds-focus), so the run's
   // own action bar sits on the bottom edge. Leaving the run, or the page, brings it back.
@@ -149,8 +144,14 @@ function DailySessionContent() {
       >
         {/* Keyed by section, so switching sections fades the new one in instead of swapping it abruptly. */}
         <div key={activeTab} className={focused ? undefined : 'ds-fade'}>
-          {activeTab === 'session' && <DailySessionInteractive />}
-          {activeTab === 'practice' && <PracticeMode onSwitchTab={handleTabChange} />}
+          {activeTab === 'practice' &&
+            (hasSessionParam ? (
+              <DailySessionRunner />
+            ) : hasRunOrDrillParam ? (
+              <PracticeMode onSwitchTab={handleTabChange} />
+            ) : (
+              <UnifiedPractice onSwitchTab={handleTabChange} />
+            ))}
           {activeTab === 'quick-practice' && <QuickPractice />}
           {activeTab === 'progress' && <ProgressDashboardInteractive embedded />}
           {activeTab === 'question-bank' && <QuestionBankInteractive embedded />}

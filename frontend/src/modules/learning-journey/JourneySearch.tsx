@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
-import { LAB_CATALOG, LABS_PROJECT_LINK } from '../labs/common/labCatalog';
+import { LAB_NAV_CATALOG, LABS_PROJECT_LINK } from '../labs/common/labCatalog';
 import { OPEN_JOURNEY_SEARCH, LEARNING_NAV } from './navigation';
 import { topicHref } from './model';
 import { useJourneyCatalogue } from './useJourney';
@@ -12,7 +12,7 @@ import styles from './journey.module.css';
 
 const places = [
   ...LEARNING_NAV.flatMap((group) => [...group.links]),
-  ...LAB_CATALOG,
+  ...LAB_NAV_CATALOG,
   LABS_PROJECT_LINK,
 ];
 

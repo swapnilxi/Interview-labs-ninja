@@ -1,12 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
-import CompanionBubble from '../../companion/CompanionBubble';
-import { MOODS, SARASWATI_VANDANA, type Mood, type MoodId, type Shloka } from '../../companion/content';
-import { Ring, StepLabel, clock, dayKey, difficultyTone, relativeDay, toneClass, type Tone } from '../ds';
+import CompanionBubble from '../companion/CompanionBubble';
+import { MOODS, SARASWATI_VANDANA, type Mood, type MoodId, type Shloka } from '../companion/content';
+import { Ring, WeekStrip, clock, dayKey, difficultyTone, relativeDay, toneClass, type Tone } from '../components/ds';
 import PlayerCard from './PlayerCard';
 import Missions, { type Mission } from './Missions';
+import TopicPicker from './TopicPicker';
 import { CATEGORY_CHIPS, DIFFICULTY_OPTIONS, QUESTION_COUNT_OPTIONS, topicLabel, type PracticeRun } from './drill';
 import { AI_BONUS, COMBO_BONUS, COMBO_FROM, FINISH_XP } from './progression';
 
@@ -16,6 +17,17 @@ const MOOD_LOOK: Record<string, { icon: string; tone: Tone }> = {
   tired: { icon: 'MoonIcon', tone: 'indigo' },
   anxious: { icon: 'HeartIcon', tone: 'indigo' },
 };
+
+const CUSTOM_TOPICS_KEY = 'labninja.practice.customTopics.v1';
+
+function readCustomTopics(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : [];
+  } catch {
+    return [];
+  }
+}
 
 /** The most a drill of n questions can earn: every answer scored 100, the combo from the third, the finish bonus. */
 const maxRunXp = (n: number) => n * (10 + AI_BONUS) + Math.max(0, n - (COMBO_FROM - 1)) * COMBO_BONUS + FINISH_XP;
@@ -53,6 +65,23 @@ interface Props {
   eligible: number;
   total: number;
   onStart: () => void;
+  // Tailoring & AI-tuned generation (merged from Today mode)
+  topics: string[];
+  onTopics: (v: string[]) => void;
+  companies: string[];
+  onCompanies: (v: string[]) => void;
+  cvText: string;
+  onCvText: (v: string) => void;
+  jdText: string;
+  onJdText: (v: string) => void;
+  uploadedFileName: string;
+  uploadingResume: boolean;
+  onResumeUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onGenerateAi: () => void;
+  generatingAi: boolean;
+  aiGenError: string | null;
+  activeDays: Set<string>;
+  streak: number;
   // Companion
   mood: MoodId | null;
   onMood: (m: MoodId) => void;
@@ -62,8 +91,62 @@ interface Props {
   history: PracticeRun[];
 }
 
+function BuilderDisclosure({ label, value, children }: { label: string; value: string; children: React.ReactNode }) {
+  return (
+    <details className="ds-disclosure pm-builder-disclosure">
+      <summary className="flex min-h-12 items-center justify-between gap-3 px-5 py-2 sm:px-6">
+        <span className="ds-h3">{label}</span>
+        <span className="ml-auto text-right text-sm ds-muted">{value}</span>
+        <Icon name="ChevronDownIcon" size={16} className="ds-caret ds-faint shrink-0" />
+      </summary>
+      <div className="px-5 pb-5 sm:px-6">{children}</div>
+    </details>
+  );
+}
+
 /** Practice home: your level and goal, one-tap missions, and the drill builder. */
 export default function PracticeSetup(p: Props) {
+  const [customTopics, setCustomTopics] = useState<string[]>([]);
+  const [addingTopic, setAddingTopic] = useState(false);
+  const [newTopic, setNewTopic] = useState('');
+
+  useEffect(() => {
+    setCustomTopics(readCustomTopics());
+  }, []);
+
+  const saveCustomTopics = (next: string[]) => {
+    setCustomTopics(next);
+    try {
+      localStorage.setItem(CUSTOM_TOPICS_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore storage errors */
+    }
+  };
+
+  const addCustomTopic = () => {
+    const trimmed = newTopic.trim();
+    if (!trimmed) return;
+    const existsInBuiltIn = CATEGORY_CHIPS.some(
+      (c) => c.value.toLowerCase() === trimmed.toLowerCase() || c.label.toLowerCase() === trimmed.toLowerCase()
+    );
+    const existsInCustom = customTopics.some((t) => t.toLowerCase() === trimmed.toLowerCase());
+    if (!existsInBuiltIn && !existsInCustom) {
+      saveCustomTopics([...customTopics, trimmed]);
+    }
+    p.onCategory(trimmed);
+    if (!p.topics.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
+      p.onTopics([...p.topics, trimmed]);
+    }
+    setNewTopic('');
+    setAddingTopic(false);
+  };
+
+  const removeCustomTopic = (topic: string) => {
+    saveCustomTopics(customTopics.filter((t) => t !== topic));
+    if (p.category === topic) p.onCategory('All');
+    p.onTopics(p.topics.filter((t) => t !== topic));
+  };
+
   const startCount = Math.min(p.count, p.eligible || p.total);
   const level = DIFFICULTY_OPTIONS.find((d) => d.value === p.difficulty) ?? DIFFICULTY_OPTIONS[0];
   const minutes = Math.max(3, Math.round(startCount * 1.5));
@@ -91,13 +174,13 @@ export default function PracticeSetup(p: Props) {
           {!p.companion.on && <span className="flex-1" />}
           {p.companion.controls}
         </div>
-        <div className="mt-5">
+        <div className="mt-4">
           <p id={`pm-mood-${where}`} className="text-sm font-medium ds-ink">
             How are you feeling?
           </p>
           <p className="text-xs ds-faint">Deepu sizes the drill to match.</p>
         </div>
-        <div className="mt-3 grid grid-cols-4 gap-2" role="group" aria-labelledby={`pm-mood-${where}`}>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2" role="group" aria-labelledby={`pm-mood-${where}`}>
           {MOODS.map((m) => {
             const look = MOOD_LOOK[m.id];
             return (
@@ -106,7 +189,7 @@ export default function PracticeSetup(p: Props) {
                 type="button"
                 onClick={() => p.onMood(m.id)}
                 aria-pressed={p.mood === m.id}
-                className={`ds-option ds-option-stack ds-option-center ds-option-compact ${toneClass(look.tone)}`}
+                className={`ds-option ds-option-compact ${toneClass(look.tone)}`}
               >
                 <span className="ds-icon-tile ds-icon-tile-sm">
                   <Icon name={look.icon} size={16} variant={p.mood === m.id ? 'solid' : 'outline'} />
@@ -165,9 +248,8 @@ export default function PracticeSetup(p: Props) {
             </span>
           </div>
           <div className="ds-card pm-builder">
-            <div className="pm-builder-part" role="group" aria-label="Topic">
-              <StepLabel n={1}>Topic</StepLabel>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <BuilderDisclosure label="Topic" value={topicName}>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="group" aria-label="Topic">
                 {CATEGORY_CHIPS.map((c) => {
                   const n = p.matchCount(c.value);
                   return (
@@ -191,36 +273,120 @@ export default function PracticeSetup(p: Props) {
                     </button>
                   );
                 })}
+                {customTopics.map((topic) => {
+                  const n = p.matchCount(topic);
+                  return (
+                    <div key={topic} className="relative">
+                      <button
+                        type="button"
+                        onClick={() => p.onCategory(topic)}
+                        aria-pressed={p.category === topic}
+                        className={`ds-option ds-option-stack w-full ${toneClass('indigo')}`}
+                      >
+                        <span className="ds-icon-tile">
+                          <Icon name="TagIcon" size={19} />
+                        </span>
+                        <span>
+                          <span className="block truncate text-sm font-medium leading-snug ds-ink">{topic}</span>
+                          <span className="block text-xs ds-faint ds-num">
+                            {n} question{n === 1 ? '' : 's'}
+                          </span>
+                        </span>
+                        <Icon name="CheckCircleIcon" size={18} variant="solid" className="ds-check" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeCustomTopic(topic);
+                        }}
+                        aria-label={`Remove topic ${topic}`}
+                        title={`Remove ${topic}`}
+                        className="absolute right-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded-full text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        <Icon name="XMarkIcon" size={12} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
-            </div>
 
-            <div className="pm-builder-part grid gap-5 md:grid-cols-2">
-              <div>
-                <StepLabel n={2}>Level</StepLabel>
-                <div className="ds-seg" role="group" aria-label="Level">
-                  {DIFFICULTY_OPTIONS.map((d) => (
-                    <button key={d.value} type="button" aria-pressed={p.difficulty === d.value} onClick={() => p.onDifficulty(d.value)}>
-                      {d.label}
+              <div className="mt-3">
+                {addingTopic ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={newTopic}
+                      onChange={(e) => setNewTopic(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addCustomTopic();
+                        } else if (e.key === 'Escape') {
+                          setAddingTopic(false);
+                          setNewTopic('');
+                        }
+                      }}
+                      placeholder="e.g. Kubernetes, Transformers, Leadership…"
+                      aria-label="New topic name"
+                      maxLength={60}
+                      autoFocus
+                      className="ds-field min-w-[12rem] flex-1"
+                    />
+                    <button
+                      type="button"
+                      onClick={addCustomTopic}
+                      disabled={!newTopic.trim()}
+                      className="ds-btn ds-btn-primary ds-btn-sm"
+                    >
+                      Add
                     </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <StepLabel n={3} hint={`about ${minutes} min`}>
-                  Length
-                </StepLabel>
-                <div className="ds-seg" role="group" aria-label="Number of questions">
-                  {QUESTION_COUNT_OPTIONS.map((n) => (
-                    <button key={n} type="button" aria-pressed={p.count === n} onClick={() => p.onCount(n)} className="ds-num">
-                      {n}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingTopic(false);
+                        setNewTopic('');
+                      }}
+                      className="ds-btn ds-btn-ghost ds-btn-sm"
+                    >
+                      Cancel
                     </button>
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAddingTopic(true)}
+                    className="ds-btn ds-btn-ghost ds-btn-sm"
+                  >
+                    <Icon name="PlusIcon" size={15} />
+                    <span>Add topic</span>
+                  </button>
+                )}
               </div>
-            </div>
+            </BuilderDisclosure>
+
+            <BuilderDisclosure label="Level" value={level.label}>
+              <div className="ds-seg" role="group" aria-label="Level">
+                {DIFFICULTY_OPTIONS.map((d) => (
+                  <button key={d.value} type="button" aria-pressed={p.difficulty === d.value} onClick={() => p.onDifficulty(d.value)}>
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            </BuilderDisclosure>
+
+            <BuilderDisclosure label="Length" value={`${p.count} questions`}>
+              <div className="ds-seg" role="group" aria-label="Number of questions">
+                {QUESTION_COUNT_OPTIONS.map((n) => (
+                  <button key={n} type="button" aria-pressed={p.count === n} onClick={() => p.onCount(n)} className="ds-num">
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </BuilderDisclosure>
 
             <div className="pm-builder-part">
-              <StepLabel n={4}>How you&apos;ll answer</StepLabel>
+              <h3 className="ds-h3 mb-3">How you&apos;ll answer</h3>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {(
                   [
@@ -247,13 +413,93 @@ export default function PracticeSetup(p: Props) {
                 ))}
               </div>
             </div>
+
+            <div className="pm-builder-part">
+              <details
+                className="ds-disclosure"
+                open={!!p.cvText.trim() || !!p.jdText.trim()}
+              >
+                <summary className="flex cursor-pointer list-none items-center gap-3">
+                  <span className="ds-icon-tile ds-icon-tile-sm ds-tone-indigo">
+                    <Icon name="BriefcaseIcon" size={16} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium ds-ink">
+                      Tailor to resume, role &amp; focus topics
+                    </span>
+                    <span className="block text-xs ds-faint">
+                      {[
+                        p.cvText.trim() && 'Resume added',
+                        p.jdText.trim() && 'Job added',
+                        p.topics.length > 0 && `${p.topics.length} topic${p.topics.length === 1 ? '' : 's'}`,
+                        p.companies.length > 0 && `${p.companies.length} compan${p.companies.length === 1 ? 'y' : 'ies'}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'Optional — used when generating an AI-tuned set'}
+                    </span>
+                  </span>
+                  <Icon name="ChevronDownIcon" size={16} className="ds-caret ds-faint flex-shrink-0" />
+                </summary>
+                <div className="mt-4 space-y-4 border-t border-[var(--ds-line)] pt-4">
+                  <TopicPicker
+                    value={p.topics}
+                    onChange={p.onTopics}
+                    companies={p.companies}
+                    onCompaniesChange={p.onCompanies}
+                  />
+                  <div>
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="pm-cv-text" className="text-sm font-medium ds-ink">
+                        Resume or project context
+                      </label>
+                      <label className="ds-btn ds-btn-secondary ds-btn-sm cursor-pointer">
+                        <Icon name="DocumentArrowUpIcon" size={15} />
+                        {p.uploadingResume ? 'Reading…' : 'Upload PDF, DOCX or TXT'}
+                        <input
+                          type="file"
+                          accept=".pdf,.docx,.txt,.md"
+                          className="hidden"
+                          onChange={p.onResumeUpload}
+                          disabled={p.uploadingResume}
+                        />
+                      </label>
+                    </div>
+                    {p.uploadedFileName && (
+                      <p className="mb-2 flex items-center gap-1.5 text-xs font-medium ds-tone-jade ds-tone-text">
+                        <Icon name="CheckCircleIcon" size={14} variant="solid" />
+                        {p.uploadedFileName}
+                      </p>
+                    )}
+                    <textarea
+                      id="pm-cv-text"
+                      rows={3}
+                      value={p.cvText}
+                      onChange={(e) => p.onCvText(e.target.value)}
+                      placeholder="Paste your resume or a few lines about your projects…"
+                      className="ds-field resize-y"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="pm-jd-text" className="mb-2 block text-sm font-medium ds-ink">
+                      Job description
+                    </label>
+                    <textarea
+                      id="pm-jd-text"
+                      rows={3}
+                      value={p.jdText}
+                      onChange={(e) => p.onJdText(e.target.value)}
+                      placeholder="Paste the role you're preparing for…"
+                      className="ds-field resize-y"
+                    />
+                  </div>
+                </div>
+              </details>
+            </div>
           </div>
         </section>
       </div>
 
-      <aside className="space-y-5 lg:sticky lg:top-[5.5rem] lg:self-start">
-        <div className="hidden lg:block">{deepu('side')}</div>
-
+      <aside className="space-y-4 lg:sticky lg:top-[5.5rem] lg:self-start">
         <section className="ds-card-raised p-5" aria-labelledby="pm-summary-title">
           <p className="ds-eyebrow">Your drill</p>
           <p id="pm-summary-title" className="ds-h2 mt-1.5">
@@ -283,11 +529,45 @@ export default function PracticeSetup(p: Props) {
               </p>
             )
           )}
-          <div className="mt-5 hidden lg:block">{StartButton}</div>
+          <div className="mt-5 hidden space-y-2 lg:block">
+            {StartButton}
+            <button
+              type="button"
+              onClick={p.onGenerateAi}
+              disabled={p.generatingAi}
+              className="ds-btn ds-btn-soft ds-tone-indigo w-full"
+            >
+              {p.generatingAi ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+              ) : (
+                <Icon name="SparklesIcon" size={16} variant="solid" />
+              )}
+              {p.generatingAi ? 'Generating AI set…' : 'Generate AI-tuned 10'}
+            </button>
+          </div>
+          {p.aiGenError && (
+            <p role="alert" className="mt-2.5 text-xs ds-tone-rose ds-tone-text">
+              {p.aiGenError}
+            </p>
+          )}
           <p className="mt-3 text-xs leading-relaxed ds-faint">
             AI-checked answers earn up to {10 + AI_BONUS} XP, self-graded ones up to 6. Three nailed in a row adds {COMBO_BONUS}.
           </p>
         </section>
+
+        <section className="ds-card p-5" aria-labelledby="pm-week-title">
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h3 id="pm-week-title" className="ds-h3">
+              This week
+            </h3>
+            <span className="text-xs font-medium ds-faint ds-num">
+              {p.streak > 1 ? `${p.streak}-day streak` : 'Daily rhythm'}
+            </span>
+          </div>
+          <WeekStrip activeDays={p.activeDays} />
+        </section>
+
+        <div className="hidden lg:block">{deepu('side')}</div>
 
         {p.spiritual && (
           <details className="ds-card ds-disclosure group p-5">

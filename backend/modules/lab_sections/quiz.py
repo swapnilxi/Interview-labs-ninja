@@ -13,6 +13,7 @@ _DOMAINS = {
     "finance": "Finance & AI-in-Finance",
     "python": "Python programming",
     "genai": "Generative AI & AI engineering",
+    "leadership": "Engineering Leadership & Management",
 }
 
 # What the quiz asks about. The three interview labs share the default (the original DSA-shaped text, unchanged);

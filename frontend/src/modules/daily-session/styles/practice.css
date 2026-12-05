@@ -96,8 +96,15 @@
 .ds-skin .pm-builder > .pm-builder-part {
   padding: 1.25rem;
 }
-.ds-skin .pm-builder > .pm-builder-part + .pm-builder-part {
+.ds-skin .pm-builder > * + * {
   border-top: 1px solid var(--ds-line);
+}
+.ds-skin .pm-builder-disclosure > summary:hover {
+  background: var(--color-fill);
+}
+.ds-skin .pm-builder-disclosure > summary:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: -3px;
 }
 @media (min-width: 640px) {
   .ds-skin .pm-builder > .pm-builder-part {

@@ -3,7 +3,7 @@
 import React from 'react';
 import Icon from '@/components/ui/AppIcon';
 import type { Question } from '@/lib/services/questionsService';
-import { toneClass, type Tone } from '../ds';
+import { toneClass, type Tone } from '../components/ds';
 
 export interface Mission {
   id: 'review' | 'fresh' | 'weak' | 'hard';

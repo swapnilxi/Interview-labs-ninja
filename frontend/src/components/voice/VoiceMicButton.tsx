@@ -11,10 +11,17 @@ interface Props {
   /** Extra classes (positioning). */
   className?: string;
   size?: 'sm' | 'md';
+  fieldLabel?: string;
 }
 
 /** Round icon-only mic button, styled to sit inside a text box like the ones in chat apps. */
-export default function VoiceMicButton({ state, onClick, className = '', size = 'md' }: Props) {
+export default function VoiceMicButton({
+  state,
+  onClick,
+  className = '',
+  size = 'md',
+  fieldLabel,
+}: Props) {
   const recording = state === 'recording';
   const busy = state === 'transcribing';
   const dim = size === 'sm' ? 'h-[1.9rem] w-[1.9rem]' : 'h-[2.25rem] w-[2.25rem]';
@@ -26,7 +33,7 @@ export default function VoiceMicButton({ state, onClick, className = '', size = 
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       disabled={busy}
-      aria-label={label}
+      aria-label={fieldLabel ? `${label} · ${fieldLabel}` : label}
       aria-pressed={recording}
       title={label}
       className={`relative flex ${dim} flex-shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-wait ${

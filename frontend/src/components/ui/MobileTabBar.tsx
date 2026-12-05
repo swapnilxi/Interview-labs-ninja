@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
 import NotificationBell from '@/components/ui/NotificationCenter';
-import { LAB_GROUPS, LABS_HOME, LABS_PROJECT_LINK, isLabsPath, labsInGroup } from '@/modules/labs/common/labCatalog';
+import { LAB_GROUPS, LABS_HOME, LABS_PROJECT_LINK, isLabsPath, navigableLabsInGroup } from '@/modules/labs/common/labCatalog';
 
 /**
  * Bottom tab bar for phones (< md): the four places used daily, within thumb reach, plus "More"
@@ -27,7 +27,7 @@ interface SheetLab {
 // The sheet's lists (labCatalog.ts): the Labs home, one list per group of labs, then Labs Project.
 const SHEET_GROUPS: { id: string; title?: string; labs: SheetLab[] }[] = [
   { id: 'home', labs: [{ ...LABS_HOME, hint: 'Every lab at a glance' }] },
-  ...LAB_GROUPS.map((g) => ({ id: g.id, title: g.label, labs: labsInGroup(g.id) as SheetLab[] })),
+  ...LAB_GROUPS.map((g) => ({ id: g.id, title: g.label, labs: navigableLabsInGroup(g.id) as SheetLab[] })),
   { id: 'project', labs: [LABS_PROJECT_LINK] },
 ];
 

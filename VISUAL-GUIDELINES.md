@@ -107,8 +107,8 @@ horizontal page scroll, room above the floating tab bar and the mic button. Chec
   streak / XP pills are neutral; a selected chip shows a check; stat cards are numbers; the header eyebrow is the date.
 - **SwipeLearn:** the card banner carries the topic's hue (the screen's one moment); topics appear as `.swipe-dot`
   everywhere else; the deck's actions are neutral rounds with Save as the one accent button.
-- **Labs (DSA, CV, System Design, Communication, Finance, Python, GenAI, Labs home, Labs Project):** the one place with a glow, because the
-  flat hairlines made the cards impossible to tell apart. `.lab-edge` = a hairline tinted with the lab's identity hue, a 3px halo ring,
+- **Labs (DSA, CV, System Design, Communication, Finance, Python, GenAI, Leadership Lab, Labs home, Labs Project):** the one place with a glow, because the
+  flat hairlines made the cards impossible to tell apart. Every lab cover uses `.lab-hero` (with `--lab-identity` tokens, moving silver `.lab-rim`, halo glow, and translucent glass backdrop `backdrop-filter: blur(...)` on `color-mix(in srgb, var(--color-card) 80%, transparent)`). `.lab-edge` = a hairline tinted with the lab's identity hue, a 3px halo ring,
   a faint outer glow and a corner wash of the same hue (the hero's wash at about half strength); `lab-edge-link` turns the edge to the
   accent on hover and focus, the glow and wash grow, and the card lifts in z-order only (it never moves). The edge is static (no pulse). Only surfaces get it (hero, cards, panels, list shells, the side
   panes' dividing edge), never chips, rows, inputs or dialogs; `.lab-card-muted` stays flat as the quiet tier. The rows inside the index panels (`WikiIndexNav`) are tiles (7% fill, 22% hairline, 8 px gap) so they read as separate items; hover = the accent tint. The line and the separators carry the card on a

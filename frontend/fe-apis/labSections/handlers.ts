@@ -33,7 +33,7 @@ import {
   type PromptProject,
 } from '../labProjects/knowledge';
 
-const LAB_NAMES = ['dsa', 'cv', 'system_design', 'communication', 'finance', 'python', 'genai'] as const;
+const LAB_NAMES = ['dsa', 'cv', 'system_design', 'communication', 'finance', 'python', 'genai', 'leadership'] as const;
 const SECTION_MODES = ['generate', 'update', 'regenerate'] as const;
 
 const DOMAINS: Record<string, string> = {
@@ -44,6 +44,7 @@ const DOMAINS: Record<string, string> = {
   finance: 'Finance',
   python: 'Python',
   genai: 'Generative AI and AI engineering',
+  leadership: 'Engineering Leadership & Management',
 };
 
 // Who a section (and the copilot) is written for; the three interview labs share the default. Same texts as
@@ -54,6 +55,7 @@ const AUDIENCE: Record<string, string> = {
   finance: 'a beginner learning finance step by step, from the basics up to using AI in finance',
   python: 'a learner going from Python basics to writing professional Python for software, data and AI work',
   genai: 'a learner going from AI and machine learning fundamentals to building, evaluating and shipping generative AI applications',
+  leadership: 'an engineer transitioning into engineering management and technical leadership',
 };
 const DEFAULT_COPILOT_GOAL = 'helping someone prepare for technical interviews';
 const COPILOT_GOAL: Record<string, string> = {
@@ -61,6 +63,7 @@ const COPILOT_GOAL: Record<string, string> = {
   finance: 'helping a beginner learn finance and how AI is used in it',
   python: 'helping someone learn Python, from the basics to professional, data and AI work',
   genai: 'helping someone learn AI and generative AI, from the fundamentals to building and shipping LLM applications',
+  leadership: 'helping an aspiring engineering manager apply leadership frameworks, coaching, and team strategy',
 };
 
 // A section is a long document; a small token budget would silently truncate it mid-output.

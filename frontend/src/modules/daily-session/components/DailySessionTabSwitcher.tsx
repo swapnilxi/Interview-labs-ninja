@@ -6,7 +6,6 @@ import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
 
 export type DailySessionTab =
-  | 'session'
   | 'practice'
   | 'quick-practice'
   | 'progress'
@@ -21,19 +20,13 @@ export interface TabConfig {
   description: string;
 }
 
-/** The order is the flow: today's session first, then the ways to practise, then looking back. */
+/** The order is the flow: unified practice first, then quick blitz, then looking back. */
 export const DAILY_SESSION_TABS: TabConfig[] = [
-  {
-    id: 'session',
-    label: 'Today',
-    icon: 'SunIcon',
-    description: "Today's 10 personalised questions",
-  },
   {
     id: 'practice',
     label: 'Practice',
     icon: 'AcademicCapIcon',
-    description: 'Build a drill by topic and level',
+    description: "Today's 10, missions & custom drills",
   },
   {
     id: 'quick-practice',
@@ -56,7 +49,7 @@ export const DAILY_SESSION_TABS: TabConfig[] = [
 ];
 
 export const tabHref = (id: DailySessionTab) =>
-  id === 'session' ? '/daily-session' : `/daily-session?tab=${id}`;
+  id === 'practice' ? '/daily-session' : `/daily-session?tab=${id}`;
 
 interface DailySessionTabSwitcherProps {
   activeTab: DailySessionTab;

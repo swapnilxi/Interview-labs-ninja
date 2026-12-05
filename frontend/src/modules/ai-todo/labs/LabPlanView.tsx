@@ -32,6 +32,7 @@ const PROJECT_ICON_FOR_LAB: Record<LabName, string> = {
   communication: 'fc:briefcase',
   finance: 'fc:money',
   genai: 'fc:idea',
+  leadership: 'fc:briefcase',
 };
 
 interface LabPlanViewProps {

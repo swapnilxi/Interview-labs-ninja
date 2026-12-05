@@ -3,10 +3,10 @@
 import { notify } from '@/lib/ui/notifications';
 import React, { useState, useEffect, useMemo, useRef, useTransition } from 'react';
 import Link from 'next/link';
-import CompanionStrip from './companion/CompanionStrip';
-import { useCompanionVoice } from './companion/useCompanionVoice';
-import { greeting, line } from './companion/content';
-import { playChime, stopSoundscape } from './companion/soundscape';
+import CompanionStrip from '../companion/CompanionStrip';
+import { useCompanionVoice } from '../companion/useCompanionVoice';
+import { greeting, line } from '../companion/content';
+import { playChime, stopSoundscape } from '../companion/soundscape';
 import Icon from '@/components/ui/AppIcon';
 import BackButton from '@/components/ui/BackButton';
 import { useUrlState, buildUrl } from '@/lib/navigation/urlState';
@@ -14,10 +14,10 @@ import { useSmartBack } from '@/lib/navigation/smartBack';
 import { questionsService, Question } from '@/lib/services/questionsService';
 import { sessionService, SessionAnswer } from '@/lib/services/sessionService';
 import { isLoggedIn } from '@/lib/auth/tokenStore';
-import AnswerWorkspace from './coach/AnswerWorkspace';
-import AILearnChat from './coach/AILearnChat';
+import AnswerWorkspace from '../coach/AnswerWorkspace';
+import AILearnChat from '../coach/AILearnChat';
 import Modal from '@/components/ui/Modal';
-import RichText from './coach/RichText';
+import RichText from '../coach/RichText';
 import {
   Bar,
   DifficultyChip,
@@ -31,10 +31,10 @@ import {
   relativeDay,
   toneClass,
   uniqueByText,
-} from './components/ds';
-import { useCompanionStats } from './companion/useCompanion';
-import TopicPicker from './components/TopicPicker';
-import { readFocusTopics, DEFAULT_TOPICS } from './topics';
+} from '../components/ds';
+import { useCompanionStats } from '../companion/useCompanion';
+import TopicPicker from './TopicPicker';
+import { readFocusTopics, DEFAULT_TOPICS } from '../topics';
 import { useAuth } from '@/contexts/AuthContext';
 import { defaultAIRequestFields, isMissingKeyError } from '@/lib/services/settingsService';
 import { AI_TIMEOUT_MS, backendFetch, isBackendKnownDown, isNetworkFailure, checkBackendHealth } from '@/lib/http/backendAvailability';
@@ -296,7 +296,7 @@ export default function DailySessionInteractive() {
             : 'ready';
   const viewAll = screen === 'overview';
   // Where the Back controls lead: ready and quiz go to the setup; the overview goes back to its question.
-  const setupUrl = buildUrl(pathname, searchParams, { tab: 'session', session: null, q: null, view: null });
+  const setupUrl = buildUrl(pathname, searchParams, { tab: 'practice', session: null, q: null, view: null });
   const quizUrl = buildUrl(pathname, searchParams, { view: null, q: currentIndex + 1 });
 
   const loadedKeyRef = useRef<string | null>(null); // mirrors loadedKey for async code
@@ -325,7 +325,7 @@ export default function DailySessionInteractive() {
       setLoadedKey(null);
     }
     startNavigation(() => {
-      updateRef.current({ tab: 'session', session: key, q: null, view: null }, 'push');
+      updateRef.current({ tab: 'practice', session: key, q: null, view: null }, 'push');
     });
   };
 
@@ -485,7 +485,7 @@ export default function DailySessionInteractive() {
   /** The recent-sessions row's address: its session's "ready" screen. */
   const recentHref = (r: RecentRow) =>
     buildUrl(pathname, searchParams, {
-      tab: 'session',
+      tab: 'practice',
       session: r.offline ? `${OFFLINE_PREFIX}${r.date}` : r.sessionId,
       q: null,
       view: null,
@@ -708,7 +708,7 @@ export default function DailySessionInteractive() {
     setElapsedSeconds(0);
     setQuestions([]);
     setAnswers({});
-    update({ tab: 'session', session: null, q: null, view: null }, 'push');
+    update({ tab: 'practice', session: null, q: null, view: null }, 'push');
   };
 
   const handleGenerateHint = async () => {
@@ -951,7 +951,6 @@ export default function DailySessionInteractive() {
         </div>
         <div className="ds-list" data-icons="true">
           {[
-            { href: '/daily-session?tab=practice', icon: 'AcademicCapIcon', tone: 'indigo' as const, title: 'Practice drill', sub: 'Pick a topic, level and length' },
             { href: '/daily-session?tab=quick-practice', icon: 'BoltIcon', tone: 'gold' as const, title: 'Quick blitz', sub: 'Flashcards for a short gap' },
             { href: '/daily-session?tab=progress', icon: 'ChartBarIcon', tone: 'jade' as const, title: 'Your progress', sub: 'Readiness and skill trends' },
           ].map((l) => (

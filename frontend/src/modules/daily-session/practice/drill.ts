@@ -1,7 +1,7 @@
 /** Practice drill data: topics, levels, the history kept in this browser, and the missions built from your data. */
 
 import type { Question } from '@/lib/services/questionsService';
-import type { Tone } from '../ds';
+import type { Tone } from '../components/ds';
 import type { Mission } from './Missions';
 
 export const CATEGORY_CHIPS: { label: string; value: string; icon: string; tone: Tone }[] = [

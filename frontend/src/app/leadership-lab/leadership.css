@@ -1,0 +1,259 @@
+.ll-shell {
+  min-height: 100svh;
+  padding: calc(60px + 1.5rem) 1rem 7rem;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  line-height: 1.6;
+}
+.ll-width {
+  max-width: 62rem;
+  margin-inline: auto;
+}
+.ll-back {
+  display: inline-block;
+  margin-bottom: 1rem;
+}
+.ll-shell h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+.ll-shell h3 {
+  margin-top: 0.8rem;
+  font-size: 1.13rem;
+  font-weight: 650;
+}
+.ll-panel p + p,
+.ll-panel h2 + p,
+.ll-panel h3 + p {
+  margin-top: 0.45rem;
+}
+.ll-shell a {
+  color: var(--color-primary);
+}
+.ll-shell a:hover {
+  text-decoration: underline;
+}
+.ll-shell :focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+.ll-shell button:not(.ll-mic),
+.ll-shell .ll-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.6rem;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  font-weight: 600;
+  text-decoration: none;
+}
+.ll-shell button.ll-secondary {
+  background: var(--color-fill);
+  color: var(--color-foreground);
+}
+.ll-shell :is(button:not(.ll-mic), .ll-button):not(:disabled):hover {
+  filter: brightness(0.95);
+}
+.ll-shell button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ll-nav {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding: 0.45rem;
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, var(--color-border));
+  background: color-mix(in srgb, var(--color-card) 74%, transparent);
+  -webkit-backdrop-filter: saturate(140%) blur(14px);
+  backdrop-filter: saturate(140%) blur(14px);
+}
+.ll-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.5rem;
+}
+.ll-nav a[aria-current] {
+  font-weight: 650;
+  background: var(--color-fill);
+}
+.ll-status {
+  min-height: 1.7rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+}
+.ll-stack {
+  display: grid;
+  gap: 1rem;
+}
+.ll-panel {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border-radius: 1rem;
+  background-color: color-mix(in srgb, var(--color-card) 82%, transparent);
+  background-image:
+    radial-gradient(
+      ellipse 70% 130% at 100% 0%,
+      color-mix(in srgb, var(--color-primary) 11%, transparent),
+      transparent 66%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-primary) 5%, transparent),
+      transparent 52%
+    );
+  -webkit-backdrop-filter: saturate(140%) blur(16px);
+  backdrop-filter: saturate(140%) blur(16px);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-primary) 5%, transparent),
+    0 0 18px -2px color-mix(in srgb, var(--color-primary) 12%, transparent);
+  overflow-wrap: anywhere;
+}
+.ll-panel .ll-panel {
+  margin-block: 0.8rem;
+}
+.ll-muted {
+  color: var(--color-muted-foreground);
+}
+.ll-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.65rem;
+  margin-block: 0.65rem;
+}
+.ll-phase,
+.ll-feedback {
+  background: var(--color-fill);
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+}
+.ll-feedback {
+  margin-top: 0.65rem;
+  white-space: pre-wrap;
+}
+.ll-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 0.35rem;
+  margin-block: 1rem;
+}
+.ll-days > * {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+}
+.ll-days > span {
+  color: var(--color-muted-foreground);
+}
+.ll-days > a {
+  font-weight: 650;
+  background: var(--color-fill);
+}
+.ll-days > a[data-state='Completed'] {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+}
+.ll-days > a[data-state='Completed'] {
+  color: #13271f;
+}
+.ll-days > a[data-state='In progress'],
+.ll-days > a[data-milestone='true'] {
+  border: 2px solid var(--color-primary);
+}
+.ll-shell label:not(.ll-inline) {
+  display: block;
+  margin: 0.6rem 0;
+}
+.ll-shell :is(input:not([type='checkbox']), textarea, select) {
+  display: block;
+  width: 100%;
+  margin-top: 0.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+  color: var(--color-foreground);
+  background: var(--color-background);
+}
+.ll-inline,
+.ll-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.ll-shell textarea {
+  resize: vertical;
+}
+.ll-shell progress {
+  display: block;
+  width: 100%;
+  accent-color: var(--color-primary);
+  height: 0.85rem;
+}
+.ll-guide {
+  margin-block: 0.55rem;
+  padding: 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+.ll-guide > summary {
+  cursor: pointer;
+}
+.ll-shell ul:not(.ll-list):not(.ll-grid) {
+  list-style: disc;
+  padding-inline-start: 1.35rem;
+  margin-block: 0.55rem;
+}
+.ll-list {
+  margin-block: 0.55rem;
+}
+.ll-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-block: 0.6rem;
+}
+.ll-list > li > div {
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .ll-nav {
+    margin-inline: -0.25rem;
+  }
+  .ll-actions > button {
+    flex: 1 1 auto;
+  }
+}
+
+.ll-dictation {
+  margin-block: 0.6rem;
+}
+.ll-shell .ll-dictation > label {
+  margin: 0 0 0.2rem;
+}
+.ll-dictation-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.ll-dictation-row > :is(input, textarea) {
+  min-width: 0;
+}
+.ll-shell .ll-dictation-row .ll-mic {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-border);
+}
