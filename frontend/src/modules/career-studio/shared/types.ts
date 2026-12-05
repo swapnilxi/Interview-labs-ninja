@@ -230,7 +230,7 @@ export interface CareerView {
   accent?: string | null;
   font?: string | null;
   layout?: string | null;
-  config?: { items: CareerViewConfigItem[] };
+  config?: { items: CareerViewConfigItem[]; sceneStyle?: ThreeDSceneStyle };
   profile_title?: string | null;
   /** Resolved profile sections (with a per-view `hidden` flag), in display order. */
   sections?: Array<ResumeSection & { hidden: boolean }>;
@@ -425,11 +425,14 @@ export type WidgetType =
   | 'columns'
   | 'row';
 
+export type ThreeDSceneStyle = 'nebula' | 'cybergrid' | 'studio';
+
 export interface PortfolioTheme {
   accent: string; // violet | emerald | blue | rose | amber | slate
   font: string; // sans | serif
   layout: string; // stack | centered | card
-  template?: string; // visual style: minimal | isometric | aurora | blueprint
+  template?: string; // visual style, including modern3d and visionary
+  sceneStyle?: ThreeDSceneStyle; // 3D Three.js environment preset for modern3d
 }
 
 export interface PortfolioWidget {
@@ -569,10 +572,10 @@ export const WIDGET_LIBRARY: { type: WidgetType; label: string; icon: string }[]
 
 export const WIDGET_LABELS: Record<string, string> = Object.fromEntries(WIDGET_LIBRARY.map((w) => [w.type, w.label]));
 
-/** Distinct visual portfolio templates (decorative background + card treatment). */
+/** Built-in portfolio websites: two live 3D pages and eight CSS templates. */
 export const PORTFOLIO_STYLE_TEMPLATES: { id: string; name: string; desc: string }[] = [
   { id: 'linkx', name: 'LinkX', desc: 'Link-in-bio page — avatar + big link buttons' },
-  { id: 'modern3d', name: 'Modern3D', desc: '3D hero, scroll reveals, custom cursor (live site only)' },
+  { id: 'modern3d', name: 'Modern3D', desc: 'True 3D Three.js spatial world, scroll-flight camera & 3D gallery (live site only)' },
   { id: 'visionary', name: 'Visionary', desc: 'Cinematic dark hero, career constellation, custom cursor (live site only)' },
   { id: 'minimal', name: 'Minimal', desc: 'Clean light, solid cards' },
   { id: 'isometric', name: 'Isometric', desc: 'Shaded 3D cubes, floating card' },

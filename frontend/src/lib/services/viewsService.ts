@@ -36,7 +36,7 @@ export const viewsService = {
   },
   update(
     id: string,
-    fields: Partial<{ title: string; template: string; accent: string; font: string; layout: string; profile_id: string; config: { items: Array<{ section_id: string; hidden: boolean }> } }>,
+    fields: Partial<{ title: string; template: string; accent: string; font: string; layout: string; profile_id: string; config: NonNullable<CareerView['config']> }>,
   ): Promise<CareerView> {
     return apiJson<CareerView>(`/career/views/${id}`, { method: 'PATCH', body: JSON.stringify(fields) });
   },

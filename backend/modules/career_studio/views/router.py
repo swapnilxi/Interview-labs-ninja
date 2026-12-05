@@ -500,6 +500,7 @@ class ConfigItem(BaseModel):
 
 class ViewConfig(BaseModel):
     items: list[ConfigItem] = []
+    sceneStyle: Optional[str] = None
 
 
 class ViewUpdate(BaseModel):
@@ -559,11 +560,16 @@ def _portfolio_theme(uid: str, view: dict) -> dict:
     """A view's `template` may be a user-designed template id — expand its spec
     into a portfolio theme; otherwise fall back to the view's own theme fields."""
     spec = templates_db.get_spec(uid, view.get("template"))
+    scene_style = (view.get("config") or {}).get("sceneStyle")
+    if scene_style not in ("nebula", "cybergrid", "studio"):
+        scene_style = "nebula"
     if spec:
         return {"accent": spec.get("accent") or "violet", "font": spec.get("font") or "sans",
-                "layout": spec.get("layout") or "stack", "template": spec.get("background") or "modern3d"}
+                "layout": spec.get("layout") or "stack", "template": spec.get("background") or "modern3d",
+                "sceneStyle": scene_style}
     return {"accent": view.get("accent") or "violet", "font": view.get("font") or "sans",
-            "layout": view.get("layout") or "stack", "template": view.get("template") or "modern3d"}
+            "layout": view.get("layout") or "stack", "template": view.get("template") or "modern3d",
+            "sceneStyle": scene_style}
 
 
 @router.get("/views/{view_id}/preview-data")

@@ -399,7 +399,7 @@ export const routes: TodoRoute[] = [
   { method: 'GET', path: '/views/:id/preview-data', handler: (c) => {
     const view = db.getView(String(c.userId), c.params.id) ?? notFound('View not found');
     if (view.kind !== 'portfolio') badRequest('Preview data is only available for portfolios');
-    return { title: view.title, theme: { accent: view.accent || 'violet', font: view.font || 'sans', layout: view.layout || 'stack', template: view.template || 'modern3d' }, widgets: db.resolvedToWidgets(arr(view.sections)) };
+    return { title: view.title, theme: { accent: view.accent || 'violet', font: view.font || 'sans', layout: view.layout || 'stack', template: view.template || 'modern3d', sceneStyle: view.config?.sceneStyle || 'nebula' }, widgets: db.resolvedToWidgets(arr(view.sections)) };
   } },
   { method: 'GET', path: '/views/:id/export', handler: (c) => {
     const view = db.getView(String(c.userId), c.params.id) ?? notFound('View not found');
@@ -419,7 +419,7 @@ export const routes: TodoRoute[] = [
     const view = db.getView(String(c.userId), c.params.id) ?? notFound('View not found');
     const b = (await c.json().catch(() => ({}))) as Row;
     const content = view.kind === 'portfolio' ? db.resolvedToWidgets(arr(view.sections)) : arr(view.sections).filter((s) => !s.hidden);
-    return db.publish(String(c.userId), view.id, view.title, content, { theme: { accent: view.accent, font: view.font, layout: view.layout, template: view.template } }, view.kind, b.custom_slug || undefined);
+    return db.publish(String(c.userId), view.id, view.title, content, { theme: { accent: view.accent, font: view.font, layout: view.layout, template: view.template, sceneStyle: view.config?.sceneStyle || 'nebula' } }, view.kind, b.custom_slug || undefined);
   } },
   { method: 'DELETE', path: '/views/:id/publish', handler: (c) => { if (!db.unpublish(String(c.userId), c.params.id)) notFound('Published view not found'); return { status: 'unpublished' }; } },
   { method: 'GET', path: '/views/:id/publish/history', handler: (c) => db.listPublishedSnapshots(String(c.userId), c.params.id) },
@@ -617,14 +617,15 @@ export async function handlePublic(req: Request, segments: string[]): Promise<Re
         return NextResponse.json(db.submitTestimonial(slug, snap.master_id, snap.user_id, name, quote));
       }
       if (method === 'GET' && segments[3] === 'v' && segments[4]) {
-        const snap = db.getPublishedBySlug(slug);
+        const version = Number(segments[4]);
+        const snap = Number.isInteger(version) && version > 0 ? db.getPublishedSnapshot(slug, version) : undefined;
         if (!snap || snap.kind !== 'portfolio') throw new HttpError(404, 'That portfolio version is not available.');
-        return NextResponse.json(snap);
+        return NextResponse.json({ ...snap, widgets: snap.content });
       }
       if (method === 'GET' && !segments[3]) {
         const snap = db.getPublishedBySlug(slug, true);
         if (!snap || snap.kind !== 'portfolio') throw new HttpError(404, "This portfolio isn't published (or the link is wrong).");
-        return NextResponse.json(snap);
+        return NextResponse.json({ ...snap, widgets: snap.content, approved_testimonials: db.listApprovedTestimonials(snap.master_id) });
       }
     }
     // /public/resumes/:slug

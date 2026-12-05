@@ -14,12 +14,8 @@
  *    of the backend-rendered HTML (identical to the export — resumes have no
  *    live-component renderer); portfolios render the real
  *    PortfolioWidgetsView component directly, matching the published page
- *    exactly (Modern3D's Three.js/GSAP hero included) instead of a static
- *    fallback. Note: Modern3D's scroll-progress bar and horizontal
- *    project-rail pin assume the whole window scrolls, so those two effects
- *    specifically (not the rest of the page) can look slightly off inside
- *    this pane's own scroll container — cosmetic only, the published page
- *    scrolls normally.
+ *    exactly (Modern3D's Three.js/GSAP experience included) instead of a
+ *    static fallback. The 3D camera follows this pane's scroll container.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -35,7 +31,7 @@ import { careerService } from '@/lib/services/careerService';
 import { viewsService } from '@/lib/services/viewsService';
 import { templatesService } from '@/lib/services/templatesService';
 import { portfolioService } from '@/lib/services/portfolioService';
-import { ACCENTS, PORTFOLIO_STYLE_TEMPLATES, type AnalyticsSummaryEntry, type CareerTemplate, type CareerView, type PortfolioPreviewData, type PublishHistoryEntry, type Resume, type TestimonialSubmission } from '../shared/types';
+import { ACCENTS, PORTFOLIO_STYLE_TEMPLATES, type AnalyticsSummaryEntry, type CareerTemplate, type CareerView, type PortfolioPreviewData, type PublishHistoryEntry, type Resume, type TestimonialSubmission, type ThreeDSceneStyle } from '../shared/types';
 import { downloadBlob, printHtmlBlob } from '../shared/exportUtils';
 import AnalysisPanel from '../resume/AnalysisPanel';
 import ViewTailorPanel from './ViewTailorPanel';
@@ -86,6 +82,7 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [portfolioPreview, setPortfolioPreview] = useState<PortfolioPreviewData | null>(null);
+  const [sceneStyle, setSceneStyle] = useState<ThreeDSceneStyle>('nebula');
   const [publishInfo, setPublishInfo] = useState<{ slug: string; is_public: boolean; view_count: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [slugInput, setSlugInput] = useState('');
@@ -116,6 +113,10 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
   const isPortfolio = view?.kind === 'portfolio';
   const fallbackTemplates = isPortfolio ? PORTFOLIO_STYLE_TEMPLATES.map((t) => ({ id: t.id, name: t.name })) : RESUME_TEMPLATES;
   const templates = customTemplates.length ? customTemplates : fallbackTemplates;
+
+  useEffect(() => {
+    setSceneStyle(view?.config?.sceneStyle || 'nebula');
+  }, [view?.id, view?.config?.sceneStyle]);
 
   // Drives the inline "Edit" canvas below — the same profile-editing store
   // ProfileEditorModal uses, just embedded directly instead of behind a modal.
@@ -258,12 +259,12 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
     if (profileIds === viewIds) return;
     const hiddenById = new Map(view.sections.map((s) => [s.id, s.hidden]));
     const items = editedResume.sections.map((s) => ({ section_id: s.id, hidden: hiddenById.get(s.id) ?? false }));
-    void patch({ config: { items } }, true);
+    void patch({ config: { ...view.config, items } }, true);
   }, [editedResume, view?.profile_id, view?.sections, patch]);
 
   const commitSections = (sections: NonNullable<CareerView['sections']>) => {
     setView((v) => (v ? { ...v, sections } : v));
-    void patch({ config: { items: sections.map((s) => ({ section_id: s.id, hidden: s.hidden })) } });
+    void patch({ config: { ...view?.config, items: sections.map((s) => ({ section_id: s.id, hidden: s.hidden })) } });
   };
 
   const toggleSection = (idx: number) => {
@@ -561,6 +562,26 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
                   <button key={l} onClick={() => patch({ layout: l })} className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize border ${view.layout === l ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>{l}</button>
                 ))}
               </div>
+              {view.template === 'modern3d' && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[11px] font-medium text-muted-foreground mr-1">3D Scene</span>
+                  {(['nebula', 'cybergrid', 'studio'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => {
+                        setSceneStyle(st);
+                        void patch({ config: { items: view.config?.items || [], ...view.config, sceneStyle: st } }, true)
+                          .catch((e: Error) => setError(e.message || 'Could not save 3D scene'));
+                      }}
+                      className={`px-2 py-1 rounded-md text-xs font-medium capitalize border ${sceneStyle === st ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                  <p className="w-full text-[11px] text-muted-foreground">The scene saves here; publish again to update your public website.</p>
+                </div>
+              )}
             </div>
           )}
 
@@ -712,7 +733,11 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
           ) : isPortfolio ? (
             portfolioPreview ? (
               <div className="w-full flex-1 min-h-0 rounded-lg border border-border bg-white shadow-sm overflow-y-auto">
-                <PortfolioWidgetsView widgets={portfolioPreview.widgets} theme={portfolioPreview.theme} emptyText="This portfolio is empty." />
+                <PortfolioWidgetsView
+                  widgets={portfolioPreview.widgets}
+                  theme={{ ...portfolioPreview.theme, sceneStyle }}
+                  emptyText="This portfolio is empty."
+                />
               </div>
             ) : (
               <div className="w-full flex-1 min-h-0 flex items-center justify-center text-sm text-muted-foreground">Rendering preview…</div>
