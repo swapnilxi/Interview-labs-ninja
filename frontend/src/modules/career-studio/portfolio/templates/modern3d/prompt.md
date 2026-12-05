@@ -1,59 +1,48 @@
-# Modern3D — template prompt
+# Modern3D portfolio — design reference
 
-Editable design spec for this portfolio template. Edit the sections below to
-change what Modern3D should look like or contain, then ask Claude Code to
-sync `Modern3DView.tsx` to match this file.
+## Purpose
 
-## Concept
-The flagship interactive portfolio experience — a dark, cinematic single-page
-site with a live Three.js hero, GSAP scroll reveals, a horizontal-scroll
-project rail, and a desktop custom cursor. Unlike every other template (a CSS
-background + the shared widget-card stack), this one owns its entire page
-shell and is LIVE-BROWSER-ONLY: it's deliberately absent from
-`../index.ts`'s `REGISTRY` (see that file's header comment) and is
-special-cased directly in `../../PortfolioWidgetsView.tsx`. PDF/DOCX/HTML
-export and the Template Designer's string preview can't run WebGL/GSAP, so
-they fall back to a static soft-gradient card look instead
-(`backend/modules/career_studio/portfolio/templates/modern3d.py`).
+A professional portfolio website built from a Career Studio profile. The live
+site uses Three.js for a continuous 3D world and GSAP for the name entrance.
+The page must still communicate a person's work through ordinary HTML when
+WebGL is unavailable, motion is reduced, or the page is printed.
 
-## Palette & type
-Background `#050816`, body text `#e2e8f0`. Headings in "Space Grotesk"
-(500–800 weight), body in "Inter". Accent color comes from the portfolio
-theme (`ACCENT_HEX[theme.accent]`), paired with a fixed cyan (`#06b6d4`) as
-the secondary color throughout (wireframe shell, gradients, timeline).
+## Visual system
 
-## Sections (in order, each only rendered if it has real content)
-1. **Hero** — full-viewport. Rotating metallic icosahedron (Three.js,
-   tilts toward the pointer) behind a centered name/role/tagline block.
-   Optional "Available for work" badge. Name is GSAP-revealed
-   character-by-character on mount and must always stay on one line,
-   shrinking to fit at any viewport width (see the `useLayoutEffect` fit
-   logic — don't remove the `white-space: nowrap` + `min-width: 0` flex fix,
-   the name will silently stop shrinking on resize without both).
-   CTA buttons: "Get in touch" (mailto) + first contact link.
-2. **About** — plain paragraph.
-3. **Skills** — flat wrapped pill grid, tilt-on-hover.
-4. **Projects** — horizontal scroll-pinned rail on desktop (GSAP
-   ScrollTrigger pin + scrub), plain vertical stack on mobile/reduced-motion.
-   Each card gets a deterministic (hashed, not random) gradient cover band
-   standing in for a real project image.
-5. **Experience** — vertical timeline with an animated SVG line that draws
-   in as you scroll; used for every items-based widget that isn't
-   `projects` (education, certifications, etc. all land here too).
-6. **Contact** — giant gradient-clip email link + social icon row.
+- Deep navy `#050816` canvas, bright text `#e2e8f0`, Space Grotesk headings,
+  Inter body text. The owner's accent choice drives controls and key details.
+- One persistent viewport-sized scene sits behind readable content panels.
+  Three environment presets are available: Nebula, Cybergrid, and Studio.
+- Project images are shown on 3D slabs and HTML cards; deterministic gradient
+  covers fill gaps when images are absent or cannot load.
 
-## Interactions
-Scroll progress bar (sticky, top of page). Section fade/slide-up reveals via
-IntersectionObserver. Desktop-only custom cursor (lerped, `mix-blend-mode:
-difference`) — skipped entirely on touch/coarse-pointer devices.
-`prefers-reduced-motion` disables all of the above transitions/animations.
+## Page flow
 
-## Notes
-- Section numbering (`01`, `02`, …) only counts sections that actually
-  render, so a hidden/empty section doesn't leave a gap in the sequence —
-  keep that pattern (`nextNum()`) if you add a section.
-- The "modern3d" alias in the Template Designer's string preview
-  (`../../templates-designer/templatePreview.ts`) and the backend PDF
-  fallback are both static approximations, not a second implementation of
-  this design — don't try to make them pixel-match, they exist only because
-  those paths can't run JS.
+The camera flies through the visible sections in this order: hero, about,
+skills, projects, experience, contact. A section with no content is omitted
+from both the HTML flow and the camera path. The hero uses the profile's name,
+role, tagline, availability, and editable primary CTA. Projects open a detail
+dialog with image, description, live link, and source link. Contact uses email
+and profile links.
+
+## Interaction and resilience
+
+- The section navigation and progress bar follow the portfolio's own scroll
+  area, whether it is the full public page or the editor's preview pane.
+- Desktop visitors can opt into orbit controls. Project cards and skill chips
+  remain usable without a pointer or WebGL. Mobile uses a compact section
+  selector.
+- Reduced motion removes the GSAP entrance and scene movement. Project dialogs
+  support Escape, visible focus, and focus return.
+- The WebGL stage is excluded from printing. Browser print and server PDF/HTML
+  use readable static content; the server export cannot reproduce the live
+  Three.js scene.
+
+## Data and implementation
+
+`Modern3DView.tsx` renders the HTML and controls; `ThreeDScene.tsx` owns the
+WebGL lifecycle; `stations.ts` creates the 3D objects; `textures.ts` creates
+project and skill textures. `PortfolioWidgetsView.tsx` selects this template
+for both editor preview and `/p/{slug}`. The view stores its scene preset in
+`config.sceneStyle`; preview and publish resolve that into `theme.sceneStyle`.
+Keep this reference and the implementation aligned when the design changes.

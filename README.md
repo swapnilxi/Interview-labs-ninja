@@ -1500,17 +1500,22 @@ style, density for resumes; background pattern for portfolios) with a live ifram
 user's library on first visit — so they're editable/deletable like any custom template — and stay as
 a code fallback so rendering never breaks when a template is missing.
 
-**Portfolio Builder**: a widget-based one-page portfolio (hero, projects, skills, stats, contact, …)
-rendered by `PortfolioWidgetsView.tsx` (pure props, no store — shared by both the editor's live
-preview and the public page) with drag-drop reorder, theme (accent/font), **layout templates**
-(stack / centered / cards), and 4 **visual style templates** (Minimal, Isometric 3D-pattern, Aurora
-gradient-mesh, Blueprint grid — `portfolioTemplates.ts`, stored in `theme.template`), the same
-immutable versioning, an **AI portfolio analyzer** (design/UX/branding/recruiter-friendliness), and
-the AI copilot. **Share & Export** — **publish** a frozen public snapshot to an unauthenticated
-`/p/{slug}` page (`PublicPortfolioClient.tsx`; copyable link, view counter, unpublish), and export as
-**HTML / PDF** (browser or server, via `exportUtils.ts` + `render.py`). The visual templates render
-identically across the live preview, the public page, and the export; pattern backgrounds gracefully
-degrade to a flat fill in server PDFs (xhtml2pdf has no gradient support).
+**Portfolio Maker** in Career Studio turns a reusable profile into a professional website.
+The flagship **Modern3D** template is a live Three.js world: scrolling flies a camera through
+the sections that contain content, while project images appear on 3D objects and in an
+inspectable gallery. GSAP animates the hero entrance; visitors can also explore the scene
+with orbit controls. Creators choose a scene environment (Nebula, Cybergrid, or Studio),
+accent, content order, and visibility in `/career/view/{viewId}`. The choice is saved in the
+view and carried into the published snapshot. The **Visionary** template is a second live
+Three.js experience. Eight CSS-based templates cover simpler portfolio needs.
+
+`PortfolioWidgetsView.tsx` renders the same live template in the editor preview and the public
+`/p/{slug}` page. The portfolio draws hero, about, skills, projects, experience, and contact
+content from the linked profile. The editor includes AI analysis, publishing, history, and
+testimonial moderation. Published pages support recommendations and a print layout. Server
+HTML/PDF export is a static, print-safe rendition of the portfolio; WebGL and GSAP run only
+in the live browser experience. See the [Career Studio module guide](frontend/src/modules/career-studio/README.md)
+for the data flow and template paths.
 
 It owns a **separate SQLite database** (`backend/data/career_studio.sqlite3`, raw
 `sqlite3` — no ORM) so the module is lift-and-shift portable; see

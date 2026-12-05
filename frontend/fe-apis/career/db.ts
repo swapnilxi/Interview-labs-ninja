@@ -845,19 +845,20 @@ function getViewFrom(db: CareerDb, userId: string, viewId: string): Row | undefi
     ...meta,
     profile_title: profile.title,
     sections: resolved,
-    config: { items: resolved.map((s) => ({ section_id: s.id, hidden: bool(s.hidden) })) },
+    config: { ...meta.config, items: resolved.map((s) => ({ section_id: s.id, hidden: bool(s.hidden) })) },
   };
 }
 
 export function updateView(userId: string, viewId: string, fields: Row): Row | undefined {
   return withCareerDb((db) => {
-    if (!getViewMeta(db, userId, viewId)) return undefined;
+    const current = getViewMeta(db, userId, viewId);
+    if (!current) return undefined;
     const sets: string[] = [];
     const args: unknown[] = [];
     for (const key of ['profile_id', 'kind', 'title', 'template', 'accent', 'font', 'layout']) {
       if (key in fields) { sets.push(`${key} = ?`); args.push(fields[key]); }
     }
-    if ('config' in fields) { sets.push('config_json = ?'); args.push(json(fields.config)); }
+    if ('config' in fields) { sets.push('config_json = ?'); args.push(json({ ...current.config, ...fields.config })); }
     if (sets.length) {
       sets.push("updated_at = datetime('now')");
       db.run(`UPDATE career_views SET ${sets.join(', ')} WHERE id = ? AND user_id = ?`, ...args, viewId, String(userId));
@@ -871,14 +872,40 @@ export function deleteView(userId: string, viewId: string): boolean {
 }
 
 export function resolvedToWidgets(sections: Row[]): Row[] {
-  const map: Record<string, string> = {
-    personal_info: 'contact', summary: 'text', experience: 'experience', education: 'education',
-    skills: 'skills', projects: 'projects', certifications: 'stats',
+  const str = (v: unknown): string => (v == null ? '' : String(v));
+  const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  const widgets: Row[] = [];
+  const add = (id: string, widgetType: string, title: string | null, content: Row) => {
+    widgets.push({ id, widget_type: widgetType, title, content, is_hidden: false, sort_order: widgets.length });
   };
-  return sections.filter((s) => !s.hidden).map((s, i) => ({
-    id: s.id, widget_type: map[s.section_type] || 'text', title: s.title || s.section_type,
-    content: s.content, is_hidden: false, sort_order: i,
-  }));
+  for (const section of sections) {
+    if (section.hidden) continue;
+    const content: Row = section.content || {};
+    const id = str(section.id);
+    if (section.section_type === 'personal_info') {
+      add(`${id}-hero`, 'hero', null, {
+        headline: content.name || '', subheadline: content.title || '', tagline: content.tagline || '',
+        avatar_url: content.avatar_url || '', available: bool(content.available),
+        ctaLabel: content.ctaLabel || '', ctaUrl: content.ctaUrl || '',
+      });
+      if (content.email || content.phone || content.location || arr(content.links).length) {
+        add(`${id}-contact`, 'contact', section.title || 'Contact', {
+          email: content.email || '', phone: content.phone || '', location: content.location || '',
+          links: arr(content.links),
+        });
+      }
+    } else if (section.section_type === 'summary') {
+      add(id, 'about', section.title || 'About', { text: content.text || '' });
+    } else if (section.section_type === 'skills') {
+      add(id, 'skills', section.title || 'Skills', { groups: arr(content.groups) });
+    } else {
+      const widgetType = section.section_type || 'custom';
+      add(id, widgetType, section.title || String(widgetType), {
+        items: arr(content.items), text: content.text || '', custom_fields: arr(content.custom_fields),
+      });
+    }
+  }
+  return widgets;
 }
 
 // ── Jobs ──────────────────────────────────────────────────────────────────────
@@ -1247,7 +1274,7 @@ export function getPublishedByMaster(userId: string, masterId: string): Row | un
 
 function publishedToDict(r: Row, includeContent = true): Row {
   const out: Row = {
-    slug: r.slug, master_id: r.master_id, title: r.title, view_count: r.view_count,
+    slug: r.slug, master_id: r.master_id, user_id: r.user_id, title: r.title, view_count: r.view_count,
     is_public: bool(r.is_public), kind: r.kind || 'portfolio',
     created_at: r.created_at, updated_at: r.updated_at,
   };
@@ -1289,6 +1316,25 @@ export function getPublishedBySlug(slug: string, countView = false): Row | undef
     if (countView) db.run('UPDATE portfolio_published SET view_count = view_count + 1 WHERE slug = ?', slug);
     return publishedToDict(r);
   });
+}
+
+export function getPublishedSnapshot(slug: string, version: number): Row | undefined {
+  return withCareerDb((db) => {
+    const r = db.get('SELECT * FROM published_snapshots WHERE slug = ? AND version_number = ?', slug, version);
+    if (!r) return undefined;
+    return {
+      slug: r.slug, master_id: r.master_id, kind: r.kind, title: r.title,
+      version_number: r.version_number, content: parseJson(r.content_json, []),
+      theme: parseJson(r.theme_json, {}), created_at: r.created_at,
+    };
+  });
+}
+
+export function listApprovedTestimonials(masterId: string): Row[] {
+  return withCareerDb((db) => db.all(
+    "SELECT id, slug, master_id, name, quote, status, created_at, decided_at FROM testimonial_submissions WHERE master_id = ? AND status = 'approved' ORDER BY decided_at DESC",
+    masterId,
+  ));
 }
 
 export function listPublishedSnapshots(userId: string, masterId: string): Row[] {

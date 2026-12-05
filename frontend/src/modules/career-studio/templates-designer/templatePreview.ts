@@ -202,14 +202,17 @@ function linkBtnHtml(l: any): string {
   );
 }
 
-function buildPortfolioPreviewBody(sections: PreviewSection[], isLinkX: boolean): string {
+function buildPortfolioPreviewBody(sections: PreviewSection[], isLinkX: boolean, heroExtra = ''): string {
   const visible = sections.filter((s) => !(s.hidden ?? s.is_hidden));
   const personal = visible.find((s) => s.section_type === 'personal_info');
   const pc = personal?.content || {};
   const availPill = pc.available ? '<div class="avail-pill">Open to work</div>' : '';
+  const heroInner = `${pc.avatar_url ? avatarHtml(pc) : ''}<h1>${esc(pc.name || 'Your Name')}</h1>${pc.title ? `<p>${esc(pc.title)}</p>` : ''}${availPill}`;
   const hero = isLinkX
     ? `<div class="hero">${avatarHtml(pc)}<h1>${esc(pc.name || 'Your Name')}</h1>${pc.title ? `<p>${esc(pc.title)}</p>` : ''}${pc.tagline ? `<p>${esc(pc.tagline)}</p>` : ''}${availPill}</div>`
-    : `<div class="hero">${pc.avatar_url ? avatarHtml(pc) : ''}<h1>${esc(pc.name || 'Your Name')}</h1>${pc.title ? `<p>${esc(pc.title)}</p>` : ''}${availPill}</div>`;
+    : heroExtra
+      ? `<div class="hero"><div class="hero-copy">${heroInner}</div><div class="hero-3d">${heroExtra}</div></div>`
+      : `<div class="hero">${heroInner}</div>`;
 
   const linkxBlock = (() => {
     if (!isLinkX) return '';
@@ -250,6 +253,45 @@ function buildPortfolioPreviewBody(sections: PreviewSection[], isLinkX: boolean)
   return hero + linkxBlock + sectionsHtml;
 }
 
+/** Inline SVG 3D wireframe icosahedron + glowing orbital ring for Modern3D/Visionary thumbnails. */
+function cosmicSceneSvg(accentHex: string, variant: 'modern3d' | 'visionary'): string {
+  const extraOrbit =
+    variant === 'visionary'
+      ? `<ellipse cx="70" cy="60" rx="48" ry="15" transform="rotate(24 70 60)" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.2"/>
+         <circle cx="20" cy="22" r="1.1" fill="#f8fafc" fill-opacity="0.7"/>
+         <circle cx="122" cy="28" r="1" fill="#f8fafc" fill-opacity="0.55"/>
+         <circle cx="116" cy="96" r="1.2" fill="#38bdf8" fill-opacity="0.65"/>`
+      : `<circle cx="24" cy="24" r="1" fill="#f8fafc" fill-opacity="0.55"/>
+         <circle cx="118" cy="92" r="1.1" fill="#f8fafc" fill-opacity="0.5"/>`;
+
+  return `<svg class="cosmic-svg" viewBox="0 0 140 120" width="112" height="96" aria-hidden="true">
+    <defs>
+      <radialGradient id="cosmicGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${accentHex}" stop-opacity="0.45"/>
+        <stop offset="65%" stop-color="${accentHex}" stop-opacity="0.12"/>
+        <stop offset="100%" stop-color="${accentHex}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <circle cx="70" cy="60" r="54" fill="url(#cosmicGlow)"/>
+    <circle cx="70" cy="60" r="44" fill="none" stroke="${accentHex}" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="3 4"/>
+    <ellipse cx="70" cy="60" rx="54" ry="18" transform="rotate(-18 70 60)" fill="none" stroke="${accentHex}" stroke-opacity="0.3" stroke-width="5"/>
+    <ellipse cx="70" cy="60" rx="54" ry="18" transform="rotate(-18 70 60)" fill="none" stroke="${accentHex}" stroke-opacity="0.95" stroke-width="1.5"/>
+    ${extraOrbit}
+    <polygon points="70,29 97,44 97,76 70,91 43,76 43,44" fill="${accentHex}" fill-opacity="0.14" stroke="${accentHex}" stroke-width="1.5" stroke-linejoin="round"/>
+    <polygon points="56,52 84,52 70,76" fill="${accentHex}" fill-opacity="0.22" stroke="#f8fafc" stroke-opacity="0.92" stroke-width="1.3" stroke-linejoin="round"/>
+    <path d="M56,52 L70,29 M56,52 L43,44 M56,52 L43,76 M84,52 L70,29 M84,52 L97,44 M84,52 L97,76 M70,76 L43,76 M70,76 L70,91 M70,76 L97,76" fill="none" stroke="#f8fafc" stroke-opacity="0.68" stroke-width="1.05" stroke-linecap="round"/>
+    <circle cx="70" cy="29" r="2" fill="#f8fafc"/>
+    <circle cx="97" cy="44" r="1.8" fill="#f8fafc"/>
+    <circle cx="97" cy="76" r="1.8" fill="#f8fafc"/>
+    <circle cx="70" cy="91" r="2" fill="#f8fafc"/>
+    <circle cx="43" cy="76" r="1.8" fill="#f8fafc"/>
+    <circle cx="43" cy="44" r="1.8" fill="#f8fafc"/>
+    <circle cx="56" cy="52" r="2" fill="${accentHex}" stroke="#f8fafc" stroke-width="0.9"/>
+    <circle cx="84" cy="52" r="2" fill="${accentHex}" stroke="#f8fafc" stroke-width="0.9"/>
+    <circle cx="70" cy="76" r="2" fill="${accentHex}" stroke="#f8fafc" stroke-width="0.9"/>
+  </svg>`;
+}
+
 export function portfolioPreviewHtml(spec: PortfolioTemplateSpec, sections?: PreviewSection[]): string {
   const accentHex = ACCENT_HEX[spec.accent] || ACCENT_HEX.violet;
   const serif = spec.font === 'serif';
@@ -257,13 +299,62 @@ export function portfolioPreviewHtml(spec: PortfolioTemplateSpec, sections?: Pre
   const layoutCard = spec.layout === 'card';
   const centered = spec.layout === 'centered' ? 'text-align:center;' : '';
   const isLinkX = spec.background === 'linkx';
-  // Modern3D and Visionary have no static css() of their own (see
-  // templates/index.ts) — this string-based preview can't run their live
-  // Three.js/motion scenes anyway, so they borrow "minimal"'s look for both
-  // the css lookup and the `.pf-tpl-<id>` class the css is scoped to
-  // (aliasing only the css lookup and leaving the class as `pf-tpl-modern3d`
-  // would render with no template styling at all).
-  const cssTemplateId = spec.background === 'modern3d' || spec.background === 'visionary' ? 'minimal' : spec.background;
+  const isModern3D = spec.background === 'modern3d';
+  const isVisionary = spec.background === 'visionary';
+  const hasRealData = !!sections?.some((s) => (s.content && Object.keys(s.content).length > 0) || s.section_type === 'personal_info');
+
+  if (isModern3D || isVisionary) {
+    // Modern3D and Visionary have no static css() in templates/index.ts because
+    // they render full Three.js/motion scenes at runtime; give them a dedicated
+    // dark cosmic HTML+SVG preview here instead of aliasing to minimal.
+    const cosmicVariant = isVisionary ? 'visionary' : 'modern3d';
+    const bgHex = isVisionary ? '#020617' : '#050816';
+    const secondaryGlow = isVisionary ? '#38bdf826' : '#06b6d422';
+    const cosmicSvg = cosmicSceneSvg(accentHex, cosmicVariant);
+    const eyebrowColor = accentHex === '#334155' ? '#cbd5e1' : accentHex;
+    const cosmicCss = `
+      * { box-sizing:border-box; }
+      html, body { margin:0; min-height:100%; background:${bgHex}; color:#f8fafc; font-family:${fontStack}; line-height:1.5; }
+      ${PORTFOLIO_BASE_CSS}
+      .pf-shell { min-height:100%; padding:18px 16px; background:radial-gradient(ellipse at 78% 18%, ${accentHex}38 0%, transparent 55%), radial-gradient(ellipse at 18% 82%, ${secondaryGlow} 0%, transparent 50%), ${bgHex}; }
+      .pf-card { max-width:760px; margin:0 auto; border-radius:18px; padding:12px 16px; }
+      .hero { display:flex; align-items:center; justify-content:space-between; gap:16px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); box-shadow:0 0 32px ${accentHex}2a, inset 0 1px 0 rgba(255,255,255,0.12); backdrop-filter:blur(12px); color:#f8fafc; border-radius:14px; padding:14px 18px; margin-bottom:14px; ${spec.layout === 'centered' ? 'flex-direction:column; text-align:center;' : ''} }
+      .hero-copy { flex:1; min-width:0; }
+      .hero-eyebrow { display:inline-block; font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:${eyebrowColor}; background:rgba(255,255,255,0.06); border:1px solid ${accentHex}66; border-radius:999px; padding:2px 9px; margin-bottom:6px; }
+      .hero h1 { font-size:24px; margin:0; color:#f8fafc; letter-spacing:-0.02em; }
+      .hero p { color:#94a3b8; margin:5px 0 0; font-size:13.5px; }
+      .hero-3d { flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+      .cosmic-svg { display:block; width:112px; height:96px; }
+      .w { background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); backdrop-filter:blur(12px); border-radius:12px; padding:14px 16px; margin-bottom:12px; ${centered} }
+      h2 { color:#f8fafc; font-size:15px; margin:0 0 6px; padding-left:9px; border-left:3px solid ${accentHex}; ${spec.layout === 'centered' ? 'border-left:none; padding-left:0;' : ''} }
+      .para, li { margin:0; color:#94a3b8; font-size:13px; }
+      .para b { color:#f8fafc; }
+      ul { margin:6px 0 0 18px; padding:0; }
+      .chip { display:inline-block; background:rgba(255,255,255,0.08); color:#f8fafc; border:1px solid ${accentHex}66; border-radius:999px; padding:3px 10px; font-size:12px; margin:0 4px 4px 0; }
+    `;
+    const cosmicInner = hasRealData
+      ? buildPortfolioPreviewBody(sections!, false, cosmicSvg)
+      : `<div class="hero">
+           <div class="hero-copy">
+             <span class="hero-eyebrow">${isVisionary ? 'Visionary 3D' : 'Interactive 3D'}</span>
+             <h1>Jane Candidate</h1>
+             <p>Senior Software Engineer · 3D Portfolio</p>
+           </div>
+           <div class="hero-3d">${cosmicSvg}</div>
+         </div>
+         <section class="w"><h2>About</h2><p class="para">Engineer who builds reliable, high-scale web platforms and immersive 3D experiences.</p></section>
+         <section class="w"><h2>Skills</h2>
+           <div><span class="chip">Three.js</span><span class="chip">TypeScript</span><span class="chip">WebGL</span><span class="chip">Postgres</span></div>
+         </section>
+         <section class="w"><h2>Projects</h2><p class="para"><b>Payments rewrite</b> — cut checkout latency 40% across the fleet.</p></section>`;
+    const cosmicBody = `
+      <div class="pf-shell pf-tpl-${cosmicVariant}">
+        <div class="pf-card">${cosmicInner}</div>
+      </div>`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${cosmicCss}</style></head><body>${cosmicBody}</body></html>`;
+  }
+
+  const cssTemplateId = spec.background;
   const css = `
     * { box-sizing:border-box; }
     body { margin:0; color:#1f2430; font-family:${fontStack}; line-height:1.5; }
@@ -280,7 +371,6 @@ export function portfolioPreviewHtml(spec: PortfolioTemplateSpec, sections?: Pre
     .para { margin:0; }
     .chip { display:inline-block; background:${accentHex}1a; color:${accentHex}; border-radius:999px; padding:3px 10px; font-size:13px; margin:0 4px 4px 0; }
   `;
-  const hasRealData = !!sections?.some((s) => (s.content && Object.keys(s.content).length > 0) || s.section_type === 'personal_info');
   const inner = hasRealData
     ? buildPortfolioPreviewBody(sections!, isLinkX)
     : isLinkX

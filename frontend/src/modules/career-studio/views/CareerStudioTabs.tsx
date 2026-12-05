@@ -703,7 +703,11 @@ function ViewsTab({ kind, profiles, onProfilesChanged, showToast }: { kind: View
     <div>
       <div className="mb-5">
         <h2 className="font-heading text-lg font-semibold text-foreground">{label}s</h2>
-        <p className="text-xs text-muted-foreground mt-0.5">Each {label.toLowerCase()} reuses a data profile with a template of your choice.</p>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          {kind === 'portfolio'
+            ? 'Build a professional website from your profile. Choose Modern3D for a live Three.js portfolio, then customize and publish it.'
+            : 'Each resume reuses a data profile with a template of your choice.'}
+        </p>
       </div>
 
       {!loaded ? (
