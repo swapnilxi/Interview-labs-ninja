@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUrlState } from '@/lib/navigation/urlState';
@@ -20,6 +21,7 @@ import { useLmsCopilotContext } from './context/LmsCopilotContext';
 import { homeCopilotContext } from './utils/copilotContext';
 
 export default function LmsHomeModule() {
+  const router = useRouter();
   const { user, canEdit: canEditReal } = useAuth();
   const { isPreviewingAsStudent } = useLmsViewMode();
   const canEdit = canEditReal && !isPreviewingAsStudent;
@@ -303,7 +305,8 @@ export default function LmsHomeModule() {
       <CreateClassModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onCreated={() => loadData()}
+        // Open the new class straight away (by the slug the server chose): its page shows the first steps.
+        onCreated={(created) => router.push(`/ai-lms/classes/${created.slug}`)}
       />
 
       {/* Inline Edit Class Modal */}

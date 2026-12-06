@@ -1,14 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
-import AiError from '@/modules/labs/common/AiError';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { LmsRequestError } from '../services/lmsService';
 import ChapterPreview from './ChapterPreview';
 import { sectionStats, type ProgressState, type Stats } from './progress';
-import { workbookService } from './workbookService';
+import { failureCode, workbookService, type GenerationFailureCode } from './workbookService';
 import type { WorkbookDetail, WorkbookSection } from './types';
+
+/** Why the last generation step failed, and which step (the plan, or a chapter id) so retry sits beside it. */
+interface Failure {
+  message: string;
+  code: GenerationFailureCode | 'network' | null;
+  task: 'plan' | string;
+}
 
 interface Run {
   /** What is being written right now, for the status line, and which chapter (none while planning). */
@@ -40,7 +47,7 @@ export default function ChaptersPanel({
   finish?: { label: string; busy: boolean; onClick: () => void };
 }) {
   const [run, setRun] = useState<Run | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [confirmReplan, setConfirmReplan] = useState(false);
   const [rewriteId, setRewriteId] = useState<string | null>(null);
@@ -48,7 +55,6 @@ export default function ChaptersPanel({
   const stopRef = useRef(false);
   const activeRun = useRef(false);
   const activeSection = useRef<string | null>(null);
-  const [failedSection, setFailedSection] = useState<string | null>(null);
 
   const sections = workbook.content?.sections ?? [];
   const written = sections.filter((s) => s.status === 'ready').length;
@@ -88,8 +94,7 @@ export default function ChaptersPanel({
     activeSection.current = null;
     stopRef.current = false;
     setPaused(false);
-    setError(null);
-    setFailedSection(null);
+    setFailure(null);
     try {
       if (task === 'plan') {
         setRun({ label: 'Planning the chapters', done: 0, total: 0 });
@@ -120,8 +125,13 @@ export default function ChaptersPanel({
             before?.status !== 'ready' || after.blocks[0]?.id !== before.blocks[0]?.id
           ));
       if (!recovered) {
-        setFailedSection(!latest || after ? failed : null);
-        setError(err instanceof Error ? err.message : 'Generation stopped. Try again.');
+        const code = failureCode(err) ?? (err instanceof LmsRequestError ? null : 'network');
+        setFailure({
+          message: err instanceof Error ? err.message : 'Generation stopped. Try again.',
+          code,
+          // A chapter that no longer exists after the reload (the outline changed) has no row to show it on.
+          task: task === 'plan' || !failed || (latest && !after) ? 'plan' : failed,
+        });
       }
     } finally {
       activeRun.current = false;
@@ -159,10 +169,10 @@ export default function ChaptersPanel({
             ) : (
               <button type="button" className="wb-btn wb-btn-primary" onClick={() => start('plan')}>
                 <Icon name="SparklesIcon" size={16} />
-                {error ? 'Try planning again' : 'Plan chapters'}
+                {failure ? 'Try planning again' : 'Plan chapters'}
               </button>
             )}
-            {error && <AiError message={error} className="max-w-md text-sm" />}
+            {failure && <GenerationFailure failure={failure} className="max-w-md" />}
           </div>
         )}
       </section>
@@ -226,7 +236,17 @@ export default function ChaptersPanel({
         <p className="wb-hint" role="status">The material or instructions changed. Replace the outline before writing more chapters.</p>
       )}
       {paused && <p className="wb-hint" role="status">Paused. Written chapters are saved.</p>}
-      {error && !failedSection && <AiError message={error} className="text-sm" />}
+      {failure && failure.task === 'plan' && (
+        <div className="flex flex-col items-start gap-2">
+          <GenerationFailure failure={failure} />
+          {canGenerate && !running && failure.code !== 'ai_not_configured' && (
+            <button type="button" className="wb-btn wb-btn-sm" onClick={() => setConfirmReplan(true)}>
+              <Icon name="ArrowPathIcon" size={14} />
+              Try planning again
+            </button>
+          )}
+        </div>
+      )}
 
       {(content.summary || content.outcomes.length > 0) && (
         <div className="wb-notice flex-col gap-2">
@@ -256,7 +276,7 @@ export default function ChaptersPanel({
             open={open.has(section.id)}
             onToggle={() => toggle(section.id)}
             onWrite={() => section.status === 'ready' ? setRewriteId(section.id) : start(section.id)}
-            error={failedSection === section.id ? error : null}
+            failure={failure && failure.task === section.id ? failure : null}
             stats={learnerState ? sectionStats(section, learnerState) : null}
             onOpen={onOpen && section.status === 'ready' ? () => onOpen(section.id) : undefined}
           />
@@ -338,7 +358,7 @@ function ChapterRow({
   open,
   onToggle,
   onWrite,
-  error,
+  failure,
   stats,
   onOpen,
 }: {
@@ -352,7 +372,7 @@ function ChapterRow({
   open: boolean;
   onToggle: () => void;
   onWrite: () => void;
-  error: string | null;
+  failure: Failure | null;
 }) {
   const ready = section.status === 'ready';
   const exercises = section.blocks.filter((b) => b.type !== 'reading' && b.type !== 'key_points');
@@ -405,12 +425,12 @@ function ChapterRow({
           {canGenerate && (
             <button type="button" className="wb-btn wb-btn-sm" onClick={onWrite}>
               <Icon name={ready ? 'ArrowPathIcon' : 'SparklesIcon'} size={14} />
-              {error ? 'Retry chapter' : ready ? 'Rewrite' : 'Write chapter'}
+              {failure ? 'Retry chapter' : ready ? 'Rewrite' : 'Write chapter'}
             </button>
           )}
         </div>
       )}
-      {error && <AiError message={error} className="mt-3 text-sm" />}
+      {failure && <GenerationFailure failure={failure} className="mt-3 sm:pl-[2.6rem]" />}
       {canEdit && !ready && section.goals.length > 0 && (
         <ul className="mt-3 list-disc space-y-1 pl-[3.5rem] text-sm text-muted-foreground">
           {section.goals.map((goal, index) => <li key={index}>{goal}</li>)}
@@ -422,5 +442,37 @@ function ChapterRow({
         </div>
       )}
     </li>
+  );
+}
+
+/** What went wrong, worded by the kind of failure (the server's code), with the server's own text underneath. */
+function GenerationFailure({ failure, className = '' }: { failure: Failure; className?: string }) {
+  const lead: Record<string, string> = {
+    ai_not_configured:
+      'No AI model is set up for your account. Your draft and written chapters are kept.',
+    ai_timeout: 'The AI took too long to answer. Written chapters are saved; try again.',
+    ai_unusable: 'The AI answered, but not with something usable. Nothing was replaced; try again.',
+    ai_failed: 'The AI provider returned an error. Written chapters are saved.',
+    conflict: 'The workbook changed while this was being written, so the result was not saved.',
+    network: 'The connection dropped. The workbook was reloaded; written chapters are saved.',
+  };
+  const headline = failure.code ? lead[failure.code] : null;
+  return (
+    <div role="alert" className={`text-sm ${className}`}>
+      <p className="font-medium text-error">
+        {headline ?? failure.message}
+        {failure.code === 'ai_not_configured' && (
+          <>
+            {' '}
+            <Link href="/config" className="underline underline-offset-2 hover:opacity-80">
+              Open Config
+            </Link>
+          </>
+        )}
+      </p>
+      {headline && failure.code !== 'ai_not_configured' && (
+        <p className="mt-0.5 break-words text-xs text-muted-foreground">{failure.message}</p>
+      )}
+    </div>
   );
 }

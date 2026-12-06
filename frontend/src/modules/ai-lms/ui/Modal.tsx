@@ -57,14 +57,28 @@ export function AbModal({
     };
   }, [isOpen, onClose]);
 
+  // Declared before the focus effect on purpose: React runs cleanups in declaration order, and the trigger can only
+  // take focus back once the page is no longer inert.
   useEffect(() => {
     if (!isOpen) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const siblings = Array.from(document.body.children).filter((el) => el !== root);
+    siblings.forEach((el) => el.setAttribute('inert', ''));
+    return () => siblings.forEach((el) => el.removeAttribute('inert'));
+    // `mounted`: a modal that starts open renders its portal only after the first pass.
+  }, [isOpen, mounted]);
+
+  useEffect(() => {
+    if (!isOpen || !mounted) return;
     previouslyFocused.current = document.activeElement as HTMLElement | null;
 
     const panel = panelRef.current;
     const focusFirst = () => {
+      // A field marked data-autofocus wins over the first focusable element (usually the close button).
+      const preferred = panel?.querySelector<HTMLElement>('[data-autofocus]');
       const first = panel?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (first ?? panel)?.focus();
+      (preferred ?? first ?? panel)?.focus();
     };
     const raf = requestAnimationFrame(focusFirst);
 
@@ -91,22 +105,14 @@ export function AbModal({
       window.removeEventListener('keydown', onKeyDown);
       previouslyFocused.current?.focus?.();
     };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const root = rootRef.current;
-    const siblings = Array.from(document.body.children).filter((el) => el !== root);
-    siblings.forEach((el) => el.setAttribute('inert', ''));
-    return () => siblings.forEach((el) => el.removeAttribute('inert'));
-  }, [isOpen]);
+  }, [isOpen, mounted]);
 
   if (!mounted || !isOpen) return null;
 
   return createPortal(
     <div
       ref={rootRef}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}

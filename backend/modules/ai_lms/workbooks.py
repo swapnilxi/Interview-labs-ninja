@@ -53,12 +53,17 @@ _SUMMARY_COLUMNS = (
 
 
 class WorkbookError(Exception):
-    """A request the caller can fix. `status_code` and `detail` go straight into the HTTP response."""
+    """A request the caller can fix. `status_code` and `detail` go straight into the HTTP response.
 
-    def __init__(self, status_code: int, detail: str):
+    `code` is set on generation failures so the page can react to the kind of failure, not its wording (the generate
+    endpoints send it as `code`): ai_not_configured, ai_timeout, ai_failed, ai_unusable. A 409 from a generate endpoint
+    is sent as `conflict`. Twin: WorkbookError in fe-apis/lms/workbooks.ts."""
+
+    def __init__(self, status_code: int, detail: str, code: Optional[str] = None):
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail
+        self.code = code
 
 
 # ── Schema ─────────────────────────────────────────────────────────────────────
@@ -493,7 +498,7 @@ def save_outline(
         try:
             content = workbook_gen.normalize_outline(parsed, len(_parts(row)))
         except workbook_gen.GenerationError as err:
-            raise WorkbookError(err.status_code, err.detail) from None
+            raise WorkbookError(err.status_code, err.detail, "ai_unusable") from None
         conn.execute(
             "UPDATE lms_workbooks SET content_json = ?, template_version = template_version + 1, updated_at = ? "
             "WHERE id = ?",
@@ -565,7 +570,7 @@ def save_section(
         try:
             blocks = workbook_gen.normalize_section(parsed, block_prefix)
         except workbook_gen.GenerationError as err:
-            raise WorkbookError(err.status_code, err.detail) from None
+            raise WorkbookError(err.status_code, err.detail, "ai_unusable") from None
         sections[position] = {**section, "status": "ready", "blocks": blocks, "revision": revision + 1}
         conn.execute(
             "UPDATE lms_workbooks SET content_json = ?, updated_at = ? WHERE id = ?",

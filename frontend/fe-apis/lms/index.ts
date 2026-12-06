@@ -6,7 +6,7 @@
 
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getUserFromAuthHeader } from '../_shared/db';
+import { getUserFromAuthHeader, publicUser } from '../_shared/db';
 import {
   getAllClasses,
   getClassByIdOrSlug,
@@ -59,6 +59,7 @@ import * as landingEdit from './landingEdit';
 import { withNeonRead, withNeonSync } from '@/lib/server/neonSync';
 import { buildZip } from './zip';
 import { docxText } from './docxText';
+import { validateCreateClass } from './classFields';
 import { HttpError } from '../todo/_shared';
 import {
   INBOX_DEFAULT_LIMIT,
@@ -119,6 +120,17 @@ export function requireUserId(req: Request): number | NextResponse {
   return user.id;
 }
 
+/** May this caller add lessons to `cls`? The ai_lms:edit permission (role default or a per-user grant), or owning
+ *  the class: the same rule as Python's manual and generated lesson endpoints (router.py). */
+function canAddLessonTo(
+  user: ReturnType<typeof getUserFromAuthHeader>,
+  cls: { owner_id?: unknown }
+): boolean {
+  if (!user) return false;
+  if (publicUser(user).permissions.includes('ai_lms:edit')) return true;
+  return cls.owner_id === user.id;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Classes Handlers
 // ─────────────────────────────────────────────────────────────────────────────
@@ -139,17 +151,23 @@ async function handleCreateClassImpl(req: Request): Promise<NextResponse> {
     const auth = requireUserId(req);
     if (auth instanceof NextResponse) return auth;
     const user = getUserFromAuthHeader(req.headers.get('authorization'));
-    const body = await req.json();
-    if (!body.name || typeof body.name !== 'string') {
-      return NextResponse.json({ detail: 'Name is required' }, { status: 400 });
+    const body = await req.json().catch(() => null);
+    // Same checks, order and texts as router.py handle_create_class (classFields.ts <-> class_fields.py).
+    const [clean, errors] = validateCreateClass(body);
+    if (!clean) {
+      return NextResponse.json(
+        { detail: Object.values(errors)[0], field_errors: errors },
+        { status: 422 }
+      );
     }
     const created = createClass(
-      body.name,
-      body.description || '',
-      body.icon || 'BookmarkIcon',
-      body.ai_context || '',
-      body.accent_color || '',
-      user ? user.id : null
+      clean.name,
+      clean.description,
+      clean.icon || 'BookmarkIcon',
+      clean.ai_context,
+      clean.accent_color,
+      user ? user.id : null,
+      clean.request_id
     );
     return NextResponse.json(created, { status: 201 });
   } catch (err: any) {
@@ -1308,14 +1326,11 @@ async function handleCreateLessonImpl(req: Request): Promise<NextResponse> {
     if (!cls) {
       return NextResponse.json({ detail: 'Class not found' }, { status: 404 });
     }
-    const canEditAll = Boolean(user && EDITOR_ROLES.has(user.role));
-    if (!canEditAll) {
-      if (!user || cls.owner_id !== user.id) {
-        return NextResponse.json(
-          { detail: 'Cannot edit content created by an instructor or admin.' },
-          { status: 403 }
-        );
-      }
+    if (!canAddLessonTo(user, cls)) {
+      return NextResponse.json(
+        { detail: 'Cannot edit content created by an instructor or admin.' },
+        { status: 403 }
+      );
     }
     const created = createLesson({
       class_id: body.class_id,
@@ -1768,19 +1783,55 @@ async function handleGenerateLessonImpl(req: Request): Promise<NextResponse> {
   try {
     const auth = requireUserId(req);
     if (auth instanceof NextResponse) return auth;
+    const user = getUserFromAuthHeader(req.headers.get('authorization'));
     const body = await req.json();
-    const { class_id, subject_id, input_type, content, title: suggestedTitle } = body;
+    const { class_id, subject_id, input_type, placement, title: suggestedTitle } = body;
+    const content = typeof body.content === 'string' ? body.content : '';
 
     if (!class_id || !content) {
       return NextResponse.json({ detail: 'class_id and content are required' }, { status: 400 });
     }
-
-    const cls = getClassByIdOrSlug(class_id);
-    if (!cls) {
-      return NextResponse.json({ detail: 'Class not found' }, { status: 404 });
+    if (placement != null && placement !== 'class' && placement !== 'subject') {
+      return NextResponse.json({ detail: 'placement must be "class" or "subject".' }, { status: 400 });
     }
 
-    const subj = subject_id ? getSubjectByIdOrSlug(class_id, subject_id) : null;
+    // Everything is checked before the provider is called (same order and texts as router.py generate_lesson).
+    const cls = getClassByIdOrSlug(class_id);
+    if (!cls) {
+      return NextResponse.json({ detail: 'Selected class not found.' }, { status: 404 });
+    }
+    if (!canAddLessonTo(user, cls)) {
+      return NextResponse.json(
+        { detail: 'Cannot edit content created by an instructor or admin.' },
+        { status: 403 }
+      );
+    }
+    if (!content.trim()) {
+      return NextResponse.json(
+        { detail: 'Provide a topic, notes or a document to generate from.' },
+        { status: 400 }
+      );
+    }
+
+    // placement "class" = directly under the class; "subject" = under subject_id, which must be in this class.
+    // Omitted = the older behaviour: subject_id if given, else the class's first subject unless it is Other.
+    let subj: Record<string, any> | null = null;
+    if (placement === 'class') {
+      subj = null;
+    } else if (placement === 'subject' || subject_id) {
+      if (!subject_id) {
+        return NextResponse.json({ detail: 'Choose a subject for this lesson.' }, { status: 400 });
+      }
+      subj = getSubjectByIdOrSlug(cls.id as string, subject_id);
+      if (!subj) {
+        return NextResponse.json(
+          { detail: 'Selected subject not found in this class.' },
+          { status: 404 }
+        );
+      }
+    } else if (cls.slug !== 'other') {
+      subj = getSubjectsByClass(cls.id as string)[0] ?? null;
+    }
 
     const titleGuess = suggestedTitle || (content.length < 60 ? content.trim() : 'System Architecture & Mechanics');
 

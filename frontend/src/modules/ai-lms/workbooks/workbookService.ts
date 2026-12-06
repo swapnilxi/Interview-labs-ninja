@@ -10,12 +10,30 @@ import type {
   WorkbookUpdate,
 } from './types';
 
+/** A failed workbook request keeps its JSON body on the error, so a generation failure's `code` reaches the page. */
 async function apiJson<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await apiFetch(path, options);
   if (!response.ok) {
-    throw new LmsRequestError(await parseApiError(response), response.status, {});
+    const copy = response.clone();
+    const message = await parseApiError(response);
+    const body = (await copy.json().catch(() => ({}))) as Record<string, unknown>;
+    throw new LmsRequestError(
+      message,
+      response.status,
+      body && typeof body === 'object' ? body : {}
+    );
   }
   return response.json() as Promise<T>;
+}
+
+/** The kinds of generation failure both servers name (router.py _generation_error / workbookHandlers.ts). */
+export type GenerationFailureCode =
+  'ai_not_configured' | 'ai_timeout' | 'ai_failed' | 'ai_unusable' | 'conflict';
+
+export function failureCode(err: unknown): GenerationFailureCode | null {
+  if (!(err instanceof LmsRequestError)) return null;
+  const code = err.body?.code;
+  return typeof code === 'string' ? (code as GenerationFailureCode) : null;
 }
 
 /** The workbook endpoints (`/api/lms/...`, the same paths in fastapi and nextjs-api mode). */

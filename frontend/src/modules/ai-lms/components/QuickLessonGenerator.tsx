@@ -118,6 +118,7 @@ export default function QuickLessonGenerator({
       const newLesson = await lmsService.generateLesson({
         class_id: classId,
         subject_id: subjectId,
+        placement: subjectId ? 'subject' : 'class',
         input_type: inputType,
         content: finalContent,
       });

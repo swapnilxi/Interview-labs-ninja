@@ -309,8 +309,18 @@ export default function Header() {
     <>
       <header className={`app-header transition-[left] duration-200 ${sidebarMode === 'icon-only' ? 'md:left-[calc(60px+var(--safe-left))]' : 'left-0'}`}>
         <nav className="h-[60px] px-4 sm:px-[1.5rem] xl:px-8 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-3">
-            {/* Phones open the menu from the tab bar's More tab; this toggle is for the md+ sidebar. */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Mobile hamburger (left of logo) — complements the bottom tab bar's More button. */}
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(OPEN_NAV_EVENT))}
+              className="theme-toggle inline-flex md:hidden"
+              aria-label="Open navigation menu"
+              aria-expanded={sidebarOpen}
+            >
+              <Icon name="Bars3Icon" size={20} variant="outline" />
+            </button>
+            {/* Desktop md+ sidebar toggle */}
             <button
               type="button"
               onClick={toggleSidebar}

@@ -152,7 +152,22 @@ async function runAi(prompt: string, maxTokens: number, settings: unknown): Prom
   return extractJsonObjectLenient(await callAi(prompt, maxTokens, settings));
 }
 
-/** The AI's raw answer; provider failures become the same 400/502 texts as router.py's _call_workbook_ai. */
+// A provider error that is a timeout, in either server's wording. Same pattern as _TIMEOUT_RE in router.py.
+const TIMEOUT_RE = /time[d]?[ _-]?out/i;
+
+/** A generate endpoint's failure: the usual {detail}, plus `code` for the kinds the page handles differently (same as
+ *  router.py's _generation_error). Other endpoints keep errorResponse. */
+function generationErrorResponse(err: unknown, fallback: string): NextResponse {
+  if (err instanceof WorkbookError) {
+    const code = err.code ?? (err.status === 409 ? 'conflict' : undefined);
+    return NextResponse.json(code ? { detail: err.detail, code } : { detail: err.detail }, {
+      status: err.status,
+    });
+  }
+  return errorResponse(err, fallback);
+}
+
+/** The AI's raw answer; provider failures become the same 400/502 texts and codes as router.py's _call_workbook_ai. */
 async function callAi(prompt: string, maxTokens: number, settings: unknown): Promise<string> {
   let raw: string;
   try {
@@ -164,11 +179,16 @@ async function callAi(prompt: string, maxTokens: number, settings: unknown): Pro
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (message.includes('No API key configured')) throw new WorkbookError(400, message);
-    throw new WorkbookError(502, `The AI call failed: ${message}`);
+    if (message.includes('No API key configured'))
+      throw new WorkbookError(400, message, 'ai_not_configured');
+    throw new WorkbookError(
+      502,
+      `The AI call failed: ${message}`,
+      TIMEOUT_RE.test(message) ? 'ai_timeout' : 'ai_failed'
+    );
   }
   if (!(raw || '').trim())
-    throw new WorkbookError(502, 'The AI returned an empty answer. Try again.');
+    throw new WorkbookError(502, 'The AI returned an empty answer. Try again.', 'ai_unusable');
   return raw;
 }
 
@@ -192,7 +212,7 @@ const saveOutlineSynced = withNeonSync(
         inWriteDb((db) => saveOutline(db, workbookId, who.id, who.isEditor, parsed, templateVersion))
       );
     } catch (err) {
-      return errorResponse(err, 'Failed to plan the chapters');
+      return generationErrorResponse(err, 'Failed to plan the chapters');
     }
   }
 );
@@ -214,7 +234,7 @@ const saveSectionSynced = withNeonSync(
         )
       );
     } catch (err) {
-      return errorResponse(err, 'Failed to write the chapter');
+      return generationErrorResponse(err, 'Failed to write the chapter');
     }
   }
 );
@@ -230,7 +250,7 @@ async function outlineImpl(req: Request, workbookId: string): Promise<NextRespon
     templateVersion = job.template_version;
     parsed = await runAi(job.prompt, job.max_tokens, settings);
   } catch (err) {
-    return errorResponse(err, 'Failed to plan the chapters');
+    return generationErrorResponse(err, 'Failed to plan the chapters');
   }
   return saveOutlineSynced(new Request(req.url), who, workbookId, parsed, templateVersion);
 }
@@ -252,7 +272,7 @@ async function sectionImpl(
     sectionRevision = job.section_revision;
     parsed = await runAi(job.prompt, job.max_tokens, settings);
   } catch (err) {
-    return errorResponse(err, 'Failed to write the chapter');
+    return generationErrorResponse(err, 'Failed to write the chapter');
   }
   return saveSectionSynced(
     new Request(req.url),

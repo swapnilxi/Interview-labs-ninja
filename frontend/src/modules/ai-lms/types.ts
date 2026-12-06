@@ -273,6 +273,8 @@ export interface ContinueLearningItem {
 export interface GenerateLessonRequest {
   class_id: string;
   subject_id?: string | null;
+  /** 'class' = a lesson directly under the class, 'subject' = under subject_id. Omitted = legacy server default. */
+  placement?: 'class' | 'subject';
   input_type: 'topic' | 'text' | 'file';
   content: string;
   title?: string;

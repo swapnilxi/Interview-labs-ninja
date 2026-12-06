@@ -5,6 +5,7 @@ import html as _html
 import json
 import re
 import sqlite3
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -27,6 +28,18 @@ def slugify(text: str) -> str:
     text = re.sub(r"[^\w\s-]", "", text)
     text = re.sub(r"[\s_-]+", "-", text)
     return text.strip("-") or "item"
+
+
+def class_slug(name: str, fallback: str) -> str:
+    """A new class's URL slug. Twin of classSlug() in fe-apis/lms/db.ts: both must give the same slug for the same
+    name. Accents fold to ASCII ("Café" -> "cafe"), then the rules of slugify() apply to ASCII only, so the two servers
+    agree byte for byte (Python's \\w is Unicode-aware, JavaScript's is not). A name with nothing usable left
+    ("!!!", a name in a non-Latin script) gets `fallback`, the class's own id: unique and stable. Only new classes use
+    this; a stored slug is never changed."""
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").lower()
+    text = re.sub(r"[^a-z0-9 \t\n\r\f\v_-]", "", text)
+    text = re.sub(r"[ \t\n\r\f\v_-]+", "-", text).strip("-")
+    return text or fallback
 
 
 def content_hash(text: Optional[str]) -> str:
@@ -212,6 +225,10 @@ def init_lms_db(conn: Optional[sqlite3.Connection] = None) -> None:
             cursor.execute("ALTER TABLE lms_classes ADD COLUMN ai_context TEXT DEFAULT '';")
         if "order_index" not in class_cols:
             cursor.execute("ALTER TABLE lms_classes ADD COLUMN order_index INTEGER NOT NULL DEFAULT 0;")
+        # The client's id for one "create class" submission: a retry after a lost response returns the first class
+        # instead of making a second one (create_class). Never returned by any endpoint. Mirrored in fe-apis/lms/db.ts.
+        if "create_request_id" not in class_cols:
+            cursor.execute("ALTER TABLE lms_classes ADD COLUMN create_request_id TEXT;")
         # Class landing page: the HTML of classes/<class>/landingpage.html, plus the hash
         # the DB and the file last agreed on (see class_folders.py).
         if "landing_html" not in class_cols:
@@ -226,6 +243,10 @@ def init_lms_db(conn: Optional[sqlite3.Connection] = None) -> None:
         if "owner_id" not in class_cols:
             cursor.execute("ALTER TABLE lms_classes ADD COLUMN owner_id INTEGER DEFAULT NULL;")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_lms_classes_owner_id ON lms_classes(owner_id);")
+        cursor.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_lms_classes_create_request "
+            "ON lms_classes(owner_id, create_request_id) WHERE create_request_id IS NOT NULL;"
+        )
 
         # ── 2. Subjects Table ──────────────────────────────────────────────────
         cursor.execute("""
@@ -577,15 +598,27 @@ def get_class_by_id_or_slug(identifier: str) -> Optional[Dict[str, Any]]:
         return class_data
 
 
-def create_class(name: str, description: Optional[str] = None, icon: Optional[str] = None, ai_context: Optional[str] = None, accent_color: Optional[str] = None, owner_id: Optional[int] = None) -> Dict[str, Any]:
-    """Create a new custom class."""
+def create_class(name: str, description: Optional[str] = None, icon: Optional[str] = None, ai_context: Optional[str] = None, accent_color: Optional[str] = None, owner_id: Optional[int] = None, request_id: Optional[str] = None) -> Dict[str, Any]:
+    """Create a new custom class. With a request_id, repeating the same submission (same owner) returns the class
+    the first one made."""
     clean_name = name.strip()
-    base_slug = slugify(clean_name)
     now_iso = datetime.utcnow().isoformat() + "Z"
     new_id = f"class-{uuid.uuid4().hex[:8]}"
+    base_slug = class_slug(clean_name, new_id)
+
+    def _existing(cursor: sqlite3.Cursor) -> Optional[str]:
+        if not request_id or owner_id is None:
+            return None
+        row = cursor.execute(
+            "SELECT id FROM lms_classes WHERE owner_id = ? AND create_request_id = ?", (owner_id, request_id)
+        ).fetchone()
+        return row[0] if row else None
 
     with _get_conn() as conn:
         cursor = conn.cursor()
+        earlier = _existing(cursor)
+        if earlier:
+            return get_class_by_id_or_slug(earlier)  # type: ignore[return-value]
         # Ensure unique slug
         cursor.execute("SELECT id FROM lms_classes WHERE slug = ?", (base_slug,))
         slug = base_slug
@@ -595,10 +628,17 @@ def create_class(name: str, description: Optional[str] = None, icon: Optional[st
             suffix += 1
             cursor.execute("SELECT id FROM lms_classes WHERE slug = ?", (slug,))
 
-        cursor.execute("""
-            INSERT INTO lms_classes (id, name, slug, description, ai_context, icon, accent_color, is_system, owner_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
-        """, (new_id, clean_name, slug, description or "", ai_context or "", icon or "BookmarkIcon", accent_color or "", owner_id, now_iso, now_iso))
+        try:
+            cursor.execute("""
+                INSERT INTO lms_classes (id, name, slug, description, ai_context, icon, accent_color, is_system, owner_id, create_request_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+            """, (new_id, clean_name, slug, description or "", ai_context or "", icon or "BookmarkIcon", accent_color or "", owner_id, request_id if owner_id is not None else None, now_iso, now_iso))
+        except sqlite3.IntegrityError:
+            # The same submission arrived twice at once: the unique index let the first one in.
+            earlier = _existing(cursor)
+            if earlier:
+                return get_class_by_id_or_slug(earlier)  # type: ignore[return-value]
+            raise
         conn.commit()
 
     return get_class_by_id_or_slug(new_id)  # type: ignore

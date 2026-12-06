@@ -55,10 +55,14 @@ type Row = Record<string, any>;
 export class WorkbookError extends Error {
   status: number;
   detail: string;
-  constructor(status: number, detail: string) {
+  /** Set on generation failures (ai_not_configured, ai_timeout, ai_failed, ai_unusable): the generate endpoints send it
+   *  as `code` so the page reacts to the kind of failure, not its wording. Twin: WorkbookError in workbooks.py. */
+  code?: string;
+  constructor(status: number, detail: string, code?: string) {
     super(detail);
     this.status = status;
     this.detail = detail;
+    this.code = code;
   }
 }
 
@@ -552,7 +556,9 @@ function partsOf(row: Row): string[] {
 }
 
 function asWorkbookError(err: unknown): unknown {
-  return err instanceof gen.GenerationError ? new WorkbookError(err.status, err.detail) : err;
+  return err instanceof gen.GenerationError
+    ? new WorkbookError(err.status, err.detail, 'ai_unusable')
+    : err;
 }
 
 export interface GenerationJob {

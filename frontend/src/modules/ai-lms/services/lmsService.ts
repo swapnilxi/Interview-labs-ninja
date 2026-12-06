@@ -35,6 +35,17 @@ import type {
 /** Response shape from the project module/sublesson generate endpoints -- the freshly
  * generated (or regenerated) lesson, plus the project's full updated detail (plan + lessons)
  * so the caller can refresh in one round trip. */
+
+/** A create request the server refused field by field (422 {detail, field_errors}). */
+export class ClassFieldError extends Error {
+  fieldErrors: Record<string, string>;
+  constructor(message: string, fieldErrors: Record<string, string>) {
+    super(message);
+    this.name = 'ClassFieldError';
+    this.fieldErrors = fieldErrors;
+  }
+}
+
 export interface PlacementSuggestion {
   title: string;
   focus: string;
@@ -75,17 +86,32 @@ export const lmsService = {
     return apiJson<LmsClass>(`/api/lms/classes/${encodeURIComponent(idOrSlug)}`);
   },
 
+  /** Create a class. Pass the same `request_id` when retrying one submission: the server then returns the class
+   *  the first attempt made instead of a second one. A rejected field comes back as ClassFieldError. */
   async createClass(payload: {
     name: string;
     description?: string;
     icon?: string;
     ai_context?: string;
     accent_color?: string;
+    request_id?: string;
   }): Promise<LmsClass> {
-    return apiJson<LmsClass>('/api/lms/classes', {
+    const res = await apiFetch('/api/lms/classes', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    if (res.ok) return (await res.json()) as LmsClass;
+    if (res.status === 422) {
+      const data = await res.json().catch(() => null);
+      if (data && data.field_errors && typeof data.field_errors === 'object') {
+        throw new ClassFieldError(
+          String(data.detail || 'Check the highlighted fields.'),
+          data.field_errors
+        );
+      }
+      throw new Error(typeof data?.detail === 'string' ? data.detail : 'Check the class details.');
+    }
+    throw new Error(await parseApiError(res));
   },
 
   async updateClass(
@@ -585,6 +611,7 @@ export const lmsService = {
       ...aiFields,
       class_id: req.class_id,
       subject_id: req.subject_id || null,
+      ...(req.placement ? { placement: req.placement } : {}),
       input_type: req.input_type,
       content: req.content,
       title: req.title || undefined,

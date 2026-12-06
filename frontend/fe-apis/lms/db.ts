@@ -6,6 +6,7 @@
  */
 
 import crypto from 'crypto';
+import { classSlug } from './classFields';
 import { getSQLiteDatabase } from '../_shared/db';
 import { seedInitialLmsContent } from './seed';
 import { contentHash, recordBackup, refreshLesson } from './classFolders';
@@ -130,6 +131,11 @@ export function ensureLmsTables(): void {
     if (!classCols.some((c) => c.name === 'order_index')) {
       db.exec("ALTER TABLE lms_classes ADD COLUMN order_index INTEGER DEFAULT 0");
     }
+    // The client's id for one "create class" submission, so a retry returns the first class (createClass). Never
+    // returned by any endpoint. Mirrored in backend/modules/ai_lms/db.py.
+    if (!classCols.some((c) => c.name === 'create_request_id')) {
+      db.exec('ALTER TABLE lms_classes ADD COLUMN create_request_id TEXT');
+    }
     // Class landing page: the HTML of classes/<class>/landingpage.html plus the hash the DB
     // and the file last agreed on (see classFolders.ts). Mirrors backend/modules/ai_lms/db.py.
     if (!classCols.some((c) => c.name === 'landing_html')) {
@@ -148,6 +154,11 @@ export function ensureLmsTables(): void {
     if (!classCols.some((c) => c.name === 'owner_id')) {
       db.exec("ALTER TABLE lms_classes ADD COLUMN owner_id INTEGER DEFAULT NULL");
     }
+    // After owner_id exists: one class per (owner, create request).
+    db.exec(
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_lms_classes_create_request ' +
+        'ON lms_classes(owner_id, create_request_id) WHERE create_request_id IS NOT NULL'
+    );
     // Class-folder sync bookkeeping: where this lesson's .html file was last written
     // (relative to the classes folder) and the hash the DB and the file last agreed on.
     const lessonCols = db.prepare('PRAGMA table_info(lms_lessons)').all() as { name: string }[];
@@ -314,20 +325,34 @@ export function getClassByIdOrSlug(idOrSlug: string): Record<string, unknown> | 
   };
 }
 
+/** Create a custom class. With a requestId, repeating the same submission (same owner) returns the class the first
+ *  one made. Values arrive already validated and trimmed (classFields.ts). Mirrors create_class in db.py. */
 export function createClass(
   name: string,
   description: string = '',
   icon: string = 'BookmarkIcon',
   aiContext: string = '',
   accentColor: string = '',
-  ownerId: number | null = null
+  ownerId: number | null = null,
+  requestId: string | null = null
 ): Record<string, unknown> {
   ensureLmsTables();
   const res = getSQLiteDatabase('lab_ninja');
   if (!res) throw new Error('Database unavailable');
   const { db } = res;
 
-  const baseSlug = slugify(name) || 'class';
+  const existing = (): string | null => {
+    if (!requestId || ownerId == null) return null;
+    const row = db
+      .prepare('SELECT id FROM lms_classes WHERE owner_id = ? AND create_request_id = ?')
+      .get(ownerId, requestId) as { id: string } | undefined;
+    return row ? row.id : null;
+  };
+  const earlier = existing();
+  if (earlier) return getClassByIdOrSlug(earlier)!;
+
+  const classId = `class-${crypto.randomBytes(4).toString('hex')}`;
+  const baseSlug = classSlug(name.trim(), classId);
   let slug = baseSlug;
   let counter = 1;
 
@@ -336,13 +361,31 @@ export function createClass(
     counter++;
   }
 
-  const classId = `class-${crypto.randomBytes(4).toString('hex')}`;
   const nowIso = new Date().toISOString();
 
-  db.prepare(`
-    INSERT INTO lms_classes (id, name, slug, description, ai_context, icon, accent_color, is_system, owner_id, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
-  `).run(classId, name.trim(), slug, description.trim(), aiContext.trim(), icon, accentColor.trim(), ownerId, nowIso, nowIso);
+  try {
+    db.prepare(`
+      INSERT INTO lms_classes (id, name, slug, description, ai_context, icon, accent_color, is_system, owner_id, create_request_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+    `).run(
+      classId,
+      name.trim(),
+      slug,
+      description.trim(),
+      aiContext.trim(),
+      icon || 'BookmarkIcon',
+      accentColor.trim(),
+      ownerId,
+      ownerId == null ? null : requestId,
+      nowIso,
+      nowIso
+    );
+  } catch (err) {
+    // The same submission arrived twice at once: the unique index let the first one in.
+    const first = existing();
+    if (first) return getClassByIdOrSlug(first)!;
+    throw err;
+  }
 
   return getClassByIdOrSlug(classId)!;
 }

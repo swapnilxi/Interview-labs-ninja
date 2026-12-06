@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import BackButton from '@/components/ui/BackButton';
 import { useAuth } from '@/contexts/AuthContext';
@@ -17,6 +18,7 @@ import EditSubjectModal from './components/EditSubjectModal';
 import ManualLessonModal from './components/ManualLessonModal';
 import ConfirmDialog from './components/ConfirmDialog';
 import EmptyState from './components/EmptyState';
+import ClassStartPanel from './components/ClassStartPanel';
 import ExportClassButton from './components/ExportClassButton';
 import ClassMembershipButton from './components/ClassMembershipButton';
 import ClassRemindersButton from './components/ClassRemindersButton';
@@ -38,6 +40,7 @@ interface ClassDetailModuleProps {
 }
 
 export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps) {
+  const router = useRouter();
   const { user, canEdit: canEditReal } = useAuth();
   const { isPreviewingAsStudent } = useLmsViewMode();
   const canEdit = canEditReal && !isPreviewingAsStudent;
@@ -177,6 +180,11 @@ export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps)
   const isOtherClass = lmsClass.slug === 'other';
   const subjects = lmsClass.subjects || [];
   const directLessons = lmsClass.direct_lessons || [];
+  // A class with nothing in it yet (one just created lands here) shows its first steps to whoever can add to it.
+  const showStart =
+    canEditClass && !isOtherClass && subjects.length === 0 && directLessons.length === 0;
+  // The start panel already offers these, so the empty subjects list below keeps quiet while it shows.
+  const emptyActions = canEditClass && !showStart;
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-10 px-4 pb-[8rem] pt-[2rem] sm:px-[1.5rem] md:pt-[3rem] lg:px-8">
@@ -315,6 +323,13 @@ export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps)
         </div>
       </header>
 
+      {showStart && (
+        <ClassStartPanel
+          classSlug={lmsClass.slug}
+          onAddSubject={() => setIsSubjectModalOpen(true)}
+        />
+      )}
+
       <LmsVideos scope="class" refId={lmsClass.id} canEdit={canEditClass} />
 
       {/* Normal Classes: Show Subjects Grid */}
@@ -357,12 +372,12 @@ export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps)
               icon="FolderIcon"
               title="No subjects or projects created yet"
               description={`Add a subject to teach concepts, or a project to generate a step-by-step implementation roadmap under ${lmsClass.name}.`}
-              primaryAction={canEditClass ? {
+              primaryAction={emptyActions ? {
                 label: 'Create Subject',
                 onClick: () => setIsSubjectModalOpen(true),
                 icon: 'PlusIcon',
               } : undefined}
-              secondaryAction={canEditClass ? {
+              secondaryAction={emptyActions ? {
                 label: 'Add Project',
                 onClick: () => setIsProjectModalOpen(true),
                 icon: 'CodeBracketSquareIcon',
@@ -463,7 +478,12 @@ export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps)
         isOpen={isProjectModalOpen}
         targetClass={lmsClass}
         onClose={() => setIsProjectModalOpen(false)}
-        onCreated={() => loadClass()}
+        // Open the new project's roadmap directly; without a usable slug, just refresh the class.
+        onCreated={(created) =>
+          created?.slug
+            ? router.push(`/ai-lms/classes/${lmsClass.slug}/${created.slug}`)
+            : loadClass()
+        }
       />
 
       {/* Edit Subject Modal */}

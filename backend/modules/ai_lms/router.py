@@ -9,7 +9,7 @@ import zipfile
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
@@ -21,6 +21,7 @@ from modules.common.rag import index_document as rag_index_document
 from modules.common.rag import index_status as rag_index_status
 from modules.common.rag import retrieve as rag_retrieve
 from . import landing_edit
+from .class_fields import validate_create_class
 from .class_folders import (
     LandingConflict,
     export_class,
@@ -186,12 +187,7 @@ AI_CONTEXT_PROMPT_CHARS = 8_000
 RAG_CHUNK_CHAR_SIZE = 2_000
 RAG_TOP_K = 5
 
-class CreateClassRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=120)
-    description: Optional[str] = Field(default="", max_length=1000)
-    ai_context: Optional[str] = Field(default="", max_length=3000)
-    icon: Optional[str] = Field(default="BookmarkIcon")
-    accent_color: Optional[str] = Field(default="")
+# POST /classes is validated by class_fields.validate_create_class (shared with the Next.js twin), not a model.
 
 
 class UpdateClassRequest(BaseModel):
@@ -291,6 +287,10 @@ class ReorderLessonsRequest(BaseModel):
 class GenerateLessonRequest(AISettings):
     class_id: str
     subject_id: Optional[str] = None
+    # Where the lesson goes. "class" = directly under the class (no subject), "subject" = under subject_id, which
+    # must belong to the class. Omitted = the older behaviour (subject_id if given, else the class's first subject
+    # unless it is the Other class): kept for callers that predate the field. Mirrored in fe-apis/lms/index.ts.
+    placement: Optional[Literal["class", "subject"]] = None
     input_type: str = "topic"  # "topic" | "text" | "file"
     content: str = Field(..., min_length=1)
     title: Optional[str] = None
@@ -379,15 +379,30 @@ async def list_classes() -> List[Dict[str, Any]]:
 
 
 @router.post("/classes", status_code=status.HTTP_201_CREATED)
-async def handle_create_class(payload: CreateClassRequest, user: dict = Depends(get_current_active_user)) -> Dict[str, Any]:
-    """Create a new custom class."""
+async def handle_create_class(request: Request, user: dict = Depends(get_current_active_user)) -> Any:
+    """Create a new custom class.
+
+    The body is checked by class_fields.validate_create_class (twin: fe-apis/lms/classFields.ts) rather than a
+    Pydantic model, so both servers answer a bad request with the same 422 {detail, field_errors}. An optional
+    request_id makes a retried submission return the class the first one created."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    clean, errors = validate_create_class(body)
+    if errors:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": next(iter(errors.values())), "field_errors": errors},
+        )
     return create_class(
-        payload.name,
-        payload.description,
-        payload.icon,
-        payload.ai_context,
-        accent_color=payload.accent_color,
+        clean["name"],
+        clean["description"],
+        clean["icon"] or None,
+        clean["ai_context"],
+        accent_color=clean["accent_color"],
         owner_id=user["id"],
+        request_id=clean["request_id"],
     )
 
 
@@ -1954,15 +1969,36 @@ CRITICAL REQUIREMENTS & CONTRACT:
 
 
 @router.post("/lessons/generate", status_code=status.HTTP_201_CREATED)
-async def generate_lesson(payload: GenerateLessonRequest) -> Dict[str, Any]:
-    """Generate an interactive standalone HTML lesson using the configured AI provider."""
-    # Verify class exists
+async def generate_lesson(
+    payload: GenerateLessonRequest,
+    user: dict = Depends(get_current_active_user),
+) -> Dict[str, Any]:
+    """Generate an interactive standalone HTML lesson using the configured AI provider.
+
+    Everything is checked before the provider is called: the class, who may add to it (the same rule as a manual
+    lesson: ai_lms:edit, or the class's owner) and the placement."""
     cls = get_class_by_id_or_slug(payload.class_id)
     if not cls:
         raise HTTPException(status_code=404, detail="Selected class not found.")
+    if not has_permission(user, "ai_lms:edit") and cls.get("owner_id") != user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot edit content created by an instructor or admin.",
+        )
+    raw_content = payload.content.strip()
+    if not raw_content:
+        raise HTTPException(status_code=400, detail="Provide a topic, notes or a document to generate from.")
 
     subj: Optional[Dict[str, Any]] = None
-    if payload.subject_id:
+    if payload.placement == "class":
+        subj = None
+    elif payload.placement == "subject":
+        if not payload.subject_id:
+            raise HTTPException(status_code=400, detail="Choose a subject for this lesson.")
+        subj = get_subject_by_id_or_slug(cls["id"], payload.subject_id)
+        if not subj:
+            raise HTTPException(status_code=404, detail="Selected subject not found in this class.")
+    elif payload.subject_id:
         # If subject_id is provided, verify it exists under this class
         subj = get_subject_by_id_or_slug(cls["id"], payload.subject_id)
         if not subj:
@@ -1973,7 +2009,6 @@ async def generate_lesson(payload: GenerateLessonRequest) -> Dict[str, Any]:
         if existing_subjs:
             subj = get_subject_by_id_or_slug(cls["id"], existing_subjs[0]["id"])
 
-    raw_content = payload.content.strip()
     suggested_title = payload.title or (
         raw_content[:80].splitlines()[0] if payload.input_type == "topic" else f"Lesson on {raw_content[:40]}..."
     )
@@ -2971,18 +3006,33 @@ def _run_workbook_ai(prompt: str, max_tokens: int, payload: AISettings) -> Any:
     return extract_json_object_lenient(_call_workbook_ai(prompt, max_tokens, payload))
 
 
+# A provider error that is a timeout, in either server's wording ("timed out", "TimeoutError", "UND_ERR_HEADERS_TIMEOUT").
+# Same pattern as TIMEOUT_RE in fe-apis/lms/workbookHandlers.ts.
+_TIMEOUT_RE = re.compile(r"time[d]?[ _-]?out", re.IGNORECASE)
+
+
 def _call_workbook_ai(prompt: str, max_tokens: int, payload: AISettings) -> str:
-    """The AI's raw answer; provider failures become the same 400/502 texts as the Next.js twin."""
+    """The AI's raw answer; provider failures become the same 400/502 texts and codes as the Next.js twin."""
     try:
         raw = call_ai_text(prompt, payload, max_tokens=max_tokens, timeout=_WORKBOOK_AI_TIMEOUT_S)
     except Exception as exc:
         message = str(exc)
         if "No API key configured" in message:
-            raise HTTPException(status_code=400, detail=message)
-        raise HTTPException(status_code=502, detail=f"The AI call failed: {message}")
+            raise workbooks.WorkbookError(400, message, "ai_not_configured")
+        code = "ai_timeout" if _TIMEOUT_RE.search(message) else "ai_failed"
+        raise workbooks.WorkbookError(502, f"The AI call failed: {message}", code)
     if not (raw or "").strip():
-        raise HTTPException(status_code=502, detail="The AI returned an empty answer. Try again.")
+        raise workbooks.WorkbookError(502, "The AI returned an empty answer. Try again.", "ai_unusable")
     return raw
+
+
+def _generation_error(err: workbooks.WorkbookError) -> JSONResponse:
+    """A generate endpoint's failure: the usual {detail}, plus `code` for the kinds the page handles differently."""
+    code = err.code or ("conflict" if err.status_code == 409 else None)
+    body: Dict[str, Any] = {"detail": err.detail}
+    if code:
+        body["code"] = code
+    return JSONResponse(status_code=err.status_code, content=body)
 
 
 @router.post("/workbooks/{workbook_id}/generate/outline")
@@ -2992,13 +3042,10 @@ def generate_workbook_outline(
     is_editor = has_permission(user, "ai_lms:edit")
     try:
         job = workbooks.outline_job(workbook_id, user["id"], is_editor)
-    except workbooks.WorkbookError as err:
-        raise _workbook_http_error(err)
-    parsed = _run_workbook_ai(job["prompt"], job["max_tokens"], payload)
-    try:
+        parsed = _run_workbook_ai(job["prompt"], job["max_tokens"], payload)
         return workbooks.save_outline(workbook_id, user["id"], is_editor, parsed, job["template_version"])
     except workbooks.WorkbookError as err:
-        raise _workbook_http_error(err)
+        return _generation_error(err)
 
 
 @router.post("/workbooks/{workbook_id}/generate/sections/{section_id}")
@@ -3008,15 +3055,12 @@ def generate_workbook_section(
     is_editor = has_permission(user, "ai_lms:edit")
     try:
         job = workbooks.section_job(workbook_id, section_id, user["id"], is_editor)
-    except workbooks.WorkbookError as err:
-        raise _workbook_http_error(err)
-    parsed = _run_workbook_ai(job["prompt"], job["max_tokens"], payload)
-    try:
+        parsed = _run_workbook_ai(job["prompt"], job["max_tokens"], payload)
         return workbooks.save_section(
             workbook_id, section_id, user["id"], is_editor, job["template_version"], parsed, job["section_revision"]
         )
     except workbooks.WorkbookError as err:
-        raise _workbook_http_error(err)
+        return _generation_error(err)
 
 
 
@@ -3083,5 +3127,8 @@ async def explain_workbook_block(
         raise _workbook_http_error(err)
     settings = AISettings(**{k: v for k, v in body.items() if k in AISettings.model_fields})
     # The AI call blocks: run it in the threadpool so the event loop keeps serving other requests.
-    raw = await run_in_threadpool(_call_workbook_ai, job["prompt"], job["max_tokens"], settings)
+    try:
+        raw = await run_in_threadpool(_call_workbook_ai, job["prompt"], job["max_tokens"], settings)
+    except workbooks.WorkbookError as err:
+        raise _workbook_http_error(err)  # plain {detail}, as before and as the Next.js twin's explain
     return {"text": workbook_gen.clean_explanation(raw)}

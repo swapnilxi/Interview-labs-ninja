@@ -1,7 +1,7 @@
 'use client';
 
 import ModuleVideos from './ModuleVideos';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
@@ -14,6 +14,14 @@ import type { LmsClass, LmsLesson, LmsProjectPlanItem, LmsSubject } from '../typ
 import ConfirmDialog from './ConfirmDialog';
 import ContextSummaryPanel from './ContextSummaryPanel';
 import RagIndexPanel from './RagIndexPanel';
+import MoreMenu, { type MoreMenuItem } from './MoreMenu';
+import {
+  flattenPlan,
+  isLessonTarget,
+  isQuestionsModule,
+  roadmapCounts,
+  type FlatItem,
+} from '../utils/projectRoadmap';
 
 interface ProjectDetailModuleProps {
   project: LmsSubject;
@@ -24,47 +32,27 @@ interface ProjectDetailModuleProps {
   onDone: () => void;
 }
 
-/** A flattened, addressable entry in the module/sublesson tree -- lets the "Generate All"
- * walk and the per-item UI share one shape regardless of nesting depth. */
-interface FlatItem {
-  key: string; // "m{i}" or "m{i}s{j}"
-  moduleIndex: number;
-  subIndex: number | null;
-  item: LmsProjectPlanItem;
-  depth: 0 | 1;
-}
-
 type ItemStatus = 'idle' | 'generating' | 'done' | 'error';
 
-function flattenPlan(plan: LmsProjectPlanItem[]): FlatItem[] {
-  const flat: FlatItem[] = [];
-  plan.forEach((mod, i) => {
-    flat.push({ key: `m${i}`, moduleIndex: i, subIndex: null, item: mod, depth: 0 });
-    (mod.sublessons || []).forEach((sub, j) => {
-      flat.push({ key: `m${i}s${j}`, moduleIndex: i, subIndex: j, item: sub, depth: 1 });
-    });
-  });
-  return flat;
-}
-
+/** Shown on a row only while it is being written or after it failed; a ready row shows "Open lesson" instead. */
 function StatusBadge({ status }: { status: ItemStatus }) {
-  const config: Record<ItemStatus, { icon: string; className: string; label: string }> = {
-    idle: { icon: 'MinusCircleIcon', className: 'text-muted-foreground', label: 'Not generated' },
-    generating: {
-      icon: 'ArrowPathIcon',
-      className: 'text-primary animate-spin',
-      label: 'Generating...',
-    },
-    done: { icon: 'CheckCircleIcon', className: 'text-success', label: 'Generated' },
-    error: { icon: 'ExclamationTriangleIcon', className: 'text-destructive', label: 'Failed' },
-  };
-  const { icon, className, label } = config[status];
-  return (
-    <span className="inline-flex items-center gap-1 text-[11px] font-medium" title={label}>
-      <Icon name={icon} size={14} className={className} />
-      <span className={status === 'idle' ? 'text-muted-foreground' : className}>{label}</span>
-    </span>
-  );
+  if (status === 'generating') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+        <Icon name="ArrowPathIcon" size={14} className="animate-spin" />
+        <span>Generating…</span>
+      </span>
+    );
+  }
+  if (status === 'error') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-destructive">
+        <Icon name="ExclamationTriangleIcon" size={14} />
+        <span>Failed</span>
+      </span>
+    );
+  }
+  return null;
 }
 
 interface InsertTarget {
@@ -175,7 +163,7 @@ function InsertGap({
           setSaving(false);
           if (ok) close();
         }}
-        className={`rounded-xl border border-dashed border-primary/40 bg-primary/5 p-3 space-y-2 ${indent ? 'ml-[1.5rem] sm:ml-10' : ''}`}
+        className={`rounded-xl border border-dashed mix-border-primary/40 mix-bg-primary/5 p-3 space-y-2 ${indent ? 'ml-[1.5rem] sm:ml-10' : ''}`}
       >
         <div className="text-[11px] font-semibold text-primary">{active.label}</div>
         <textarea
@@ -351,19 +339,46 @@ export default function ProjectDetailModule({
   const [name, setName] = useState(project.name || '');
   const [description, setDescription] = useState(project.description || '');
   const [isSavingDetails, setIsSavingDetails] = useState(false);
-  const [quickBoxKey, setQuickBoxKey] = useState(0);
+  // "Add to roadmap" composer: one composer at a time (it and "Add question or topic" close each other).
+  const [addOpen, setAddOpen] = useState(false);
+  const addTriggerRef = useRef<HTMLButtonElement>(null);
+  const askTriggerRef = useRef<HTMLButtonElement>(null);
+  const readmeRef = useRef<HTMLTextAreaElement>(null);
+  const [readmeSaved, setReadmeSaved] = useState(false);
   const [isSavingReadme, setIsSavingReadme] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isPlanning, setIsPlanning] = useState(false);
-  const [isGeneratingAll, setIsGeneratingAll] = useState(false);
   const [confirmReplan, setConfirmReplan] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [itemStatus, setItemStatus] = useState<Record<string, ItemStatus>>({});
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  // Why a row's last generation failed, shown on that row next to "Retry lesson".
+  const [itemError, setItemError] = useState<Record<string, string>>({});
+  // The batch run: how many were attempted vs. how many are ready, and the lesson being written now.
+  const [run, setRun] = useState<{
+    total: number;
+    attempted: number;
+    ready: number;
+    failed: number;
+    current: string | null;
+  } | null>(null);
+  const [lastRun, setLastRun] = useState<{ ready: number; failed: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   // "Add question or topic" panel: its own address (?ask=1), so Back closes it and a link opens it.
   const { get: getParam, update: updateParams } = useUrlState();
   const askOpen = getParam('ask') === '1';
+  // "Add project context" on an empty roadmap opens the editor at the README field (?tab=edit&field=readme).
+  const focusField = getParam('field');
+  useEffect(() => {
+    if (mode !== 'edit' || focusField !== 'readme') return;
+    const el = readmeRef.current;
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
+  }, [mode, focusField]);
+  const backToRoadmap = () => {
+    setReadmeSaved(false);
+    onDone();
+  };
   const [topicEdit, setTopicEdit] = useState<{ id: string; title: string; sectionId: string } | null>(null);
   const [topicBusy, setTopicBusy] = useState<string | null>(null);
   const [topicToDelete, setTopicToDelete] = useState<LmsProjectPlanItem | null>(null);
@@ -376,8 +391,14 @@ export default function ProjectDetailModule({
     return map;
   }, [project.lessons]);
 
-  const hasAnyGeneratedLesson = flatItems.some((f) => f.item.lesson_id);
-  const generatedCount = flatItems.filter((f) => f.item.lesson_id).length;
+  const counts = useMemo(() => roadmapCounts(flatItems), [flatItems]);
+  // Lessons a "Replace outline" deletes: every outline lesson except question topics (which are kept), including
+  // the overview lesson of a module that was later split into steps.
+  const replaceableLessons = flatItems.filter(
+    (f) => f.item.lesson_id && f.item.kind !== 'question' && !(f.depth === 0 && isQuestionsModule(f.item))
+  ).length;
+  const savedContext = (project.project_context || '').trim();
+  const busy = isPlanning || Boolean(run);
 
   const lessonHref = (lessonId: string) => {
     const lesson = lessonsById.get(lessonId);
@@ -391,8 +412,6 @@ export default function ProjectDetailModule({
   };
 
   // ── Question topics (rename, move, regenerate, delete; no AI except regenerate) ──
-  const isQuestionsModule = (m: LmsProjectPlanItem) =>
-    m.kind === 'questions' || m.title.trim().toLowerCase() === 'user questions topics';
 
   const saveTopicEdit = async (item: LmsProjectPlanItem, sectionNow: string) => {
     if (!topicEdit || !item.id) return;
@@ -495,6 +514,7 @@ export default function ProjectDetailModule({
         context_source_name: sourceName,
       });
       setReadmeDirty(false);
+      setReadmeSaved(true);
       onReload();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save README.');
@@ -528,6 +548,8 @@ export default function ProjectDetailModule({
     setIsPlanning(true);
     setError(null);
     setItemStatus({});
+    setItemError({});
+    setLastRun(null);
     try {
       await lmsService.planProjectModules(project.id);
       onReload();
@@ -553,6 +575,11 @@ export default function ProjectDetailModule({
   // ── Per-item generation ─────────────────────────────────────────────────
   const generateOne = async (flat: FlatItem): Promise<boolean> => {
     setItemStatus((prev) => ({ ...prev, [flat.key]: 'generating' }));
+    setItemError((prev) => {
+      const next = { ...prev };
+      delete next[flat.key];
+      return next;
+    });
     try {
       if (flat.subIndex === null) {
         await lmsService.generateProjectModule(project.id, flat.moduleIndex);
@@ -563,47 +590,41 @@ export default function ProjectDetailModule({
       return true;
     } catch (err: unknown) {
       setItemStatus((prev) => ({ ...prev, [flat.key]: 'error' }));
-      setError(err instanceof Error ? err.message : `Failed to generate "${flat.item.title}".`);
+      setItemError((prev) => ({
+        ...prev,
+        [flat.key]: err instanceof Error ? err.message : `Could not generate "${flat.item.title}".`,
+      }));
       return false;
     }
   };
 
   const handleGenerateOne = async (flat: FlatItem) => {
     setError(null);
+    setLastRun(null);
     const ok = await generateOne(flat);
     if (ok) onReload();
   };
 
-  // Generate every not-yet-generated module/sublesson in outline order (dependencies flow
-  // module-to-module, so this runs sequentially rather than in parallel). Persists each
-  // lesson as soon as it's done, keeps whatever succeeded, and marks failures without
-  // stopping the rest -- the user can retry a single failed item afterward.
+  // Generate every remaining roadmap lesson in outline order (dependencies flow module-to-module, so this runs
+  // sequentially). Each lesson is saved as soon as it is written; a failure is marked on its row and the run goes on,
+  // so the author can retry just that row afterwards. The targets are exactly the ones counted as "remaining".
   const handleGenerateAll = async () => {
-    // A module that's been broken down is represented by its sublessons, not itself.
-    const targets = flatItems.filter(
-      (f) =>
-        !f.item.lesson_id &&
-        f.item.kind !== 'question' &&
-        !(f.depth === 0 && isQuestionsModule(f.item)) &&
-        !(f.depth === 0 && (f.item.sublessons || []).length > 0)
-    );
-    if (targets.length === 0) return;
+    const targets = counts.remaining;
+    if (targets.length === 0 || busy) return;
 
-    setIsGeneratingAll(true);
     setError(null);
-    setProgress({ done: 0, total: targets.length });
-    let completed = 0;
-    for (const flat of targets) {
-      const ok = await generateOne(flat);
-      completed += 1;
-      setProgress({ done: completed, total: targets.length });
-      if (!ok) {
-        // Keep going -- one failed step shouldn't block the rest of the roadmap.
-        continue;
-      }
+    setLastRun(null);
+    let ready = 0;
+    let failed = 0;
+    setRun({ total: targets.length, attempted: 0, ready, failed, current: targets[0].item.title });
+    for (let i = 0; i < targets.length; i++) {
+      const flat = targets[i];
+      setRun({ total: targets.length, attempted: i, ready, failed, current: flat.item.title });
+      if (await generateOne(flat)) ready += 1;
+      else failed += 1;
     }
-    setIsGeneratingAll(false);
-    setProgress(null);
+    setRun(null);
+    setLastRun({ ready, failed });
     onReload();
   };
 
@@ -837,19 +858,54 @@ export default function ProjectDetailModule({
     );
   };
 
+  const ROW_BTN =
+    'inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-card text-foreground text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors';
+
   const renderItemRow = (flat: FlatItem) => {
     if (flat.item.kind === 'question') return renderQuestionRow(flat);
     const isQuestionsHeader = flat.depth === 0 && isQuestionsModule(flat.item);
+    const target = isLessonTarget(flat);
     const status = statusFor(flat);
+    const rowError = itemError[flat.key];
     const href = flat.item.lesson_id ? lessonHref(flat.item.lesson_id) : null;
-    const isBusy = status === 'generating' || isGeneratingAll || isPlanning;
+    const isBusy = status === 'generating' || busy;
     const canBreakDown =
       flat.depth === 0 && Boolean(flat.item.lesson_id) && (flat.item.sublessons || []).length === 0;
+    const draggable = canEdit && !isBusy;
+
+    // Less common actions sit behind "More": rewriting a ready lesson, breaking a module into steps, and the
+    // overview lesson of a module that is already split into steps (not a roadmap target itself).
+    const more: MoreMenuItem[] = [];
+    if (canEdit && !isQuestionsHeader) {
+      if (flat.item.lesson_id) {
+        more.push({
+          label: 'Regenerate lesson',
+          icon: 'ArrowPathIcon',
+          disabled: isBusy,
+          onSelect: () => handleGenerateOne(flat),
+        });
+      } else if (!target) {
+        more.push({
+          label: 'Generate overview lesson',
+          icon: 'SparklesIcon',
+          disabled: isBusy,
+          onSelect: () => handleGenerateOne(flat),
+        });
+      }
+      if (canBreakDown) {
+        more.push({
+          label: 'Break down into steps',
+          icon: 'Squares2X2Icon',
+          disabled: isBusy,
+          onSelect: () => handleBreakDown(flat.moduleIndex),
+        });
+      }
+    }
 
     return (
       <div
         key={flat.key}
-        draggable={!isBusy}
+        draggable={draggable}
         onDragStart={(e) => {
           e.dataTransfer.effectAllowed = 'move';
           setDragKey(flat.key);
@@ -874,25 +930,34 @@ export default function ProjectDetailModule({
           handleDrop(flat);
         }}
         className={`flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border p-4 transition-colors ${
-          flat.depth === 1 ? 'ml-[1.5rem] sm:ml-10 border-border/60 bg-muted/20' : 'border-border bg-card'
-        } ${dragKey === flat.key ? 'opacity-40' : ''} ${overKey === flat.key ? 'ring-2 ring-primary/50' : ''}`}
+          flat.depth === 1 ? 'ml-[1.5rem] sm:ml-10 border-border mix-bg-muted/20' : 'border-border bg-card'
+        } ${rowError ? 'mix-border-destructive/40' : ''} ${dragKey === flat.key ? 'opacity-40' : ''} ${
+          overKey === flat.key ? 'ring-2 mix-ring-primary/50' : ''
+        }`}
       >
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <span
-            className="cursor-grab active:cursor-grabbing text-muted-foreground/60 hover:text-foreground flex-shrink-0"
-            title="Drag to reorder"
-          >
-            <Icon name="Bars3Icon" size={16} />
-          </span>
-          <span className="tabular-nums text-xs font-bold px-2 py-1 rounded-md bg-muted text-muted-foreground border border-border flex-shrink-0">
+        <div className="flex items-start gap-3 flex-1 min-w-0">
+          {canEdit && (
+            <span
+              className="mt-1 cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground flex-shrink-0"
+              title="Drag to reorder"
+            >
+              <Icon name="Bars3Icon" size={16} />
+            </span>
+          )}
+          <span className="tabular-nums text-xs font-semibold px-2 py-1 rounded-md bg-muted text-muted-foreground flex-shrink-0">
             {flat.depth === 0
               ? String(flat.moduleIndex + 1).padStart(2, '0')
               : `${flat.moduleIndex + 1}.${(flat.subIndex ?? 0) + 1}`}
           </span>
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-foreground truncate">{flat.item.title}</div>
+            <div className="text-sm font-semibold text-foreground break-words">{flat.item.title}</div>
             {flat.item.focus && (
               <div className="text-xs text-muted-foreground line-clamp-1">{flat.item.focus}</div>
+            )}
+            {rowError && (
+              <p className="mt-1 text-xs text-destructive break-words" role="alert">
+                {rowError}
+              </p>
             )}
             <ModuleVideos
               projectId={project.id}
@@ -905,43 +970,29 @@ export default function ProjectDetailModule({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
           {!isQuestionsHeader && <StatusBadge status={status} />}
 
-          {href && (
-            <Link
-              href={href}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors"
-            >
-              <span>Open</span>
+          {href && status !== 'generating' && (
+            <Link href={href} className={ROW_BTN}>
+              <span>Open lesson</span>
               <Icon name="ArrowRightIcon" size={12} />
             </Link>
           )}
 
-          {canEdit && !isQuestionsHeader && (
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => handleGenerateOne(flat)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-card text-foreground text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors"
-          >
-            <Icon name="SparklesIcon" size={12} className="text-primary" />
-            <span>{flat.item.lesson_id ? 'Regenerate' : 'Generate'}</span>
-          </button>
-          )}
-
-          {canEdit && canBreakDown && !isQuestionsHeader && (
+          {canEdit && target && !flat.item.lesson_id && status !== 'generating' && (
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => handleBreakDown(flat.moduleIndex)}
-              title="Break this module down into smaller, sequential sublessons"
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/5 text-indigo-500 text-xs font-medium hover:bg-indigo-500/10 disabled:opacity-50 transition-colors"
+              onClick={() => handleGenerateOne(flat)}
+              className={ROW_BTN}
             >
-              <Icon name="Squares2X2Icon" size={12} />
-              <span>Break Down</span>
+              <Icon name={rowError ? 'ArrowPathIcon' : 'SparklesIcon'} size={12} />
+              <span>{rowError ? 'Retry lesson' : 'Generate lesson'}</span>
             </button>
           )}
+
+          <MoreMenu items={more} label={`More actions for ${flat.item.title}`} />
         </div>
       </div>
     );
@@ -950,7 +1001,10 @@ export default function ProjectDetailModule({
   return (
     <div className="space-y-8">
       {error && (
-        <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3.5 text-xs text-destructive flex items-center justify-between gap-2">
+        <div
+          role="alert"
+          className="rounded-xl border mix-border-destructive/20 mix-bg-destructive/10 p-3.5 text-xs text-destructive flex items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2">
             <Icon name="ExclamationTriangleIcon" size={14} />
             <span>{error}</span>
@@ -958,7 +1012,8 @@ export default function ProjectDetailModule({
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-destructive/70 hover:text-destructive font-bold px-1"
+            aria-label="Dismiss"
+            className="mix-text-destructive/70 hover:text-destructive font-bold px-1"
           >
             ×
           </button>
@@ -975,10 +1030,10 @@ export default function ProjectDetailModule({
               </h3>
               <button
                 type="button"
-                onClick={onDone}
+                onClick={backToRoadmap}
                 className="text-xs font-medium text-muted-foreground hover:text-foreground"
               >
-                Back to modules
+                Back to roadmap
               </button>
             </div>
             <input
@@ -1029,12 +1084,18 @@ export default function ProjectDetailModule({
 
             {
               <>
+                <label htmlFor="project-readme" className="sr-only">
+                  README or project context
+                </label>
                 <textarea
+                  id="project-readme"
+                  ref={readmeRef}
                   rows={8}
                   value={readme}
                   onChange={(e) => {
                     setReadme(e.target.value);
                     setReadmeDirty(true);
+                    setReadmeSaved(false);
                   }}
                   placeholder="Describe the project: goals, tech stack, scope, constraints..."
                   className="w-full px-3.5 py-2.5 rounded-lg border border-indigo-500/30 bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 resize-y placeholder:text-muted-foreground/60"
@@ -1076,6 +1137,18 @@ export default function ProjectDetailModule({
                     )}
                   </div>
 
+                  {readmeSaved && !readmeDirty && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                      Saved.{' '}
+                      <button
+                        type="button"
+                        onClick={backToRoadmap}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Back to roadmap
+                      </button>
+                    </p>
+                  )}
                   <button
                     type="button"
                     disabled={!readmeDirty || isSavingReadme}
@@ -1105,160 +1178,226 @@ export default function ProjectDetailModule({
       )}
 
       {mode === 'modules' && (
-        <>
-          {canEdit &&
-            (askOpen ? (
-              <AddQuestionTopicPanel
-                project={project}
-                onClose={() => updateParams({ ask: null })}
-                onSaved={() => {
-                  setItemStatus({});
-                  onReload();
-                }}
-              />
-            ) : (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => updateParams({ ask: '1' })}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-border bg-card text-sm font-medium text-foreground hover:bg-muted transition-colors"
-                >
-                  <Icon name="QuestionMarkCircleIcon" size={16} />
-                  <span>Add question or topic</span>
-                </button>
-              </div>
-            ))}
-
-          {canEdit && plan.length > 0 && (
-            <section className="space-y-1.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-2">
-                <Icon name="SparklesIcon" size={14} />
-                <span>Quick add & generate</span>
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Paste a finding, note or doc. The AI recommends where it fits in the outline, and
-                clicking a position adds and generates it.
-              </p>
-              <InsertGap
-                key={quickBoxKey}
-                targets={[]}
-                autoOpen={{ label: 'New step', moduleIndex: null, position: plan.length }}
-                onClose={() => setQuickBoxKey((k) => k + 1)}
-                disabled={false}
-                indent={false}
-                onAdd={handleAddStep}
-                onSuggest={handleSuggest}
-              />
-            </section>
-          )}
-
-          {/* Generate Implementation Modules */}
-          <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="font-heading text-lg font-bold text-foreground">
-                Implementation Modules ({plan.length})
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {generatedCount} of {flatItems.length || 0} lessons generated
-              </p>
-            </div>
-            {canEdit && <div className="flex items-center gap-2.5 flex-wrap">
-              {plan.length > 0 && (
-                <button
-                  type="button"
-                  disabled={
-                    isGeneratingAll ||
-                    isPlanning ||
-                    flatItems.every(
-                      (f) =>
-                        f.item.lesson_id ||
-                        f.item.kind === 'question' ||
-                        (f.depth === 0 && isQuestionsModule(f.item)) ||
-                        (f.depth === 0 && (f.item.sublessons || []).length > 0)
-                    )
-                  }
-                  onClick={handleGenerateAll}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-border bg-card text-foreground font-medium text-xs hover:bg-muted disabled:opacity-50 transition-colors shadow-sm"
-                >
-                  <Icon name="BoltIcon" size={14} className="text-primary" />
-                  <span>Generate All Remaining</span>
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={isPlanning || !readme.trim() || readmeDirty}
-                onClick={handleGenerateClick}
-                title={readmeDirty ? 'Save your README changes first' : undefined}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-medium text-xs shadow-sm hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-              >
-                {isPlanning ? (
-                  <>
-                    <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    <span>Planning...</span>
-                  </>
-                ) : (
-                  <>
-                    <Icon name="SparklesIcon" size={14} />
-                    <span>
-                      {plan.length > 0
-                        ? 'Regenerate Module Outline'
-                        : 'Generate Implementation Modules'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>}
-          </section>
-
-          {isGeneratingAll && progress && (
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 flex items-center gap-3">
-              <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <div className="text-xs font-semibold text-foreground">
-                  Generating implementation roadmap... ({progress.done} / {progress.total})
-                </div>
-                <div className="mt-1.5 w-full bg-muted/60 h-1.5 rounded-full overflow-hidden">
+        <section aria-labelledby="roadmap-title" className="space-y-4">
+          {/* Header: progress on the left, the one thing to do next on the right. */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 space-y-1.5">
+              <h2 id="roadmap-title" className="font-heading text-lg font-semibold text-foreground">
+                Implementation roadmap
+              </h2>
+              {plan.length > 0 && counts.total > 0 && (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    {counts.ready === counts.total
+                      ? `All ${counts.total} ${counts.total === 1 ? 'lesson' : 'lessons'} ready`
+                      : `${counts.ready} of ${counts.total} lessons ready`}
+                  </p>
                   <div
-                    className="bg-primary h-full transition-all duration-500 rounded-full"
-                    style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                    className="h-1 w-[12rem] max-w-full overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-label="Lessons ready"
+                    aria-valuemin={0}
+                    aria-valuemax={counts.total}
+                    aria-valuenow={counts.ready}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-500 ${
+                        counts.ready === counts.total ? 'bg-success' : 'bg-primary'
+                      }`}
+                      style={{ width: `${(counts.ready / counts.total) * 100}%` }}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            {canEdit && plan.length > 0 && (
+              <div className="flex flex-col gap-2 sm:items-end">
+                {counts.remaining.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleGenerateAll}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:mix-bg-primary/90 disabled:opacity-50 transition-colors"
+                  >
+                    <Icon name="SparklesIcon" size={15} />
+                    <span>
+                      Generate {counts.remaining.length} remaining{' '}
+                      {counts.remaining.length === 1 ? 'lesson' : 'lessons'}
+                    </span>
+                  </button>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    ref={addTriggerRef}
+                    type="button"
+                    aria-expanded={addOpen}
+                    disabled={busy}
+                    onClick={() => {
+                      if (askOpen) updateParams({ ask: null });
+                      setAddOpen((v) => !v);
+                    }}
+                    className={ROW_BTN}
+                  >
+                    <Icon name="PlusIcon" size={12} />
+                    <span>Add to roadmap</span>
+                  </button>
+                  <button
+                    ref={askTriggerRef}
+                    type="button"
+                    aria-expanded={askOpen}
+                    onClick={() => {
+                      setAddOpen(false);
+                      updateParams({ ask: askOpen ? null : '1' });
+                    }}
+                    className={ROW_BTN}
+                  >
+                    <Icon name="QuestionMarkCircleIcon" size={12} />
+                    <span>Add question or topic</span>
+                  </button>
+                  <MoreMenu
+                    size="md"
+                    label="More roadmap actions"
+                    items={[
+                      {
+                        label: 'Replace outline…',
+                        icon: 'ArrowPathIcon',
+                        destructive: true,
+                        disabled: busy || !savedContext,
+                        onSelect: handleGenerateClick,
+                      },
+                    ]}
                   />
                 </div>
               </div>
-            </div>
+            )}
+          </div>
+
+          {/* What is happening now, or how the last run went. */}
+          <div aria-live="polite" className="empty:hidden">
+            {isPlanning && (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                Planning module outline…
+              </p>
+            )}
+            {run && (
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span className="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                <span>
+                  Writing lesson {run.attempted + 1} of {run.total}:{' '}
+                  <span className="font-medium text-foreground">{run.current}</span>
+                </span>
+                <span>
+                  · {run.ready} ready{run.failed > 0 ? `, ${run.failed} failed` : ''}
+                </span>
+              </p>
+            )}
+            {!run && lastRun && (
+              <p className={`text-xs ${lastRun.failed ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {lastRun.ready} {lastRun.ready === 1 ? 'lesson' : 'lessons'} written
+                {lastRun.failed > 0
+                  ? `, ${lastRun.failed} failed. Use Retry lesson on the marked ${lastRun.failed === 1 ? 'row' : 'rows'}.`
+                  : '.'}
+              </p>
+            )}
+          </div>
+
+          {/* One composer at a time, directly under the toolbar. */}
+          {canEdit && askOpen && (
+            <AddQuestionTopicPanel
+              project={project}
+              onClose={() => {
+                updateParams({ ask: null });
+                requestAnimationFrame(() => askTriggerRef.current?.focus());
+              }}
+              onSaved={() => {
+                setItemStatus({});
+                onReload();
+              }}
+            />
+          )}
+          {canEdit && addOpen && !askOpen && (
+            <InsertGap
+              targets={[]}
+              autoOpen={{ label: 'Add to roadmap', moduleIndex: null, position: plan.length }}
+              onClose={() => {
+                setAddOpen(false);
+                requestAnimationFrame(() => addTriggerRef.current?.focus());
+              }}
+              disabled={busy}
+              indent={false}
+              onAdd={handleAddStep}
+              onSuggest={handleSuggest}
+            />
           )}
 
           {plan.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              {!canEdit
-                ? 'No implementation modules have been added to this project yet.'
-                : readme.trim()
-                ? 'No implementation modules yet -- click "Generate Implementation Modules" above to have the AI plan them from your README.'
-                : 'Add a README / project context above, then generate implementation modules.'}
+            <div className="rounded-xl border border-dashed border-border p-8 text-center space-y-3">
+              {!canEdit ? (
+                <p className="text-sm text-muted-foreground">This roadmap is being prepared.</p>
+              ) : savedContext ? (
+                <>
+                  <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                    The AI reads your project context and plans the list of modules. You review it
+                    here, then generate the lessons.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={isPlanning}
+                    onClick={handleGenerateClick}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:mix-bg-primary/90 disabled:opacity-50 transition-colors"
+                  >
+                    <Icon name="SparklesIcon" size={15} />
+                    <span>{isPlanning ? 'Planning…' : 'Generate module outline'}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                    The outline is planned from the project&rsquo;s README or context. Add it first.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => updateParams({ tab: 'edit', field: 'readme' })}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:mix-bg-primary/90 transition-colors"
+                  >
+                    <Icon name="DocumentTextIcon" size={15} />
+                    <span>Add project context</span>
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-1">
-              {canEdit && <InsertGap
-                targets={[{ label: 'Add module', moduleIndex: null, position: 0 }]}
-                disabled={isGeneratingAll || isPlanning}
-                indent={false}
-                onAdd={handleAddStep}
-                onSuggest={handleSuggest}
-              />}
+              {canEdit && (
+                <InsertGap
+                  targets={[{ label: 'Add module', moduleIndex: null, position: 0 }]}
+                  disabled={busy}
+                  indent={false}
+                  onAdd={handleAddStep}
+                  onSuggest={handleSuggest}
+                />
+              )}
               {flatItems.map((flat) => (
                 <React.Fragment key={flat.key}>
                   {renderItemRow(flat)}
-                  {canEdit && <InsertGap
-                    targets={gapTargetsAfter(flat)}
-                    disabled={isGeneratingAll || isPlanning}
-                    indent={flat.depth === 1}
-                    onAdd={handleAddStep}
-                    onSuggest={handleSuggest}
-                  />}
+                  {canEdit ? (
+                    <InsertGap
+                      targets={gapTargetsAfter(flat)}
+                      disabled={busy}
+                      indent={flat.depth === 1}
+                      onAdd={handleAddStep}
+                      onSuggest={handleSuggest}
+                    />
+                  ) : (
+                    <div className="h-2" />
+                  )}
                 </React.Fragment>
               ))}
             </div>
           )}
-        </>
+        </section>
       )}
 
       <ConfirmDialog
@@ -1273,9 +1412,9 @@ export default function ProjectDetailModule({
 
       <ConfirmDialog
         isOpen={confirmReplan}
-        title="Regenerate Module Outline"
-        message="This replaces the current module outline and deletes every module/sublesson lesson already generated from it. Question topics and their lessons are kept in User Questions Topics. This can't be undone."
-        confirmLabel="Regenerate Outline"
+        title="Replace module outline"
+        message={`This plans a new outline from the project context and deletes the current one with its ${replaceableLessons} generated ${replaceableLessons === 1 ? 'lesson' : 'lessons'} (modules and steps). Question topics and their lessons are kept in User Questions Topics. This can't be undone.`}
+        confirmLabel="Replace outline"
         isDestructive
         onConfirm={() => {
           setConfirmReplan(false);

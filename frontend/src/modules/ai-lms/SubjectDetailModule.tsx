@@ -1,7 +1,7 @@
 'use client';
 
 import LmsVideos from './components/LmsVideos';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import BackButton from '@/components/ui/BackButton';
@@ -49,8 +49,14 @@ export default function SubjectDetailModule({ classSlug, subjectSlug }: SubjectD
   const [lessonToEdit, setLessonToEdit] = useState<LmsLesson | null>(null);
   const [lessonToDelete, setLessonToDelete] = useState<LmsLesson | null>(null);
 
+  // Which page the data on screen belongs to. Only the first load of a page shows the skeleton: a refresh after an
+  // edit or a generation keeps the page mounted, so the project view keeps its row errors and run summary.
+  const loadedFor = useRef<string | null>(null);
+
   const loadSubject = useCallback(async () => {
-    setLoading(true);
+    const pageKey = `${classSlug}/${subjectSlug}`;
+    const firstLoad = loadedFor.current !== pageKey;
+    if (firstLoad) setLoading(true);
     setError(null);
     try {
       const data = await lmsService.getSubject(classSlug, subjectSlug);
@@ -62,8 +68,11 @@ export default function SubjectDetailModule({ classSlug, subjectSlug }: SubjectD
         setLmsClass(cls);
       }
       setLessons(data.lessons || []);
+      loadedFor.current = pageKey;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Subject not found.');
+      // A failed refresh keeps what is on screen; only a page that never loaded shows the error.
+      if (firstLoad) setError(err instanceof Error ? err.message : 'Subject not found.');
+      else console.warn('[ai-lms] refresh failed', err);
     } finally {
       setLoading(false);
     }
@@ -180,10 +189,6 @@ export default function SubjectDetailModule({ classSlug, subjectSlug }: SubjectD
               <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">
                 {subject.description || 'AI-generated implementation modules for this project.'}
               </p>
-              <div className="text-xs font-semibold pt-1" style={{ color: subjectAccent }}>
-                {(subject.project_plan || []).length}{' '}
-                {(subject.project_plan || []).length === 1 ? 'module' : 'modules'} planned
-              </div>
             </div>
 
             {canEdit && <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">

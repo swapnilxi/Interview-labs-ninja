@@ -16,6 +16,9 @@ interface GenerateLessonFormProps {
   onSuccess?: (createdLesson: LmsLesson) => void;
 }
 
+/** The destination value meaning "a lesson directly under the class, no subject". */
+const CLASS_LESSON = '__class__';
+
 const GENERATION_STEPS = [
   'Analyzing learning material & extracting concepts...',
   'Architecting curriculum & technical mental models...',
@@ -35,6 +38,8 @@ export default function GenerateLessonForm({
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [subjects, setSubjects] = useState<LmsSubject[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [subjectsLoading, setSubjectsLoading] = useState(false);
+  const [subjectsError, setSubjectsError] = useState<string | null>(null);
 
   const [contentInput, setContentInput] = useState('');
   const [uploadedFile, setUploadedFile] = useState<{
@@ -81,35 +86,47 @@ export default function GenerateLessonForm({
   }, [initialClassSlug]);
 
   // Load subjects when selected class changes
+  // The destination is either a subject id or CLASS_LESSON. A class with no subjects yet (a brand-new class) and the
+  // Other class default to a class lesson, so the first lesson never needs a subject first.
   useEffect(() => {
+    setSubjects([]);
+    setSubjectsError(null);
     if (!selectedClassId) {
-      setSubjects([]);
       setSelectedSubjectId('');
       return;
     }
+    // Switching classes quickly must not let the previous class's list land on the new one.
+    let cancelled = false;
+    setSelectedSubjectId('');
+    setSubjectsLoading(true);
 
-    async function loadSubjects() {
+    (async () => {
       try {
         const subjList = await lmsService.getSubjects(selectedClassId);
+        if (cancelled) return;
         setSubjects(subjList);
-
-        if (initialSubjectSlug) {
-          const match = subjList.find(
-            (s) => s.slug === initialSubjectSlug || s.id === initialSubjectSlug
-          );
-          if (match) setSelectedSubjectId(match.id);
-          else if (subjList.length > 0) setSelectedSubjectId(subjList[0].id);
-          else setSelectedSubjectId('');
-        } else if (subjList.length > 0) {
-          setSelectedSubjectId(subjList[0].id);
-        } else {
-          setSelectedSubjectId('');
-        }
+        const isOther = classes.find((c) => c.id === selectedClassId)?.slug === 'other';
+        const match = initialSubjectSlug
+          ? subjList.find((s) => s.slug === initialSubjectSlug || s.id === initialSubjectSlug)
+          : undefined;
+        if (match) setSelectedSubjectId(match.id);
+        else if (subjList.length > 0 && !isOther) setSelectedSubjectId(subjList[0].id);
+        else setSelectedSubjectId(CLASS_LESSON);
       } catch (err) {
-        console.error('Failed to load subjects', err);
+        if (cancelled) return;
+        setSubjectsError(
+          err instanceof Error ? err.message : 'Could not load this class’s subjects.'
+        );
+        setSelectedSubjectId(CLASS_LESSON);
+      } finally {
+        if (!cancelled) setSubjectsLoading(false);
       }
-    }
-    loadSubjects();
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // `classes` is read only to know whether this is the Other class; it is loaded before any class is selected.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClassId, initialSubjectSlug]);
 
   // Handle generation progress animation
@@ -133,6 +150,15 @@ export default function GenerateLessonForm({
   const selectedClass = classes.find((c) => c.id === selectedClassId) || null;
   const selectedSubject = subjects.find((s) => s.id === selectedSubjectId) || null;
   const isOtherClass = selectedClass?.slug === 'other';
+  const isClassLesson = selectedSubjectId === CLASS_LESSON;
+  // Where the lesson will be saved, shown next to the Generate button.
+  const placementLabel = selectedClass
+    ? isClassLesson
+      ? `${selectedClass.name} · class lesson`
+      : selectedSubject
+        ? `${selectedClass.name} › ${selectedSubject.name}`
+        : null
+    : null;
 
   const handleClassUpdated = (updated: LmsClass) => {
     setClasses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -175,8 +201,8 @@ export default function GenerateLessonForm({
       setError('Please select a Class.');
       return;
     }
-    if (!isOtherClass && !selectedSubjectId) {
-      setError('Please select a Target Subject.');
+    if (subjectsLoading || (!isClassLesson && !selectedSubject)) {
+      setError('Choose where to save the lesson.');
       return;
     }
 
@@ -201,7 +227,8 @@ export default function GenerateLessonForm({
     try {
       const lesson = await lmsService.generateLesson({
         class_id: selectedClassId,
-        subject_id: selectedSubjectId || undefined,
+        subject_id: isClassLesson ? undefined : selectedSubjectId,
+        placement: isClassLesson ? 'class' : 'subject',
         input_type: inputType,
         content,
         title: customTitle.trim() || undefined,
@@ -293,8 +320,11 @@ export default function GenerateLessonForm({
             {/* Subject Selection */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold text-foreground uppercase tracking-wider">
-                  Subject {isOtherClass ? '(Optional for Other)' : '*'}
+                <label
+                  htmlFor="generate-lesson-destination"
+                  className="text-xs font-bold text-foreground uppercase tracking-wider"
+                >
+                  Save to
                 </label>
                 {selectedClass && !isOtherClass && (
                   <button
@@ -308,28 +338,43 @@ export default function GenerateLessonForm({
                 )}
               </div>
 
-              {isOtherClass ? (
-                <div className="px-3.5 py-2.5 rounded-xl border border-dashed border-border bg-muted/30 text-xs text-muted-foreground flex items-center gap-2">
-                  <Icon name="FolderIcon" size={15} />
-                  <span>Other class organizes lessons directly without a subject</span>
-                </div>
+              <select
+                id="generate-lesson-destination"
+                value={selectedSubjectId}
+                onChange={(e) => setSelectedSubjectId(e.target.value)}
+                disabled={isGenerating || subjectsLoading || !selectedClass}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+              >
+                {subjectsLoading && <option value="">Loading subjects…</option>}
+                {!subjectsLoading && (
+                  <>
+                    <option value={CLASS_LESSON}>Class lesson (no subject)</option>
+                    {subjects.length > 0 && (
+                      <optgroup label="Subjects">
+                        {subjects.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.lesson_count} lessons)
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </>
+                )}
+              </select>
+              {subjectsError ? (
+                <p className="mt-1.5 text-[11px] text-rose-500">
+                  {subjectsError} You can still save it as a class lesson.
+                </p>
               ) : (
-                <select
-                  value={selectedSubjectId}
-                  onChange={(e) => setSelectedSubjectId(e.target.value)}
-                  disabled={isGenerating || subjects.length === 0}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
-                >
-                  {subjects.length === 0 ? (
-                    <option value="">No subjects yet — click &ldquo;+ New Subject&rdquo;</option>
-                  ) : (
-                    subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.lesson_count} lessons)
-                      </option>
-                    ))
-                  )}
-                </select>
+                !subjectsLoading &&
+                subjects.length === 0 &&
+                selectedClass &&
+                !isOtherClass && (
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    No subjects yet. The lesson will sit directly in the class; add a subject any
+                    time.
+                  </p>
+                )
               )}
             </div>
           </div>
@@ -426,9 +471,9 @@ export default function GenerateLessonForm({
                   </div>
                 ) : (
                   <div className="rounded-lg bg-card/50 border border-dashed border-border p-3 flex items-center justify-center text-[11px] text-muted-foreground text-center">
-                    {isOtherClass
-                      ? 'Lessons generated directly under Other class'
-                      : 'Select a subject to view its module context'}
+                    {isClassLesson
+                      ? 'Saved directly in the class, using the class directives only'
+                      : 'Select a subject to view its context'}
                   </div>
                 )}
               </div>
@@ -556,10 +601,19 @@ export default function GenerateLessonForm({
           )}
 
           {/* Submit Action */}
-          <div className="pt-4 flex items-center justify-end">
+          <div className="pt-4 flex flex-col-reverse gap-3 md:flex-row md:items-center md:justify-between">
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {placementLabel ? (
+                <>
+                  Saves to <span className="font-medium text-foreground">{placementLabel}</span>
+                </>
+              ) : (
+                'Choose where to save the lesson'
+              )}
+            </p>
             <button
               type="submit"
-              disabled={isGenerating || isUploadingFile}
+              disabled={isGenerating || isUploadingFile || subjectsLoading || !placementLabel}
               className="w-full md:w-auto px-8 py-3.5 rounded-xl bg-primary text-primary-foreground font-medium text-sm shadow-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-102 flex items-center justify-center gap-2"
             >
               <Icon name="SparklesIcon" size={18} />
