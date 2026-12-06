@@ -194,7 +194,7 @@ function ScrollableAppGrid({
       </div>
       {scrollable && (
         <span aria-hidden="true" className={`app-scroll-hint ${showHint ? 'is-visible' : ''}`}>
-          <Icon name="ChevronRightIcon" size={14} variant="outline" />
+          <Icon name="ChevronRightIcon" size={12} variant="outline" />
         </span>
       )}
     </div>
@@ -487,7 +487,7 @@ export default function Sidebar({
             aria-label={`${open ? 'Collapse' : 'Expand'} ${label} sub-menu`}
             className="rail-chevron"
           >
-            <Icon name="ChevronDownIcon" size={10} variant="solid" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+            <Icon name="ChevronDownIcon" size={11} variant="outline" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
         </div>
         {open && (
