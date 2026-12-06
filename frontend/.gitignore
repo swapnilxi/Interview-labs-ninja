@@ -1,7 +1,7 @@
 # Node modules
 node_modules/
 package-lock.json
-!/framecraft/package-lock.json
+!/src/modules/framecraft/package-lock.json
 
 # Next.js build output
 .next/

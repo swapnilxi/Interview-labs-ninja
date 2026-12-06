@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Header from '@/components/common/Header';
-import FramecraftStudio from './FramecraftStudio';
+import FramecraftStudio from '@/modules/framecraft/FramecraftStudio';
 
 export const metadata: Metadata = {
   title: 'Video Generator — Lab Ninja',

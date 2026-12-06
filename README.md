@@ -39,7 +39,7 @@ require `ALLOW_SERVER_KEYS=1` to enable shared server keys.
 The embedded studio uses the signed-in user's session for `POST /api/framecraft`.
 Framecraft's filesystem-based tools (Brand Factory, Research, Asset Finder,
 Creative Styles, and Video Editor) remain available through the standalone
-Framecraft server. See the [Framecraft README](frontend/framecraft/README.md)
+Framecraft server. See the [Framecraft README](frontend/src/modules/framecraft/README.md)
 for its local setup.
 
 ## Backend Core Components

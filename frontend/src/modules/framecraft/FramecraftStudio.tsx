@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { getToken } from '@/lib/auth/tokenStore';
-import { mountStudio } from '../../../framecraft/browser/mount.js';
+import { mountStudio } from './browser/mount.js';
 
 export default function FramecraftStudio() {
   const host = useRef<HTMLDivElement>(null);
