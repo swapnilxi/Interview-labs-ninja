@@ -19,7 +19,7 @@ export function studioMarkup() {
 <div class="studio-layout">
 <aside class="sidebar">
   <div class="brand"><span class="brand-icon">${icon('clapperboard')}</span><span>Framecraft<small>VIDEO STUDIO</small></span></div>
-  <nav aria-label="Workspace"><button class="nav active" id="studio-tab">${icon('panels-top-left')} Studio</button><button class="nav" id="script-tab">Script</button><button class="nav" id="audio-tab">${icon('volume-2')} Audio</button><button class="nav" id="brand-tab" hidden>Brand Factory</button><button class="nav" id="research-tab" hidden>Research</button><button class="nav" id="assets-tab" hidden>Asset Finder</button><button class="nav" id="styles-tab" hidden>Creative Styles</button><button class="nav" id="footage-tab" hidden>Video Editor</button><button class="nav" id="settings-tab">${icon('settings-2')} Settings</button></nav>
+  <nav aria-label="Workspace"><button class="nav active" id="studio-tab">${icon('panels-top-left')} Studio</button><button class="nav" id="script-tab">Script</button><button class="nav" id="library-tab">Library</button><button class="nav" id="audio-tab">${icon('volume-2')} Audio</button><button class="nav" id="brand-tab" hidden>Brand Factory</button><button class="nav" id="research-tab" hidden>Research</button><button class="nav" id="assets-tab" hidden>Asset Finder</button><button class="nav" id="styles-tab" hidden>Creative Styles</button><button class="nav" id="footage-tab" hidden>Video Editor</button><button class="nav" id="settings-tab">${icon('settings-2')} Settings</button></nav>
   <div class="sidebar-foot"><span class="avatar">F</span><span>My workspace<small>Local projects</small></span></div>
 </aside>
 <main>
@@ -203,6 +203,16 @@ export function studioMarkup() {
       <button class="text-button" id="script-assets" type="button" hidden>Find assets for this script</button>
       <p id="script-status" class="status" role="status" hidden></p>
     </section>
+  </div>
+  <div class="page settings" id="library" hidden>
+    <div class="page-head"><div><h1>Video Library</h1><p>Connect the video output folder you use in your IDE. Exports will save a playable copy there.</p></div></div>
+    <div class="scene-tools">
+      <button id="library-choose" type="button" class="button secondary">Connect folder</button>
+      <button id="library-refresh" type="button" class="button secondary" disabled>Refresh</button>
+    </div>
+    <p id="library-status" class="mode-hint" role="status"></p>
+    <video id="library-preview" class="library-preview" controls playsinline hidden></video>
+    <ul id="library-videos" class="library-videos"></ul>
   </div>
   <div class="page settings" id="audio" hidden>
     <div class="page-head"><div><h1>Script to audio</h1><p>Generate a voiceover from up to 6,000 characters and download it as a WAV file.</p></div></div>

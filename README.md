@@ -38,6 +38,13 @@ to use the server key. On Vercel, set `SARVAM_API_KEY` and `ALLOW_SERVER_KEYS=1`
 for the deployment environment. Users can also enter their own provider key in
 Framecraft Settings.
 
+In **Library**, choose **Connect folder** in desktop Chrome or Edge and select
+the same output directory you use in your IDE. Library shows videos in that
+directory and its immediate project folders. Exports save a playable video in
+the connected folder and still download the project ZIP. Use **Refresh** after
+adding, renaming, or removing files in the IDE. Deleting from Library deletes
+the selected file from disk. Connect the folder again after reopening the studio.
+
 The embedded studio uses the signed-in user's session for `POST /api/framecraft`.
 Framecraft's filesystem-based tools (Brand Factory, Research, Asset Finder,
 Creative Styles, and Video Editor) remain available through the standalone

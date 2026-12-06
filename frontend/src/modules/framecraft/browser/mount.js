@@ -10,6 +10,7 @@ import {mountEditor} from './editor.js';
 import {mountImageShelf} from './image-shelf.js';
 import {mountAssetFinder} from './asset-finder.js';
 import {mountReferenceLibrary} from './reference-library.js';
+import {mountVideoLibrary} from './video-library.js';
 import {packageProject} from './project-export.js';
 import {creationModes,icon,options,studioMarkup} from './view.js';
 
@@ -28,15 +29,17 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
 
   const $=id=>shadow.getElementById(id);
   const canvas=$('canvas');
+  const library=mountVideoLibrary($,lifetime.signal);
   let story=structuredClone(sample), audio=[], reference=null, referenceLoad=0, readingReference=false, time=0, isSample=true;
   let playing=false, animation, player, activeScene=-1, muted=false, locked=false;
 
   function tab(page='studio') {
-    for (const id of ['studio','script','audio','settings','brand','research','assets','styles','internet','footage']) {
+    for (const id of ['studio','script','library','audio','settings','brand','research','assets','styles','internet','footage']) {
       $(id).hidden=id!==page;
       $(id+'-tab')?.classList.toggle('active',id===page);
     }
     $('breadcrumb').textContent=({brand:'Brand Factory',styles:'Creative Styles',internet:'Internet Access',footage:'Video Editor',assets:'Asset Finder'})[page]||page[0].toUpperCase()+page.slice(1);
+    if(page!=='library')library.close();
     if(page!=='audio')$('audio-preview').pause();
     if(page!=='research')$('reference-library-preview').pause();
     if(page!=='footage') {
@@ -46,6 +49,7 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
   $('studio-tab').onclick=()=>tab();
   $('script-tab').onclick=()=>{if(!locked){pause();tab('script');}};
   $('assets-tab').onclick=()=>{if(!locked){pause();tab('assets');assetFinder.open();}};
+  $('library-tab').onclick=()=>{if(!locked){pause();tab('library');library.open();}};
   $('audio-tab').onclick=()=>{if(!locked){pause();tab('audio');}};
   $('settings-tab').onclick=()=>{if(!locked){pause();tab('settings');}};
   for(const page of ['brand','research','styles','footage']){
@@ -521,7 +525,13 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
       const result=await record(canvas,story,audio,elapsed=>status('export-status','Rendering '+Math.floor(elapsed/duration()*100)+'%. Keep this tab visible.'),{signal:lifetime.signal,includeSound:true});
       status('export-status','Packaging video and project files…');
       const project=await packageProject(story,{...result,hasNarration:audio.some(Boolean)},{signal:lifetime.signal});
-      download(project.blob,project.name+'.zip');status('export-status','Project ZIP downloaded. Unzip it to open video.html.');
+      download(project.blob,project.name+'.zip');
+      try {
+        const saved=await library.save({...result,name:project.name});
+        status('export-status',saved?'Project ZIP downloaded and video saved to Library.':'Project ZIP downloaded. Unzip it to open video.html.');
+      } catch(error) {
+        status('export-status','Project ZIP downloaded. Could not save to Library: '+error.message,true);
+      }
     } catch(error){status('export-status',error.message,true);}
     finally{busy(false);draw(0);}
   };
