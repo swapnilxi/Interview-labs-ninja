@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import AiError from '@/modules/labs/common/AiError';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { LmsRequestError } from '../services/lmsService';
 import ChapterPreview from './ChapterPreview';
 import { sectionStats, type ProgressState, type Stats } from './progress';
 import { workbookService } from './workbookService';
@@ -28,6 +29,7 @@ export default function ChaptersPanel({
   onChange,
   learnerState,
   onOpen,
+  finish,
 }: {
   workbook: WorkbookDetail;
   onChange: (next: WorkbookDetail) => void;
@@ -35,20 +37,31 @@ export default function ChaptersPanel({
   learnerState: ProgressState | null;
   /** Open a written chapter to work through it; absent when the workbook cannot be used yet. */
   onOpen?: (sectionId: string) => void;
+  finish?: { label: string; busy: boolean; onClick: () => void };
 }) {
   const [run, setRun] = useState<Run | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [confirmReplan, setConfirmReplan] = useState(false);
+  const [rewriteId, setRewriteId] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
   const stopRef = useRef(false);
+  const activeRun = useRef(false);
+  const activeSection = useRef<string | null>(null);
+  const [failedSection, setFailedSection] = useState<string | null>(null);
 
   const sections = workbook.content?.sections ?? [];
   const written = sections.filter((s) => s.status === 'ready').length;
   const pending = sections.length - written;
   const canGenerate = workbook.can_edit && workbook.status !== 'published';
+  const needsReplan = workbook.content?.needs_replan === true;
   const running = run !== null;
 
-  // Leaving mid-run loses only the chapter being written, but say so.
+  useEffect(() => () => {
+    stopRef.current = true;
+  }, []);
+
+  // The server saves chapters individually. Keep the author informed before leaving a batch.
   useEffect(() => {
     if (!running) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -61,6 +74,7 @@ export default function ChaptersPanel({
     let current = from;
     for (let i = 0; i < ids.length; i++) {
       if (stopRef.current) break;
+      activeSection.current = ids[i];
       const section = current.content?.sections.find((s) => s.id === ids[i]);
       setRun({ label: section?.title || 'Chapter', sectionId: ids[i], done: i, total: ids.length });
       current = await workbookService.generateSection(current.id, ids[i]);
@@ -69,18 +83,19 @@ export default function ChaptersPanel({
   };
 
   const start = async (task: 'plan' | 'remaining' | string) => {
+    if (activeRun.current) return;
+    activeRun.current = true;
+    activeSection.current = null;
     stopRef.current = false;
+    setPaused(false);
     setError(null);
+    setFailedSection(null);
     try {
       if (task === 'plan') {
         setRun({ label: 'Planning the chapters', done: 0, total: 0 });
         const planned = await workbookService.generateOutline(workbook.id);
         onChange(planned);
         setOpen(new Set());
-        await writeChapters(
-          planned,
-          (planned.content?.sections ?? []).map((s) => s.id)
-        );
       } else if (task === 'remaining') {
         await writeChapters(
           workbook,
@@ -89,9 +104,27 @@ export default function ChaptersPanel({
       } else {
         await writeChapters(workbook, [task]);
       }
+      setPaused(stopRef.current);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Generation stopped. Try again.');
+      const latest = await workbookService.get(workbook.id).catch(() => null);
+      if (latest) onChange(latest);
+      const failed = activeSection.current;
+      const before = sections.find((section) => section.id === failed);
+      const after = latest?.content?.sections.find((section) => section.id === failed);
+      const ambiguous = !(err instanceof LmsRequestError) || err.status >= 500;
+      const recovered = ambiguous && (task === 'plan'
+        ? latest?.content && !latest.content.needs_replan &&
+          latest.template_version > workbook.template_version &&
+          latest.content.sections.every((section) => section.status === 'pending')
+        : after?.status === 'ready' && (
+            before?.status !== 'ready' || after.blocks[0]?.id !== before.blocks[0]?.id
+          ));
+      if (!recovered) {
+        setFailedSection(!latest || after ? failed : null);
+        setError(err instanceof Error ? err.message : 'Generation stopped. Try again.');
+      }
     } finally {
+      activeRun.current = false;
       setRun(null);
     }
   };
@@ -108,28 +141,25 @@ export default function ChaptersPanel({
   if (!sections.length) {
     return (
       <section
-        className="wb-card items-center gap-3 px-5 py-10 text-center"
+        className="wb-card space-y-4 p-5 sm:p-[1.5rem]"
         aria-labelledby="wb-chapters"
       >
-        <span className="wb-cover" aria-hidden="true">
-          <Icon name="SparklesIcon" size={22} />
-        </span>
         <h2 id="wb-chapters" className="text-base font-semibold text-foreground">
-          {workbook.can_edit ? 'Turn the material into chapters' : 'Not ready yet'}
+          {workbook.can_edit ? 'Chapter outline' : 'Not ready yet'}
         </h2>
-        <p className="mx-auto max-w-md text-sm text-muted-foreground">
+        <p className="max-w-xl text-sm text-muted-foreground">
           {workbook.can_edit
-            ? 'AI reads the material, plans its chapters, then writes each one as short readings and exercises: checklists, planners, trackers, reflections and a quiz. You can stop after any chapter and continue later.'
+            ? 'Plan an outline from your learning material. Review the chapter titles and goals before writing the exercises.'
             : 'The author has not generated this workbook yet. Check back soon.'}
         </p>
         {canGenerate && (
-          <div className="mt-1 flex flex-col items-center gap-3">
+          <div className="flex flex-col items-start gap-3">
             {running ? (
               <RunStatus run={run} onStop={() => (stopRef.current = true)} />
             ) : (
               <button type="button" className="wb-btn wb-btn-primary" onClick={() => start('plan')}>
                 <Icon name="SparklesIcon" size={16} />
-                Generate chapters
+                {error ? 'Try planning again' : 'Plan chapters'}
               </button>
             )}
             {error && <AiError message={error} className="max-w-md text-sm" />}
@@ -152,26 +182,34 @@ export default function ChaptersPanel({
             {sections.length} chapters · about {content.estimated_minutes} min
             {workbook.can_edit && pending > 0 ? ` · ${written} of ${sections.length} written` : ''}
           </p>
+          {canGenerate && written === 0 && !running && (
+            <p className="wb-hint mt-1">Review the outline, then write one chapter or all of them.</p>
+          )}
         </div>
         {canGenerate && !running && (
           <div className="flex flex-wrap gap-2">
-            {pending > 0 && (
+            {pending > 0 && !needsReplan && (
               <button
                 type="button"
                 className="wb-btn wb-btn-sm wb-btn-primary"
                 onClick={() => start('remaining')}
               >
                 <Icon name="SparklesIcon" size={14} />
-                {written ? `Write the remaining ${pending}` : `Write all ${pending} chapters`}
+                {pending === 1 ? 'Write remaining chapter' : written ? `Write remaining ${pending} chapters` : `Write all ${pending} chapters`}
+              </button>
+            )}
+            {finish && (
+              <button type="button" className="wb-btn wb-btn-sm wb-btn-primary" disabled={finish.busy} onClick={finish.onClick}>
+                {finish.busy ? 'Saving…' : finish.label}
               </button>
             )}
             <button
               type="button"
-              className="wb-btn wb-btn-sm"
+              className={needsReplan ? 'wb-btn wb-btn-sm wb-btn-primary' : 'wb-btn wb-btn-sm'}
               onClick={() => setConfirmReplan(true)}
             >
               <Icon name="ArrowPathIcon" size={14} />
-              Plan again
+              Replace outline
             </button>
           </div>
         )}
@@ -184,7 +222,11 @@ export default function ChaptersPanel({
       )}
 
       {running && <RunStatus run={run} onStop={() => (stopRef.current = true)} />}
-      {error && <AiError message={error} className="text-sm" />}
+      {needsReplan && (
+        <p className="wb-hint" role="status">The material or instructions changed. Replace the outline before writing more chapters.</p>
+      )}
+      {paused && <p className="wb-hint" role="status">Paused. Written chapters are saved.</p>}
+      {error && !failedSection && <AiError message={error} className="text-sm" />}
 
       {(content.summary || content.outcomes.length > 0) && (
         <div className="wb-notice flex-col gap-2">
@@ -209,11 +251,12 @@ export default function ChaptersPanel({
             section={section}
             number={i + 1}
             canEdit={workbook.can_edit}
-            canGenerate={canGenerate && !running}
+            canGenerate={canGenerate && !running && !needsReplan}
             writing={run?.sectionId === section.id}
             open={open.has(section.id)}
             onToggle={() => toggle(section.id)}
-            onWrite={() => start(section.id)}
+            onWrite={() => section.status === 'ready' ? setRewriteId(section.id) : start(section.id)}
+            error={failedSection === section.id ? error : null}
             stats={learnerState ? sectionStats(section, learnerState) : null}
             onOpen={onOpen && section.status === 'ready' ? () => onOpen(section.id) : undefined}
           />
@@ -230,9 +273,9 @@ export default function ChaptersPanel({
       <ConfirmDialog
         isOpen={confirmReplan}
         title="Plan the chapters again"
-        message={`AI plans a new set of chapters from the material and writes them from scratch. The ${written} chapter${
-          written === 1 ? '' : 's'
-        } written so far will be replaced.`}
+        message={written
+          ? 'This replaces the outline and clears the current chapters. Completion starts fresh for the new exercises.'
+          : 'This replaces the current chapter titles and goals.'}
         confirmLabel="Plan again"
         isDestructive={written > 0}
         onConfirm={() => {
@@ -240,6 +283,19 @@ export default function ChaptersPanel({
           start('plan');
         }}
         onCancel={() => setConfirmReplan(false)}
+      />
+      <ConfirmDialog
+        isOpen={rewriteId !== null}
+        title="Rewrite chapter"
+        message="This replaces the exercises in this chapter. Completion starts fresh for the new exercises."
+        confirmLabel="Rewrite chapter"
+        isDestructive
+        onConfirm={() => {
+          const id = rewriteId;
+          setRewriteId(null);
+          if (id) start(id);
+        }}
+        onCancel={() => setRewriteId(null)}
       />
     </section>
   );
@@ -282,6 +338,7 @@ function ChapterRow({
   open,
   onToggle,
   onWrite,
+  error,
   stats,
   onOpen,
 }: {
@@ -295,6 +352,7 @@ function ChapterRow({
   open: boolean;
   onToggle: () => void;
   onWrite: () => void;
+  error: string | null;
 }) {
   const ready = section.status === 'ready';
   const exercises = section.blocks.filter((b) => b.type !== 'reading' && b.type !== 'key_points');
@@ -347,10 +405,16 @@ function ChapterRow({
           {canGenerate && (
             <button type="button" className="wb-btn wb-btn-sm" onClick={onWrite}>
               <Icon name={ready ? 'ArrowPathIcon' : 'SparklesIcon'} size={14} />
-              {ready ? 'Rewrite' : 'Write this chapter'}
+              {error ? 'Retry chapter' : ready ? 'Rewrite' : 'Write chapter'}
             </button>
           )}
         </div>
+      )}
+      {error && <AiError message={error} className="mt-3 text-sm" />}
+      {canEdit && !ready && section.goals.length > 0 && (
+        <ul className="mt-3 list-disc space-y-1 pl-[3.5rem] text-sm text-muted-foreground">
+          {section.goals.map((goal, index) => <li key={index}>{goal}</li>)}
+        </ul>
       )}
       {canEdit && ready && open && (
         <div className="mt-4 sm:pl-[2.6rem]">

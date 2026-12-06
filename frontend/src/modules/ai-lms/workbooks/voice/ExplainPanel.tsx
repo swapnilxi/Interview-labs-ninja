@@ -11,12 +11,17 @@ import { useReadAloud } from './useReadAloud';
  * "Explain this to me" under a reading: the AI explains this block again in simpler words, with an everyday example,
  * and it can be read aloud. The learner may ask something specific about it. Nothing is saved.
  */
+/** Explains one block: the LMS asks its workbook endpoint; the Swipe Reader passes its own (its workbooks are local). */
+export type ExplainBlock = (blockId: string, question: string) => Promise<{ text: string }>;
+
 export default function ExplainPanel({
   workbookId,
   blockId,
+  explain,
 }: {
   workbookId: string;
   blockId: string;
+  explain?: ExplainBlock;
 }) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState('');
@@ -31,7 +36,9 @@ export default function ExplainPanel({
     setError(null);
     reader.stop();
     try {
-      const res = await workbookService.explain(workbookId, blockId, question.trim());
+      const res = explain
+        ? await explain(blockId, question.trim())
+        : await workbookService.explain(workbookId, blockId, question.trim());
       setAnswer(res.text);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The explanation could not be written.');

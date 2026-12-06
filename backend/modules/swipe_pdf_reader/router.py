@@ -8,10 +8,19 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from pypdf import PdfReader
+import secrets
 
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from pypdf import PdfReader
+from starlette.concurrency import run_in_threadpool
+
+from modules.ai_lms.workbook_gen import GenerationError
 from modules.auth.dependencies import get_current_user_id
+from modules.common.ai import AISettings, call_ai_text
+from modules.common.ai.utils import extract_json_object_lenient
+
+from . import reader_ai
+from .cloud_import import ImportError_, normalize_import
 
 from .db import (
     delete_pdf_document,
@@ -20,7 +29,8 @@ from .db import (
     save_pdf_document,
 )
 
-# Login required (the app is login-only since 2026-11-16). Documents are still global, not per-user.
+# Login required (the app is login-only since 2026-11-16). A document belongs to its uploader; the old ones uploaded
+# before that (owner_id NULL) stay visible to everyone.
 router = APIRouter(prefix="/api/pdf", tags=["Swipe PDF Reader"], dependencies=[Depends(get_current_user_id)])
 
 MAX_PDF_BYTES = int(os.environ.get("LABNINJA_MAX_PDF_MB", "25")) * 1024 * 1024
@@ -125,7 +135,7 @@ def _chunk_text_pages(doc_id: str, doc_name: str, pages_text: List[str]) -> List
 
 
 @router.post("/upload")
-async def upload_pdf(file: UploadFile = File(...)) -> Dict[str, Any]:
+async def upload_pdf(file: UploadFile = File(...), user_id: int = Depends(get_current_user_id)) -> Dict[str, Any]:
     """Upload a PDF to cloud storage, extract text server-side, and save to SQLite."""
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only .pdf files are supported.")
@@ -177,38 +187,140 @@ async def upload_pdf(file: UploadFile = File(...)) -> Dict[str, Any]:
         "extractedText": full_text,
         "createdAt": now_iso,
         "updatedAt": now_iso,
+        "format": "pdf",
+        "ownerId": user_id,
     }
 
     save_pdf_document(doc_dict, chunks)
 
-    ret = get_pdf_document_by_id(doc_id)
+    ret = get_pdf_document_by_id(doc_id, user_id)
+    if not ret:
+        raise HTTPException(status_code=500, detail="Failed to save cloud document.")
+    return ret
+
+
+@router.post("/import")
+async def import_document(request: Request, user_id: int = Depends(get_current_user_id)) -> Dict[str, Any]:
+    """Keep a document the browser already read (any format) in the caller's cloud library. Twin: fe-apis/pdf/importDoc.ts."""
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=422, detail="Send the document as a JSON object.")
+    try:
+        doc = normalize_import(payload)
+    except ImportError_ as err:
+        raise HTTPException(status_code=err.status_code, detail=err.detail)
+    doc_id = f"cloud-{doc['format']}-{int(time.time() * 1000)}-{secrets.token_hex(3)}"
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    chunks = [
+        {**c, "id": f"{doc_id}-chunk-{c['chunkIndex']}"}
+        for c in doc["chunks"]
+    ]
+    save_pdf_document(
+        {
+            "id": doc_id,
+            "name": doc["name"],
+            "file_path": None,
+            "totalPages": doc["totalPages"] or 1,
+            "totalChunks": len(chunks),
+            "extractedText": doc["extractedText"],
+            "createdAt": now_iso,
+            "updatedAt": now_iso,
+            "format": doc["format"],
+            "rawContent": doc["rawContent"],
+            "ownerId": user_id,
+        },
+        chunks,
+    )
+    ret = get_pdf_document_by_id(doc_id, user_id)
     if not ret:
         raise HTTPException(status_code=500, detail="Failed to save cloud document.")
     return ret
 
 
 @router.get("/documents")
-async def list_cloud_documents() -> List[Dict[str, Any]]:
-    """List all cloud-stored PDF documents."""
-    return get_all_pdf_documents()
+async def list_cloud_documents(user_id: int = Depends(get_current_user_id)) -> List[Dict[str, Any]]:
+    """The cloud documents the caller may see: their own and the old unowned ones."""
+    return get_all_pdf_documents(user_id)
 
 
 @router.get("/documents/{doc_id}")
-async def get_cloud_document(doc_id: str) -> Dict[str, Any]:
-    """Get complete cloud document details and chunks."""
-    doc = get_pdf_document_by_id(doc_id)
+async def get_cloud_document(doc_id: str, user_id: int = Depends(get_current_user_id)) -> Dict[str, Any]:
+    """A cloud document the caller may see, with its chunks."""
+    doc = get_pdf_document_by_id(doc_id, user_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Cloud document not found.")
     return doc
 
 
 @router.delete("/documents/{doc_id}")
-async def delete_cloud_doc(doc_id: str) -> Dict[str, str]:
-    """Delete cloud document from database and disk storage."""
-    file_path = delete_pdf_document(doc_id)
+async def delete_cloud_doc(doc_id: str, user_id: int = Depends(get_current_user_id)) -> Dict[str, str]:
+    """Delete a cloud document the caller may see, from the database and the disk."""
+    found, file_path = delete_pdf_document(doc_id, user_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Cloud document not found.")
     if file_path and os.path.exists(file_path):
         try:
             os.remove(file_path)
         except OSError:
             pass
     return {"status": "deleted", "id": doc_id}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Reader AI: help while reading (assist) and the interactive workbook, written in pages: the outline first, then ONE
+# chapter per request when the reader opens it. Stateless: the reader keeps everything on the device and sends the
+# passage or the workbook's parts with each call. Checks and prompts: reader_ai.py. Twin: fe-apis/pdf/aiHandlers.ts.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Per provider request, in seconds: a chapter is a long answer.
+_READER_AI_TIMEOUT_S = 240
+
+
+def _call_reader_ai(prompt: str, max_tokens: int, settings: AISettings) -> str:
+    try:
+        raw = call_ai_text(prompt, settings, max_tokens=max_tokens, timeout=_READER_AI_TIMEOUT_S)
+    except Exception as exc:
+        message = str(exc)
+        if "No API key configured" in message:
+            raise HTTPException(status_code=400, detail=message)
+        raise HTTPException(status_code=502, detail=f"The AI call failed: {message}")
+    if not (raw or "").strip():
+        raise HTTPException(status_code=502, detail="The AI returned an empty answer. Try again.")
+    return raw
+
+
+def _run_reader_ai(path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    settings = AISettings(**{k: v for k, v in body.items() if k in AISettings.model_fields})
+    if path == "assist":
+        job = reader_ai.assist_job(body)
+        return {"text": reader_ai.clean_assist_answer(_call_reader_ai(job["prompt"], job["max_tokens"], settings))}
+    if path == "workbook/outline":
+        job = reader_ai.outline_job(body)
+        parsed = extract_json_object_lenient(_call_reader_ai(job["prompt"], job["max_tokens"], settings))
+        return {"content": reader_ai.finish_outline(parsed, job["part_count"])}
+    if path == "workbook/section":
+        job = reader_ai.section_job(body)
+        parsed = extract_json_object_lenient(_call_reader_ai(job["prompt"], job["max_tokens"], settings))
+        return {"blocks": reader_ai.finish_section(parsed, job["section_id"])}
+    if path == "workbook/explain":
+        job = reader_ai.explain_job(body)
+        return {"text": reader_ai.finish_explain(_call_reader_ai(job["prompt"], job["max_tokens"], settings))}
+    raise HTTPException(status_code=404, detail="Not found.")
+
+
+@router.post("/ai/{path:path}")
+async def reader_ai_endpoint(path: str, request: Request) -> Dict[str, Any]:
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=422, detail="Send the request as a JSON object.")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=422, detail="Send the request as a JSON object.")
+    try:
+        # The AI call blocks: run it in the threadpool so the event loop keeps serving other requests.
+        return await run_in_threadpool(_run_reader_ai, path, body)
+    except reader_ai.ReaderAiError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.detail)
+    except GenerationError as err:
+        raise HTTPException(status_code=err.status_code, detail=err.detail)

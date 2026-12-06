@@ -2,7 +2,7 @@ import Icon from '@/components/ui/AppIcon';
 
 /** The wording the spec asks for, shown when a workbook is started and reachable from inside it. */
 export const PRIVACY_NOTICE =
-  'This workbook is shared as a learning resource. Your personal answers, reflections, notes, checklists, and progress are private to your account and cannot be viewed by other users. Sharing a workbook does not make your responses public.';
+  'Your answers, reflections and notes are private to your account. For class workbooks, instructors can see completion counts.';
 
 export default function PrivacyNotice({ compact = false }: { compact?: boolean }) {
   return (

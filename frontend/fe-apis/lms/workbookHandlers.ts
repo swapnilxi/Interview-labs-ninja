@@ -10,7 +10,7 @@
 
 import { NextResponse } from 'next/server';
 import { getUserFromAuthHeader, publicUser } from '../_shared/db';
-import { aiSettings, withTodoDb } from '../todo/_shared';
+import { aiSettings, withTodoDb, type TodoDb } from '../todo/_shared';
 import { withNeonRead, withNeonSync } from '@/lib/server/neonSync';
 import { callAIText } from '../ai';
 import { extractJsonObjectLenient } from '../ai/utils';
@@ -34,7 +34,6 @@ import {
   saveSection,
   sectionJob,
   updateWorkbook,
-  type WorkbookDb,
 } from './workbooks';
 
 interface Caller {
@@ -77,9 +76,13 @@ async function jsonBody(req: Request, message: string): Promise<unknown> {
   }
 }
 
-function inDb<T>(fn: (db: WorkbookDb) => T): T {
+function inDb<T>(fn: (db: TodoDb) => T): T {
   ensureLmsTables();
   return withTodoDb((db) => fn(db));
+}
+
+function inWriteDb<T>(fn: (db: TodoDb) => T): T {
+  return inDb((db) => db.transaction(() => fn(db)));
 }
 
 async function listImpl(req: Request, classSlug: string): Promise<NextResponse> {
@@ -122,7 +125,7 @@ async function updateImpl(req: Request, workbookId: string): Promise<NextRespons
   try {
     const payload = await jsonBody(req, 'Send the changes as a JSON object.');
     return NextResponse.json(
-      inDb((db) => updateWorkbook(db, workbookId, who.id, who.isEditor, payload))
+      inWriteDb((db) => updateWorkbook(db, workbookId, who.id, who.isEditor, payload))
     );
   } catch (err) {
     return errorResponse(err, 'Failed to save the workbook');
@@ -183,10 +186,10 @@ async function settingsBody(req: Request): Promise<Record<string, unknown>> {
 // replays from a clone of its first argument, so it gets a fresh body-less Request (the real one's body is read).
 
 const saveOutlineSynced = withNeonSync(
-  async (_replay: Request, who: Caller, workbookId: string, parsed: unknown) => {
+  async (_replay: Request, who: Caller, workbookId: string, parsed: unknown, templateVersion: number) => {
     try {
       return NextResponse.json(
-        inDb((db) => saveOutline(db, workbookId, who.id, who.isEditor, parsed))
+        inWriteDb((db) => saveOutline(db, workbookId, who.id, who.isEditor, parsed, templateVersion))
       );
     } catch (err) {
       return errorResponse(err, 'Failed to plan the chapters');
@@ -201,12 +204,13 @@ const saveSectionSynced = withNeonSync(
     workbookId: string,
     sectionId: string,
     templateVersion: number,
+    sectionRevision: number,
     parsed: unknown
   ) => {
     try {
       return NextResponse.json(
-        inDb((db) =>
-          saveSection(db, workbookId, sectionId, who.id, who.isEditor, templateVersion, parsed)
+        inWriteDb((db) =>
+          saveSection(db, workbookId, sectionId, who.id, who.isEditor, templateVersion, parsed, sectionRevision)
         )
       );
     } catch (err) {
@@ -219,14 +223,16 @@ async function outlineImpl(req: Request, workbookId: string): Promise<NextRespon
   const who = caller(req);
   if (who instanceof NextResponse) return who;
   let parsed: unknown;
+  let templateVersion: number;
   try {
     const settings = await settingsBody(req);
     const job = inDb((db) => outlineJob(db, workbookId, who.id, who.isEditor));
+    templateVersion = job.template_version;
     parsed = await runAi(job.prompt, job.max_tokens, settings);
   } catch (err) {
     return errorResponse(err, 'Failed to plan the chapters');
   }
-  return saveOutlineSynced(new Request(req.url), who, workbookId, parsed);
+  return saveOutlineSynced(new Request(req.url), who, workbookId, parsed, templateVersion);
 }
 
 async function sectionImpl(
@@ -238,10 +244,12 @@ async function sectionImpl(
   if (who instanceof NextResponse) return who;
   let parsed: unknown;
   let templateVersion: number;
+  let sectionRevision: number;
   try {
     const settings = await settingsBody(req);
     const job = inDb((db) => sectionJob(db, workbookId, sectionId, who.id, who.isEditor));
-    templateVersion = job.template_version as number;
+    templateVersion = job.template_version;
+    sectionRevision = job.section_revision;
     parsed = await runAi(job.prompt, job.max_tokens, settings);
   } catch (err) {
     return errorResponse(err, 'Failed to write the chapter');
@@ -252,6 +260,7 @@ async function sectionImpl(
     workbookId,
     sectionId,
     templateVersion,
+    sectionRevision,
     parsed
   );
 }
@@ -284,7 +293,7 @@ async function saveProgressImpl(req: Request, workbookId: string): Promise<NextR
   try {
     const payload = await jsonBody(req, 'Send your answers as a JSON object.');
     return NextResponse.json(
-      inDb((db) => saveProgress(db, workbookId, who.id, who.isEditor, payload))
+      inWriteDb((db) => saveProgress(db, workbookId, who.id, who.isEditor, payload))
     );
   } catch (err) {
     return errorResponse(err, 'Failed to save your answers');

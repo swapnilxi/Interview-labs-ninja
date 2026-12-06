@@ -9,13 +9,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { lmsService } from '../services/lmsService';
 import { workbookService } from './workbookService';
 import { WORKBOOK_LIMITS, type WorkbookVisibility } from './types';
-import PrivacyNotice from './PrivacyNotice';
 
 const ACCEPT = '.pdf,.docx,.txt,.md';
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 interface SourceFile {
-  key: string;
+  key: number;
   name: string;
   text: string;
   words: number;
@@ -40,7 +39,9 @@ function refuseFile(file: File): string | null {
 export default function CreateWorkbookModule({ classSlug }: { classSlug: string }) {
   const router = useRouter();
   const { canEdit } = useAuth();
-  const [className, setClassName] = useState('');
+  const [targetClass, setTargetClass] = useState<{ slug: string; name: string } | null>(null);
+  const [classError, setClassError] = useState(false);
+  const [classAttempt, setClassAttempt] = useState(0);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
@@ -48,19 +49,30 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
   const [files, setFiles] = useState<SourceFile[]>([]);
   const [pasted, setPasted] = useState('');
   const [visibility, setVisibility] = useState<WorkbookVisibility>('private');
-  const [uploading, setUploading] = useState<string[]>([]);
+  const [uploading, setUploading] = useState<Array<{ key: number; name: string }>>([]);
   const [fileErrors, setFileErrors] = useState<string[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const submitting = useRef(false);
+  const nextUploadKey = useRef(0);
+  const classHref = `/ai-lms/classes/${classSlug}#workbooks`;
 
   useEffect(() => {
+    let active = true;
+    setTargetClass(null);
+    setClassError(false);
     lmsService
       .getClass(classSlug)
-      .then((cls) => setClassName(cls.name))
-      .catch(() => setClassName(''));
-  }, [classSlug]);
+      .then((cls) => {
+        if (active) setTargetClass(cls);
+      })
+      .catch(() => {
+        if (active) setClassError(true);
+      });
+    return () => { active = false; };
+  }, [classSlug, classAttempt]);
 
   // The material sent to the AI: every uploaded file's text, then anything pasted, one blank line apart.
   const sourceText = useMemo(
@@ -87,8 +99,9 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
           .replace(/[_-]+/g, ' ')
           .slice(0, WORKBOOK_LIMITS.title)
       );
-    for (const file of accepted) {
-      setUploading((u) => [...u, file.name]);
+    const queue = accepted.map((file) => ({ file, key: nextUploadKey.current++ }));
+    setUploading((current) => [...current, ...queue.map(({ key, file }) => ({ key, name: file.name }))]);
+    for (const { file, key } of queue) {
       try {
         const result = await lmsService.uploadSourceFile(file);
         const text = (result.text || '').trim();
@@ -97,12 +110,12 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
         setFiles((current) => [
           ...current,
           {
-            key: `${file.name}-${Date.now()}-${Math.random()}`,
+            key,
             name: file.name,
             text,
             words: countWords(text),
           },
-        ]);
+        ].sort((first, second) => first.key - second.key));
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Upload failed.';
         setFileErrors((current) => [
@@ -110,7 +123,7 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
           message.startsWith(file.name) ? message : `${file.name}: ${message}`,
         ]);
       } finally {
-        setUploading((u) => u.filter((name) => name !== file.name));
+        setUploading((current) => current.filter((upload) => upload.key !== key));
       }
     }
   };
@@ -130,11 +143,12 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!canSave) return;
+    if (!targetClass || !canSave || submitting.current) return;
+    submitting.current = true;
     setSaving(true);
     setError(null);
     try {
-      const created = await workbookService.create(classSlug, {
+      const created = await workbookService.create(targetClass.slug, {
         title: title.trim(),
         description: description.trim(),
         instructions: instructions.trim(),
@@ -145,9 +159,10 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
         source_text: sourceText,
         visibility: canEdit ? visibility : 'private',
       });
-      router.push(`/ai-lms/classes/${classSlug}/workbooks/${created.id}`);
+      router.replace(`/ai-lms/classes/${created.class_slug || classSlug}/workbooks/${created.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The workbook could not be saved.');
+      submitting.current = false;
       setSaving(false);
     }
   };
@@ -158,7 +173,7 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
         className="mb-5 flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground"
         aria-label="Breadcrumb"
       >
-        <BackButton href={`/ai-lms/classes/${classSlug}`} label="Back" className="-ml-2.5" />
+        <BackButton href={classHref} label="Back" className="-ml-2.5" />
         <Link href="/ai-lms" className="hover:text-foreground">
           AI LMS
         </Link>
@@ -167,26 +182,33 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
           href={`/ai-lms/classes/${classSlug}`}
           className="min-w-0 break-words hover:text-foreground"
         >
-          {className || 'Class'}
+          {targetClass?.name || 'Class'}
         </Link>
         <span aria-hidden="true">/</span>
         <span className="font-semibold text-foreground">New workbook</span>
       </nav>
 
-      <header className="wb-hero wb-wash wb-enter mb-8 px-5 py-7 sm:px-8">
-        <span className="wb-cover mb-4" aria-hidden="true">
-          <Icon name="BookOpenIcon" size={22} />
-        </span>
+      <header className="mb-[1.5rem]">
         <h1 className="font-heading text-2xl font-semibold text-foreground md:text-3xl">
           Create a workbook
         </h1>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Bring a book chapter, lesson or notes. AI reads it and turns it into chapters you work
-          through: checklists, planners, trackers, quizzes and reflections, not a summary.
+          Add learning material and save a draft. Then plan the chapters and review the outline.
         </p>
       </header>
 
-      <form onSubmit={submit} className="space-y-8" noValidate>
+      {!targetClass ? (
+        <div className="wb-card space-y-3 p-5" role={classError ? 'alert' : 'status'}>
+          <p className="text-sm text-foreground">
+            {classError ? 'Could not load the class for this workbook.' : 'Loading class…'}
+          </p>
+          {classError && (
+            <button type="button" className="wb-btn self-start" onClick={() => setClassAttempt((attempt) => attempt + 1)}>
+              Try again
+            </button>
+          )}
+        </div>
+      ) : <form onSubmit={submit} className="space-y-[1.5rem]" noValidate>
         <section className="wb-card space-y-5 p-5 sm:p-[1.5rem]" aria-labelledby="wb-details">
           <h2 id="wb-details" className="text-base font-semibold text-foreground">
             Details
@@ -315,9 +337,9 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
                   </button>
                 </li>
               ))}
-              {uploading.map((name) => (
+              {uploading.map(({ key, name }) => (
                 <li
-                  key={`up-${name}`}
+                  key={`reading-${key}`}
                   className="flex items-center gap-3 rounded-xl border border-border px-3 py-2.5"
                 >
                   <Icon
@@ -358,6 +380,16 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
               ? `${sourceWords.toLocaleString()} words in total${overLimit ? `: too long, keep it under ${WORKBOOK_LIMITS.source.toLocaleString()} characters (about 400 pages).` : '.'}`
               : 'No material yet.'}
           </p>
+          {files.length > 0 && (
+            <details className="text-sm text-muted-foreground">
+              <summary className="w-fit cursor-pointer rounded focus-visible:outline focus-visible:outline-primary">
+                Preview combined material
+              </summary>
+              <pre className="mt-3 max-h-[12rem] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-background p-3 font-[inherit]">
+                {sourceText.slice(0, 2000)}{sourceText.length > 2000 ? '\n\n…' : ''}
+              </pre>
+            </details>
+          )}
         </section>
 
         <section className="wb-card space-y-5 p-5 sm:p-[1.5rem]" aria-labelledby="wb-ai">
@@ -405,7 +437,12 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
           </section>
         )}
 
-        <PrivacyNotice compact />
+        <p className="wb-hint">
+          {canEdit && visibility === 'class'
+            ? 'Learners can open this workbook after you publish it. Their answers stay private.'
+            : 'This draft is private to you.'}{' '}
+          The configured AI provider receives learning material when you plan or write chapters.
+        </p>
 
         {error && (
           <p className="text-sm font-medium text-destructive" role="alert">
@@ -414,15 +451,15 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
         )}
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <Link href={`/ai-lms/classes/${classSlug}`} className="wb-btn">
+          <Link href={classHref} className="wb-btn">
             Cancel
           </Link>
           <button type="submit" className="wb-btn wb-btn-primary" disabled={!canSave}>
-            {saving ? 'Saving…' : 'Save workbook'}
+            {saving ? 'Saving…' : 'Save draft'}
             {!saving && <Icon name="ArrowRightIcon" size={16} />}
           </button>
         </div>
-      </form>
+      </form>}
     </div>
   );
 }

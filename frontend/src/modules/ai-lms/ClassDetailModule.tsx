@@ -225,6 +225,10 @@ export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps)
               <span>Landing Page</span>
             </Link>
             <ExportClassButton classSlug={lmsClass.slug} className={LMS_TOOLBAR_BTN} />
+            <Link href="#workbooks" className={LMS_TOOLBAR_BTN}>
+              <Icon name="BookOpenIcon" size={14} />
+              <span>Workbooks</span>
+            </Link>
           </div>
 
           {canEditClass && (

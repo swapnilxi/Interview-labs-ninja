@@ -14,8 +14,8 @@
 
 // v2: v1 also cached `next dev`'s unhashed chunks cache-first (see isImmutableAsset); bumping the name makes the
 // activate handler below delete those stale copies.
-const CACHE_NAME = 'swipe-reader-v2';
-const SHELL_PATHS = ['/swipe-pdf-reader', '/swipepdfreader'];
+const CACHE_NAME = 'swipe-reader-v3';
+const SHELL_PATHS = ['/swipe-reader'];
 const STATIC_PREFIXES = ['/_next/static/', '/pdfjs/', '/assets/', '/icons/'];
 
 /**
@@ -154,7 +154,7 @@ self.addEventListener('fetch', (event) => {
 
   // Next.js router data requests share the page URL; never answer those with
   // cached HTML — only real navigations get the shell.
-  // Keyed by pathname so `/swipe-pdf-reader?_rsc=…` never overwrites the
+  // Keyed by pathname so `/swipe-reader?_rsc=…` never overwrites the
   // cached HTML shell.
   if (request.mode === 'navigate' && isShellNavigation(url)) {
     event.respondWith(networkFirst(request, url.pathname));

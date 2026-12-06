@@ -13,13 +13,13 @@ labs/tools while learning both the subject matter and how to build with AI. It s
 as an interview-prep app (Daily Session, DSA/CV/System Design Labs, Question Bank/
 Review, Progress Dashboard, LinkedIn Post Generator) and has since grown a
 Todo/Project/Quick-Task productivity suite (`ai_todo`, reachable at `/ai-todo`; old `/todo` redirects), a Career
-Studio (`/career`), an AI-generated LMS (`ai_lms`, at `/ai-lms`), and a Swipe PDF
+Studio (`/career`), an AI-generated LMS (`ai_lms`, at `/ai-lms`), and a Swipe
 Reader — each added as its own experiment rather than a planned product roadmap, so
 modules vary in polish and don't all share the same conventions. As of 2026-08-02 it
 has a full login system — see the "Authentication & Multi-User Data" section in
 `README.md` for the architecture, what's implemented, and known follow-ups. Read that
 before touching auth, the data layer, or adding a new backend module. Each of the
-larger bolted-on modules (To-Do, Career Studio, Swipe PDF Reader) has its own section
+larger bolted-on modules (To-Do, Career Studio, Swipe Reader) has its own section
 further down in `README.md` — check there before assuming a module's shape.
 
 ## Commands
@@ -131,7 +131,7 @@ further down in `README.md` — check there before assuming a module's shape.
   `sessionService` all shipped with bare `fetch()` calls when auth was rolled out, and
   had to be fixed after the fact). `linkedin_post_generator`, `/config/*` and
   `/api/pdf/*` were public until 2026-11-16 and need a login now too (`linkedin_post_generator`
-  and the PDF documents are still global, not scoped per user). `GET /settings/ollama-models`
+  still global; the Swipe Reader's cloud documents are per user since 2026-12-06). `GET /settings/ollama-models`
   (a local-Ollama proxy, no user data) is on the authenticated `daily_session` router now;
   its `public_router` is empty. The Config page is login-only like every other page.
 - Guest mode for Todo/Project/Quick-Task data (browser IndexedDB,
@@ -318,6 +318,11 @@ The frontend can run two ways, switched via `NEXT_PUBLIC_BACKEND_MODE`
   `next.config.mjs` rewrite and an `outputFileTracingIncludes` entry — every `/api/**` route that opens the database
   needs one, or a Vercel function ships without the file and serves an empty DB. Verified the twin way (same requests
   to both on DB copies, bodies diffed).
+- **Swipe Reader** (`/swipe-reader`, code in `modules/swipe-pdf-reader/`): `backend/modules/swipe_pdf_reader/` ↔
+  `frontend/fe-apis/pdf/` (`/api/pdf/*`: the cloud library, per user via `owner_id`, and the stateless AI endpoints
+  `/api/pdf/ai/{assist,workbook/outline,workbook/section,workbook/explain}`; prompts byte-identical, check with
+  `python3 backend/tests/reader_ai_test.py`). A workbook is outline first, then one chapter per request when opened:
+  never add a "write all chapters" loop. HTML/Word render in a script-less sandboxed iframe. README "Swipe Reader Module".
 - **SwipeLearn** has one endpoint, `POST /swipe-learn/generate` (writes cards with the Config model):
   `backend/modules/swipe_learn/` ↔ `frontend/fe-apis/swipeLearn/`; its prompt `prompt.py` ↔
   `src/modules/swipe-learn/services/cardPrompt.ts` (byte-identical, also used by the browser's direct-Gemini path).

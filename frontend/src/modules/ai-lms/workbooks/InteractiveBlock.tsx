@@ -4,7 +4,7 @@ import Icon from '@/components/ui/AppIcon';
 import { BLOCK_META } from './ChapterPreview';
 import QuizBlock from './QuizBlock';
 import DictateButton from './voice/DictateButton';
-import ExplainPanel from './voice/ExplainPanel';
+import ExplainPanel, { type ExplainBlock } from './voice/ExplainPanel';
 import ReadAloudControls from './voice/ReadAloudControls';
 import { useReadAloud } from './voice/useReadAloud';
 import { TEXT_MAX, type ProgressState } from './progress';
@@ -68,11 +68,13 @@ export default function InteractiveBlock({
   block,
   state,
   update,
+  explain,
 }: {
   workbookId: string;
   block: WorkbookBlock;
   state: ProgressState;
   update: Update;
+  explain?: ExplainBlock;
 }) {
   const reader = useReadAloud();
   const meta = BLOCK_META[block.type];
@@ -116,7 +118,7 @@ export default function InteractiveBlock({
             />
             <ReadAloudControls reader={reader} paragraphs={title ? [title, ...pieces] : pieces} />
           </div>
-          <ExplainPanel workbookId={workbookId} blockId={block.id} />
+          <ExplainPanel workbookId={workbookId} blockId={block.id} explain={explain} />
         </>
       );
       break;

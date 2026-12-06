@@ -7,3 +7,5 @@
 @import './guided-practice.css';
 /* AI Interactive Workbooks in the LMS (their own soft sage accent and pastel wash, see the file). */
 @import './workbook.css';
+/* Swipe Reader: the Read view's typography and the pdf.js text layer (see the file). */
+@import './swipe-reader.css';

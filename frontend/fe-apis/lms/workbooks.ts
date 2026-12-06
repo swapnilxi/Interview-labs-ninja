@@ -223,7 +223,7 @@ function sectionsOf(content: Row | null): Row[] {
 /** True when the workbook has chapters and every one of them is written (what publishing needs). */
 function allWritten(content: Row | null): boolean {
   const sections = sectionsOf(content);
-  return sections.length > 0 && sections.every((item) => item.status === 'ready');
+  return sections.length > 0 && !content?.needs_replan && sections.every((item) => item.status === 'ready');
 }
 
 function canView(row: Row, userId: number, isEditor: boolean): boolean {
@@ -265,21 +265,14 @@ function summary(db: WorkbookDb, row: Row, userId: number, isEditor: boolean): W
   const content = parseContent(row.content_json);
   const minutes = content?.estimated_minutes;
   const mine = db.get<Row>(
-    'SELECT summary_json, last_accessed_at FROM lms_workbook_progress WHERE workbook_id = ? AND user_id = ?',
+    'SELECT state_json, last_accessed_at FROM lms_workbook_progress WHERE workbook_id = ? AND user_id = ?',
     row.id,
     userId
   );
   let progress: WorkbookSummary['my_progress'] = null;
   if (mine) {
-    let stored: unknown = {};
-    try {
-      stored = JSON.parse(mine.summary_json || '{}');
-    } catch {
-      stored = {};
-    }
-    const percent = isPlainObject(stored) ? stored.percent : null;
     progress = {
-      percent: whole(percent) && percent >= 0 && percent <= 100 ? percent : 0,
+      percent: progressSummary(content, stateOf(mine.state_json)).percent,
       last_accessed_at: mine.last_accessed_at,
     };
   }
@@ -307,6 +300,7 @@ export interface WorkbookDetail extends WorkbookSummary {
   class_slug: string;
   class_name: string;
   content: Row | null;
+  content_revision: string;
   /** Only for someone who may edit the workbook: the book's own text is working material, not a learner's page. */
   source_text?: string;
   instructions?: string;
@@ -319,16 +313,17 @@ function full(
   isEditor: boolean
 ): WorkbookDetail {
   const row = load(db, workbookId, userId, isEditor);
+  const content = parseContent(row.content_json);
   const view: WorkbookDetail = {
     ...summary(db, row, userId, isEditor),
     class_slug: '',
     class_name: '',
-    content: null,
+    content,
+    content_revision: contentRevision(row, content),
   };
   const cls = db.get<Row>('SELECT slug, name FROM lms_classes WHERE id = ?', row.class_id);
   view.class_slug = cls ? cls.slug : '';
   view.class_name = cls ? cls.name : '';
-  view.content = parseContent(row.content_json);
   if (view.can_edit) {
     view.source_text = row.source_text;
     view.instructions = row.instructions;
@@ -469,6 +464,18 @@ export function updateWorkbook(
   const row = load(db, workbookId, userId, isEditor);
   if (!canEdit(row, userId, isEditor))
     throw new WorkbookError(403, "You can't change this workbook.");
+  const content = parseContent(row.content_json);
+  const inputsChanged = changes.some(([key, value]) =>
+    ['title', 'description', 'instructions', 'source_text'].includes(key) && row[key] !== value
+  );
+  const materialChanged = changes.some(([key, value]) =>
+    ['instructions', 'source_text'].includes(key) && row[key] !== value
+  );
+  if (materialChanged && (status || row.status) === 'published')
+    throw new WorkbookError(409, 'Move the workbook back to draft before changing its learning material or AI instructions.');
+  if (inputsChanged) changes.push(['template_version', Number(row.template_version) + 1]);
+  if (materialChanged && content)
+    changes.push(['content_json', JSON.stringify({ ...content, needs_replan: true })]);
   if (visibility !== null && visibility !== row.visibility) {
     if (visibility === 'class' && !isEditor) {
       throw new WorkbookError(
@@ -486,7 +493,7 @@ export function updateWorkbook(
         'Only an instructor or admin can share a workbook with the class.'
       );
     }
-    if (status === 'published' && !allWritten(parseContent(row.content_json))) {
+    if (status === 'published' && !allWritten(content)) {
       throw new WorkbookError(409, 'Write every chapter before publishing.');
     }
     changes.push(['status', status]);
@@ -551,7 +558,7 @@ function asWorkbookError(err: unknown): unknown {
 export interface GenerationJob {
   prompt: string;
   max_tokens: number;
-  template_version?: number;
+  template_version: number;
 }
 
 /** The prompt that plans the chapters (step 1 of generating a workbook). */
@@ -566,7 +573,7 @@ export function outlineJob(
   if (row.status === 'published') throw new WorkbookError(409, PUBLISHED_OUTLINE);
   const parts = partsOf(row);
   const prompt = gen.buildOutlinePrompt(row.title, row.description, row.instructions, parts);
-  return { prompt, max_tokens: gen.MAX_TOKENS.outline };
+  return { prompt, max_tokens: gen.MAX_TOKENS.outline, template_version: Number(row.template_version) };
 }
 
 /** Store a new outline: every chapter pending, the template version moved on (so a chapter still being written for
@@ -576,11 +583,14 @@ export function saveOutline(
   workbookId: string,
   userId: number,
   isEditor: boolean,
-  parsed: unknown
+  parsed: unknown,
+  expectedVersion?: number
 ): WorkbookDetail {
   db.exec(WORKBOOKS_DDL);
   const row = editable(db, workbookId, userId, isEditor);
   if (row.status === 'published') throw new WorkbookError(409, PUBLISHED_OUTLINE);
+  if (expectedVersion !== undefined && row.template_version !== expectedVersion)
+    throw new WorkbookError(409, 'The workbook changed while the chapters were being planned. Plan them again.');
   let content: Row;
   try {
     content = gen.normalizeOutline(parsed, partsOf(row).length);
@@ -610,13 +620,15 @@ export function sectionJob(
   sectionId: string,
   userId: number,
   isEditor: boolean
-): GenerationJob {
+): GenerationJob & { section_revision: number } {
   db.exec(WORKBOOKS_DDL);
   const row = editable(db, workbookId, userId, isEditor);
   const content = parseContent(row.content_json);
   const index = findSection(content, sectionId);
   const sections = sectionsOf(content);
   if (row.status === 'published') throw new WorkbookError(409, PUBLISHED_SECTION);
+  if (content?.needs_replan)
+    throw new WorkbookError(409, 'The learning material or AI instructions changed. Plan the chapters again.');
   const parts = partsOf(row);
   const section = sections[index];
   const start = section.from;
@@ -641,6 +653,7 @@ export function sectionJob(
     prompt,
     max_tokens: gen.MAX_TOKENS.section,
     template_version: Number(row.template_version),
+    section_revision: section.revision ?? 0,
   };
 }
 
@@ -652,14 +665,9 @@ export function saveSection(
   userId: number,
   isEditor: boolean,
   templateVersion: number,
-  parsed: unknown
+  parsed: unknown,
+  expectedRevision?: number
 ): WorkbookDetail {
-  let blocks: Row[];
-  try {
-    blocks = gen.normalizeSection(parsed, sectionId);
-  } catch (err) {
-    throw asWorkbookError(err);
-  }
   db.exec(WORKBOOKS_DDL);
   const row = editable(db, workbookId, userId, isEditor);
   if (Number(row.template_version) !== templateVersion) {
@@ -670,12 +678,29 @@ export function saveSection(
   }
   if (row.status === 'published') throw new WorkbookError(409, PUBLISHED_SECTION);
   const content = parseContent(row.content_json) || {};
+  if (content.needs_replan)
+    throw new WorkbookError(409, 'The learning material or AI instructions changed. Plan the chapters again.');
   const index = findSection(content, sectionId);
   const sections = content.sections as unknown[];
   const position = sections.map((item, i) => (isPlainObject(item) ? i : -1)).filter((i) => i >= 0)[
     index
   ];
-  sections[position] = { ...(sections[position] as Row), status: 'ready', blocks };
+  const section = sections[position] as Row;
+  const revision = section.revision ?? 0;
+  if (expectedRevision !== undefined && revision !== expectedRevision)
+    throw new WorkbookError(409, 'This chapter changed while it was being written. Reload it before trying again.');
+  // Keep original IDs on a first write. Rewrites and replans need fresh IDs so old answers
+  // cannot be attached to different exercises that happen to share a position.
+  const blockPrefix = templateVersion > 2 || section.status === 'ready'
+    ? `${sectionId}-v${templateVersion}-r${revision + 1}`
+    : sectionId;
+  let blocks: Row[];
+  try {
+    blocks = gen.normalizeSection(parsed, blockPrefix);
+  } catch (err) {
+    throw asWorkbookError(err);
+  }
+  sections[position] = { ...section, status: 'ready', blocks, revision: revision + 1 };
   db.run(
     'UPDATE lms_workbooks SET content_json = ?, updated_at = ? WHERE id = ?',
     JSON.stringify(content),
@@ -697,6 +722,7 @@ export const STATE_MAX = 400_000;
 const LEARNER_ID = /^[1-9][0-9]{0,11}$/;
 const STALE =
   'Your answers were changed in another tab or on another device. Reload to get the latest.';
+const CONTENT_CHANGED = 'The workbook exercises changed. Reload the workbook before saving.';
 const NOT_INSTRUCTOR = 'Only an instructor or admin can see who is working through this workbook.';
 const NO_LEARNER = 'This learner has no progress in this workbook.';
 
@@ -739,9 +765,15 @@ export interface ProgressView {
   state: Row;
   version: number;
   template_version: number;
+  content_revision: string;
   summary: ProgressSummary;
   started_at: string | null;
   last_accessed_at: string | null;
+}
+
+function contentRevision(row: Row, content: Row | null): string {
+  const chapters = sectionsOf(content).map((section) => `${section.id ?? ''}:${section.revision ?? 0}`);
+  return `${row.template_version}:${chapters.join(',')}`;
 }
 
 function progressView(row: Row, mine: Row | undefined): ProgressView {
@@ -752,6 +784,7 @@ function progressView(row: Row, mine: Row | undefined): ProgressView {
     state,
     version: mine ? Number(mine.version) : 0,
     template_version: Number(row.template_version),
+    content_revision: contentRevision(row, content),
     summary: progressSummary(content, state),
     started_at: mine ? mine.started_at : null,
     last_accessed_at: mine ? mine.last_accessed_at : null,
@@ -798,6 +831,8 @@ export function saveProgress(
   db.exec(WORKBOOKS_DDL);
   const row = load(db, workbookId, userId, isEditor);
   const content = parseContent(row.content_json);
+  if ('content_revision' in payload && payload.content_revision !== contentRevision(row, content))
+    throw new WorkbookError(409, CONTENT_CHANGED);
   if (!blockIds(content).length) {
     throw new WorkbookError(409, 'This workbook has no written chapters yet.');
   }
@@ -920,7 +955,7 @@ export function explainJob(
   userId: number,
   isEditor: boolean,
   payload: unknown
-): GenerationJob {
+): Pick<GenerationJob, 'prompt' | 'max_tokens'> {
   if (!isPlainObject(payload)) throw new WorkbookError(422, 'Send the request as a JSON object.');
   const blockId = payload.block_id;
   const raw = payload.question;

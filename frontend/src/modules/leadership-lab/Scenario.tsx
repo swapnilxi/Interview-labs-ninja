@@ -110,26 +110,52 @@ export default function Scenario({
   }
 
   return (
-    <section className="ll-panel">
-      <h3>{scenario.title}</h3>
-      <p>{scenario.context}</p>
-      {scenario.characters?.length > 0 && (
-        <p className="ll-muted">People involved · {scenario.characters.join(', ')}</p>
-      )}
-      {!!scenario.constraints?.length && (
-        <ul>
-          {scenario.constraints.map((line) => (
-            <li key={line}>{line}</li>
+    <section className="ll-panel space-y-4">
+      <div>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <span className="ll-badge ll-badge-accent">{scenario.mode}</span>
+          {submitted && <span className="ll-badge ll-badge-success">Response submitted</span>}
+        </div>
+        <h3 className="ll-panel-title text-lg">{scenario.title}</h3>
+        <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-foreground">
+          {scenario.context}
+        </p>
+      </div>
+
+      {scenario.characters?.length ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">People involved:</span>
+          {scenario.characters.map((person) => (
+            <span key={person} className="ll-badge">
+              {person}
+            </span>
           ))}
-        </ul>
+        </div>
+      ) : null}
+
+      {!!scenario.constraints?.length && (
+        <div>
+          <p className="text-xs font-semibold text-muted-foreground">Constraints</p>
+          <ul className="ll-prose-list text-sm text-muted-foreground">
+            {scenario.constraints.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
       )}
-      <p>
-        <strong>{scenario.dilemma}</strong>
-      </p>
+
+      <div className="ll-callout">
+        <p className="text-xs font-semibold text-muted-foreground">The dilemma</p>
+        <p className="mt-1 text-sm font-medium leading-relaxed text-foreground">
+          {scenario.dilemma}
+        </p>
+      </div>
+
       {scenario.mode === 'choice' ? (
-        <label>
+        <label className="ll-field">
           Your decision
           <select
+            className="ll-input"
             value={answer}
             disabled={submitted}
             onChange={(event) => setAnswer(event.target.value)}
@@ -151,24 +177,30 @@ export default function Scenario({
         />
       )}
       {!submitted ? (
-        <button disabled={!answer.trim()} onClick={() => void submit()}>
+        <button
+          type="button"
+          className="ll-btn"
+          disabled={!answer.trim()}
+          onClick={() => void submit()}
+        >
           Submit response
         </button>
       ) : (
-        <>
+        <div className="space-y-4">
           <details className="ll-guide">
             <summary>Read the coaching guide</summary>
-            <ul>
+            <ul className="ll-prose-list text-sm text-foreground">
               {scenario.criteria.map((criterion) => (
                 <li key={criterion}>{criterion}</li>
               ))}
             </ul>
-            <p>{scenario.example}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{scenario.example}</p>
           </details>
           {!!scenario.followUps?.length && (
-            <label>
+            <label className="ll-field">
               Choose a follow-up
               <select
+                className="ll-input"
                 value={branch}
                 disabled={busy}
                 onChange={(event) => setBranch(event.target.value)}
@@ -192,55 +224,67 @@ export default function Scenario({
               onValueChange={(value) => setFollowUp(value)}
             />
           )}
-          {(branch || followUp) && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(branch || followUp) && (
+              <button
+                type="button"
+                className="ll-btn ll-btn-secondary"
+                disabled={busy}
+                onClick={() =>
+                  void save('scenario', attemptId, {
+                    scenarioId: scenario.id,
+                    lessonId,
+                    answer,
+                    branch,
+                    followUp,
+                    feedback: coaching,
+                    feedbackSource: source,
+                    coachingHistory: history,
+                  })
+                }
+              >
+                Save follow-up
+              </button>
+            )}
             <button
-              className="ll-secondary"
+              type="button"
+              className="ll-btn"
               disabled={busy}
-              onClick={() =>
-                void save('scenario', attemptId, {
-                  scenarioId: scenario.id,
-                  lessonId,
-                  answer,
-                  branch,
-                  followUp,
-                  feedback: coaching,
-                  feedbackSource: source,
-                  coachingHistory: history,
-                })
-              }
+              onClick={() => void coach()}
             >
-              Save follow-up
+              {busy
+                ? 'Getting feedback…'
+                : followUp.trim()
+                  ? 'Send follow-up to coach'
+                  : 'Ask the AI coach'}
             </button>
-          )}
-          <button className="ll-secondary" disabled={busy} onClick={() => void coach()}>
-            {busy
-              ? 'Getting feedback…'
-              : followUp.trim()
-                ? 'Send follow-up to coach'
-                : 'Ask the AI coach'}
-          </button>
+          </div>
           {history.length > 0 && (
             <details className="ll-guide">
-              <summary>Recent coaching turns</summary>
-              {history.map((turn, index) => (
-                <div className="ll-feedback" key={index}>
-                  <p>
-                    <strong>{turn.branch ?? 'Your follow-up'}</strong> {turn.response}
-                  </p>
-                  <RichText text={turn.feedback} />
-                </div>
-              ))}
+              <summary>Recent coaching turns ({history.length})</summary>
+              <div className="space-y-3">
+                {history.map((turn, index) => (
+                  <div className="ll-feedback" key={index}>
+                    <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                      {turn.branch ?? 'Your follow-up'}: {turn.response}
+                    </p>
+                    <RichText text={turn.feedback} />
+                  </div>
+                ))}
+              </div>
             </details>
           )}
           {coaching && (
             <div className="ll-feedback" aria-live="polite">
-              <strong>
-                {source === 'ai' ? 'Developmental AI feedback' : 'Static coaching fallback'}
-              </strong>
+              <div className="mb-2 flex items-center gap-2">
+                <span className={`ll-badge ${source === 'ai' ? 'll-badge-accent' : ''}`}>
+                  {source === 'ai' ? 'Developmental AI feedback' : 'Static coaching fallback'}
+                </span>
+              </div>
               <RichText text={coaching} />
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   );

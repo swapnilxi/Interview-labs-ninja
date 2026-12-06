@@ -10,7 +10,7 @@
  */
 
 const SW_URL = '/sw.js';
-const SHELL_PATHS = ['/swipe-pdf-reader', '/swipepdfreader'];
+const SHELL_PATHS = ['/swipe-reader'];
 
 let registrationPromise: Promise<void> | null = null;
 

@@ -2,6 +2,7 @@
 
 import Icon from '@/components/ui/AppIcon';
 import InteractiveBlock from './InteractiveBlock';
+import type { ExplainBlock } from './voice/ExplainPanel';
 import { sectionStats } from './progress';
 import SaveIndicator from './SaveIndicator';
 import type { WorkbookProgress } from './useWorkbookProgress';
@@ -17,6 +18,7 @@ export default function ChapterView({
   section,
   progress,
   onOpen,
+  explain,
 }: {
   workbookId: string;
   /** The written chapters, in order. */
@@ -25,6 +27,8 @@ export default function ChapterView({
   progress: WorkbookProgress;
   /** Open another chapter, or the overview (null). */
   onOpen: (sectionId: string | null) => void;
+  /** "Explain this to me" without the LMS endpoint (the Swipe Reader's local workbooks). */
+  explain?: ExplainBlock;
 }) {
   const { state, update } = progress;
   const index = sections.findIndex((s) => s.id === section.id);
@@ -89,6 +93,7 @@ export default function ChapterView({
           block={block}
           state={state}
           update={update}
+          explain={explain}
         />
       ))}
 

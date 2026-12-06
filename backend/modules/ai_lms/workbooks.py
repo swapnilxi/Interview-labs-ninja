@@ -231,7 +231,9 @@ def _sections(content: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def _all_written(content: Optional[Dict[str, Any]]) -> bool:
     """True when the workbook has chapters and every one of them is written (what publishing needs)."""
     sections = _sections(content)
-    return bool(sections) and all(item.get("status") == "ready" for item in sections)
+    return bool(sections) and not (content or {}).get("needs_replan") and all(
+        item.get("status") == "ready" for item in sections
+    )
 
 
 def _dump(content: Dict[str, Any]) -> str:
@@ -262,18 +264,13 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row, user_id: int, is_editor
     content = _parse_content(row["content_json"])
     minutes = (content or {}).get("estimated_minutes")
     mine = conn.execute(
-        "SELECT summary_json, last_accessed_at FROM lms_workbook_progress WHERE workbook_id = ? AND user_id = ?",
+        "SELECT state_json, last_accessed_at FROM lms_workbook_progress WHERE workbook_id = ? AND user_id = ?",
         (row["id"], user_id),
     ).fetchone()
     progress = None
     if mine is not None:
-        try:
-            summary = json.loads(mine["summary_json"] or "{}")
-        except ValueError:
-            summary = {}
-        percent = summary.get("percent") if isinstance(summary, dict) else None
         progress = {
-            "percent": percent if _whole(percent) and 0 <= percent <= 100 else 0,
+            "percent": _progress_summary(content, _state_of(mine["state_json"]))["percent"],
             "last_accessed_at": mine["last_accessed_at"],
         }
     return {
@@ -303,6 +300,7 @@ def _full(conn: sqlite3.Connection, workbook_id: str, user_id: int, is_editor: b
     view["class_slug"] = cls["slug"] if cls else ""
     view["class_name"] = cls["name"] if cls else ""
     view["content"] = _parse_content(row["content_json"])
+    view["content_revision"] = _content_revision(row, view["content"])
     # The book's own text and the generation instructions are an editor's working material, not a learner's page.
     if view["can_edit"]:
         view["source_text"] = row["source_text"]
@@ -392,9 +390,25 @@ def update_workbook(workbook_id: str, user_id: int, is_editor: bool, payload: An
     status = _choice(payload, "status", STATUSES, "Status must be 'draft', 'published' or 'archived'.")
 
     with _db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = _load(conn, workbook_id, user_id, is_editor)
         if not _can_edit(row, user_id, is_editor):
             raise WorkbookError(403, "You can't change this workbook.")
+        content = _parse_content(row["content_json"])
+        inputs_changed = any(
+            key in changes and changes[key] != row[key]
+            for key in ("title", "description", "instructions", "source_text")
+        )
+        material_changed = any(
+            key in changes and changes[key] != row[key] for key in ("instructions", "source_text")
+        )
+        if material_changed and (status or row["status"]) == "published":
+            raise WorkbookError(409, "Move the workbook back to draft before changing its learning material or AI instructions.")
+        if inputs_changed:
+            changes["template_version"] = row["template_version"] + 1
+        if material_changed and content:
+            content["needs_replan"] = True
+            changes["content_json"] = _dump(content)
         if visibility is not None and visibility != row["visibility"]:
             if visibility == "class" and not is_editor:
                 raise WorkbookError(403, "Only an instructor or admin can share a workbook with the class.")
@@ -403,7 +417,7 @@ def update_workbook(workbook_id: str, user_id: int, is_editor: bool, payload: An
             # Publishing or archiving a shared workbook changes what the whole class sees.
             if (visibility or row["visibility"]) == "class" and not is_editor:
                 raise WorkbookError(403, "Only an instructor or admin can share a workbook with the class.")
-            if status == "published" and not _all_written(_parse_content(row["content_json"])):
+            if status == "published" and not _all_written(content):
                 raise WorkbookError(409, "Write every chapter before publishing.")
             changes["status"] = status
         if changes:
@@ -457,10 +471,16 @@ def outline_job(workbook_id: str, user_id: int, is_editor: bool) -> Dict[str, An
             raise WorkbookError(409, _PUBLISHED_OUTLINE)
         parts = _parts(row)
         prompt = workbook_gen.build_outline_prompt(row["title"], row["description"], row["instructions"], parts)
-        return {"prompt": prompt, "max_tokens": workbook_gen.MAX_TOKENS["outline"]}
+        return {
+            "prompt": prompt,
+            "max_tokens": workbook_gen.MAX_TOKENS["outline"],
+            "template_version": row["template_version"],
+        }
 
 
-def save_outline(workbook_id: str, user_id: int, is_editor: bool, parsed: Any) -> Dict[str, Any]:
+def save_outline(
+    workbook_id: str, user_id: int, is_editor: bool, parsed: Any, expected_version: Optional[int] = None
+) -> Dict[str, Any]:
     """Store a new outline: every chapter pending, the template version moved on (so a chapter still being written
     for the previous outline is refused when it comes back)."""
     with _db() as conn:
@@ -468,6 +488,8 @@ def save_outline(workbook_id: str, user_id: int, is_editor: bool, parsed: Any) -
         row = _editable(conn, workbook_id, user_id, is_editor)
         if row["status"] == "published":
             raise WorkbookError(409, _PUBLISHED_OUTLINE)
+        if expected_version is not None and row["template_version"] != expected_version:
+            raise WorkbookError(409, "The workbook changed while the chapters were being planned. Plan them again.")
         try:
             content = workbook_gen.normalize_outline(parsed, len(_parts(row)))
         except workbook_gen.GenerationError as err:
@@ -496,6 +518,8 @@ def section_job(workbook_id: str, section_id: str, user_id: int, is_editor: bool
         sections = _sections(content)
         if row["status"] == "published":
             raise WorkbookError(409, _PUBLISHED_SECTION)
+        if content and content.get("needs_replan"):
+            raise WorkbookError(409, "The learning material or AI instructions changed. Plan the chapters again.")
         parts = _parts(row)
         section = sections[index]
         start, end = section.get("from"), section.get("to")
@@ -509,17 +533,15 @@ def section_job(workbook_id: str, section_id: str, user_id: int, is_editor: bool
             "prompt": prompt,
             "max_tokens": workbook_gen.MAX_TOKENS["section"],
             "template_version": row["template_version"],
+            "section_revision": section.get("revision", 0),
         }
 
 
 def save_section(
-    workbook_id: str, section_id: str, user_id: int, is_editor: bool, template_version: int, parsed: Any
+    workbook_id: str, section_id: str, user_id: int, is_editor: bool, template_version: int, parsed: Any,
+    expected_revision: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Store one written chapter, unless the chapters were planned again while it was being written."""
-    try:
-        blocks = workbook_gen.normalize_section(parsed, section_id)
-    except workbook_gen.GenerationError as err:
-        raise WorkbookError(err.status_code, err.detail) from None
     with _db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = _editable(conn, workbook_id, user_id, is_editor)
@@ -528,10 +550,23 @@ def save_section(
         if row["status"] == "published":
             raise WorkbookError(409, _PUBLISHED_SECTION)
         content = _parse_content(row["content_json"]) or {}
+        if content.get("needs_replan"):
+            raise WorkbookError(409, "The learning material or AI instructions changed. Plan the chapters again.")
         index = _find_section(content, section_id)
         sections = content["sections"]
         position = [i for i, item in enumerate(sections) if isinstance(item, dict)][index]
-        sections[position] = {**sections[position], "status": "ready", "blocks": blocks}
+        section = sections[position]
+        revision = section.get("revision", 0)
+        if expected_revision is not None and revision != expected_revision:
+            raise WorkbookError(409, "This chapter changed while it was being written. Reload it before trying again.")
+        block_prefix = section_id
+        if template_version > 2 or section["status"] == "ready":
+            block_prefix = f"{section_id}-v{template_version}-r{revision + 1}"
+        try:
+            blocks = workbook_gen.normalize_section(parsed, block_prefix)
+        except workbook_gen.GenerationError as err:
+            raise WorkbookError(err.status_code, err.detail) from None
+        sections[position] = {**section, "status": "ready", "blocks": blocks, "revision": revision + 1}
         conn.execute(
             "UPDATE lms_workbooks SET content_json = ?, updated_at = ? WHERE id = ?",
             (_dump(content), now_iso(), row["id"]),
@@ -551,6 +586,7 @@ def save_section(
 STATE_MAX = 400_000
 _LEARNER_ID = re.compile(r"[1-9][0-9]{0,11}")
 _STALE = "Your answers were changed in another tab or on another device. Reload to get the latest."
+_CONTENT_CHANGED = "The workbook exercises changed. Reload the workbook before saving."
 _NOT_INSTRUCTOR = "Only an instructor or admin can see who is working through this workbook."
 _NO_LEARNER = "This learner has no progress in this workbook."
 
@@ -582,6 +618,11 @@ def _state_of(raw: Any) -> Dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _content_revision(row: sqlite3.Row, content: Optional[Dict[str, Any]]) -> str:
+    chapters = ",".join(f"{section.get('id', '')}:{section.get('revision', 0)}" for section in _sections(content))
+    return f"{row['template_version']}:{chapters}"
+
+
 def _progress_view(row: sqlite3.Row, mine: Optional[sqlite3.Row]) -> Dict[str, Any]:
     content = _parse_content(row["content_json"])
     state = _state_of(mine["state_json"]) if mine is not None else {}
@@ -590,6 +631,7 @@ def _progress_view(row: sqlite3.Row, mine: Optional[sqlite3.Row]) -> Dict[str, A
         "state": state,
         "version": mine["version"] if mine is not None else 0,
         "template_version": row["template_version"],
+        "content_revision": _content_revision(row, content),
         "summary": _progress_summary(content, state),
         "started_at": mine["started_at"] if mine is not None else None,
         "last_accessed_at": mine["last_accessed_at"] if mine is not None else None,
@@ -627,6 +669,8 @@ def save_progress(workbook_id: str, user_id: int, is_editor: bool, payload: Any)
         conn.execute("BEGIN IMMEDIATE")
         row = _load(conn, workbook_id, user_id, is_editor)
         content = _parse_content(row["content_json"])
+        if "content_revision" in payload and payload["content_revision"] != _content_revision(row, content):
+            raise WorkbookError(409, _CONTENT_CHANGED)
         if not _block_ids(content):
             raise WorkbookError(409, "This workbook has no written chapters yet.")
         mine = _mine(conn, row["id"], user_id)

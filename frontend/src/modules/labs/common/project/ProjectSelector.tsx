@@ -6,13 +6,9 @@ import Icon from '@/components/ui/AppIcon';
 import Popover from '@/components/ui/Popover';
 import { useLabProjects } from '@/modules/labs/common/project/useLabProjects';
 
-/**
- * The project picker every lab shows. The selection is shared (one project for all labs, kept across
- * refreshes), so choosing a project in one lab is what the next lab generates against too.
- *
- * "No project" keeps each lab's general behaviour. Projects are made and managed in Labs Project; the
- * menu links there, and offers to create the first one when there are none.
- */
+const rowClass =
+  'flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-foreground transition-colors hover:mix-bg-foreground/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary';
+
 export default function ProjectSelector({ className = '' }: { className?: string }) {
   const { projects, selected, select, loaded, loading, error, refresh } = useLabProjects();
   const [open, setOpen] = useState(false);
@@ -23,132 +19,103 @@ export default function ProjectSelector({ className = '' }: { className?: string
     setOpen(false);
   };
 
-  const itemClass =
-    'flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:mix-bg-foreground/[0.06] focus-visible:outline-none focus-visible:mix-bg-foreground/[0.06]';
-
   return (
     <>
       <button
         ref={anchorRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => {
+          if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Project: ${selected ? selected.name : 'none'}. Change project`}
-        title={selected ? `Generating for “${selected.name}”` : 'Choose a project to generate for'}
-        className={`todo-focus inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all ${
-          selected
-            ? 'mix-border-primary/40 lab-tint lab-ink hover:mix-bg-primary/[0.18]'
-            : 'border-border bg-card text-foreground hover:mix-bg-foreground/[0.05]'
-        } ${className}`}
+        aria-label={selected ? `Lab project: ${selected.name}` : 'Lab project'}
+        title={selected?.name}
+        className={`lab-project-trigger todo-focus inline-flex min-h-8 min-w-0 max-w-full items-center gap-2 rounded-lg border border-border bg-card px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-muted aria-expanded:bg-muted [@media(pointer:coarse)]:min-h-[44px] ${className}`}
       >
-        <Icon
-          name={selected ? 'FolderOpenIcon' : 'FolderIcon'}
-          size={13}
-          className="flex-shrink-0"
-        />
-        <span className="max-w-[10rem] truncate">{selected ? selected.name : 'No project'}</span>
-        <Icon name="ChevronUpDownIcon" size={12} className="flex-shrink-0 opacity-60" />
+        <Icon name="FolderIcon" size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="max-w-[13rem] truncate">{selected?.name ?? 'Lab project'}</span>
+        <Icon name="ChevronDownIcon" size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
 
       <Popover
         open={open}
         anchorRef={anchorRef}
         onClose={() => setOpen(false)}
-        label="Choose a project"
+        label="Lab project"
         placement="bottom-end"
-        className="lab-page w-[min(20rem,calc(100vw-1rem))] rounded-xl border border-border bg-card p-1.5 shadow-lg"
+        className="w-[min(18rem,calc(100vw-1rem))] rounded-xl border border-border bg-card p-1.5 shadow-lg"
       >
-        <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Generate for
+        <p className="px-2.5 pb-1 pt-1.5 text-xs font-medium text-muted-foreground" aria-hidden="true">
+          Lab project
         </p>
-        <button
-          type="button"
-          role="menuitem"
-          aria-current={selected ? undefined : 'true'}
-          onClick={() => pick(null)}
-          className={itemClass}
-        >
-          <Icon
-            name="CheckIcon"
-            size={14}
-            className={`mt-0.5 flex-shrink-0 text-primary ${selected ? 'invisible' : ''}`}
-          />
-          <span className="min-w-0">
-            <span className="block font-medium text-foreground">No project</span>
-            <span className="block text-xs font-medium text-muted-foreground">
-              General answers, as the lab always gave
-            </span>
-          </span>
-        </button>
 
-        {projects.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="menuitem"
-            aria-current={selected?.id === p.id ? 'true' : undefined}
-            onClick={() => pick(p.id)}
-            className={itemClass}
-          >
-            <Icon
-              name="CheckIcon"
-              size={14}
-              className={`mt-0.5 flex-shrink-0 text-primary ${selected?.id === p.id ? '' : 'invisible'}`}
-            />
-            <span className="min-w-0">
-              <span className="block break-words font-medium leading-snug text-foreground">
-                {p.name}
-              </span>
-              <span className="block break-words text-xs font-medium leading-snug text-muted-foreground">
-                {p.sectionCount} saved section{p.sectionCount === 1 ? '' : 's'}
-                {p.description ? ` · ${p.description}` : ''}
-              </span>
-            </span>
-          </button>
-        ))}
-
-        {!loaded && loading && (
-          <p className="px-2.5 py-2 text-xs font-medium text-muted-foreground" role="status">
-            Loading your projects…
-          </p>
-        )}
-        {error && (
-          <div className="px-2.5 py-2 text-xs font-medium text-error" role="alert">
-            {error}{' '}
+        <div role="group" aria-label="Project selection">
+          {projects.map((project) => {
+            const current = selected?.id === project.id;
+            return (
+              <button
+                key={project.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={current}
+                data-autofocus={current || undefined}
+                onClick={() => pick(project.id)}
+                className={`${rowClass} ${current ? 'mix-bg-foreground/[0.06]' : ''}`}
+              >
+                <Icon name="FolderIcon" size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words">{project.name}</span>
+                  {project.description && (
+                    <span className="block truncate text-xs font-normal text-muted-foreground">{project.description}</span>
+                  )}
+                </span>
+                {current && <Icon name="CheckIcon" size={15} className="shrink-0 text-primary" aria-hidden="true" />}
+              </button>
+            );
+          })}
+          {(loaded || projects.length > 0) && (
             <button
               type="button"
-              onClick={() => void refresh()}
-              className="font-semibold underline"
+              role="menuitemradio"
+              aria-checked={!selected}
+              onClick={() => pick(null)}
+              className={`${rowClass} ${!selected ? 'mix-bg-foreground/[0.06]' : ''}`}
             >
+              <Icon name="MinusCircleIcon" size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="flex-1">No project</span>
+              {!selected && <Icon name="CheckIcon" size={15} className="shrink-0 text-primary" aria-hidden="true" />}
+            </button>
+          )}
+        </div>
+
+        {!loaded && !error && (
+          <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">Loading lab projects…</p>
+        )}
+        {error && (
+          <>
+            <p className="px-2.5 py-2 text-xs text-error" role="alert">Couldn’t load lab projects.</p>
+            <button type="button" role="menuitem" className={rowClass} disabled={loading} onClick={() => void refresh()}>
               Retry
             </button>
-          </div>
+          </>
         )}
-        {loaded && projects.length === 0 && (
-          <p className="px-2.5 py-2 text-xs font-medium text-muted-foreground">
-            You have no projects yet. Create one and every lab can generate for it.
-          </p>
+        {loaded && projects.length === 0 && !error && (
+          <p className="px-2.5 py-2 text-xs text-muted-foreground">No active lab projects yet.</p>
         )}
 
-        <div className="mt-1 border-t pt-1">
-          <Link
-            href="/labs-project/new"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            className={`${itemClass} items-center lab-ink`}
-          >
-            <Icon name="FolderPlusIcon" size={14} className="flex-shrink-0" />
-            <span className="font-medium">New project</span>
+        <div role="group" aria-label="Manage lab projects" className="mt-1 border-t border-border pt-1">
+          <Link href="/labs-project/new" role="menuitem" onClick={() => setOpen(false)} className={rowClass}>
+            <Icon name="PlusIcon" size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+            New project
           </Link>
-          <Link
-            href="/labs-project"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            className={`${itemClass} items-center`}
-          >
-            <Icon name="Squares2X2Icon" size={14} className="flex-shrink-0 text-muted-foreground" />
-            <span className="font-medium text-foreground">Manage projects</span>
+          <Link href="/labs-project" role="menuitem" onClick={() => setOpen(false)} className={rowClass}>
+            <Icon name="Squares2X2Icon" size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+            Manage projects
           </Link>
         </div>
       </Popover>

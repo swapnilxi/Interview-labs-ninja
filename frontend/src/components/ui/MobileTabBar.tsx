@@ -152,15 +152,20 @@ export default function MobileTabBar() {
   const onLabs = isLabsPath(pathname);
   const tab = (active: boolean) => `mobile-tab ${active ? 'mobile-tab-active' : ''}`;
 
-  const journey = pathname === '/journey';
+  const daily = pathname.startsWith('/daily-session');
   const todo = pathname.startsWith('/ai-todo');
 
   return (
     <>
       <nav className="mobile-tabbar md:hidden" aria-label="Primary">
-        <Link href="/journey" className={tab(journey)} aria-current={journey ? 'page' : undefined}>
-          <Icon name="MapIcon" size={24} variant={journey ? 'solid' : 'outline'} />
-          <span>Journey</span>
+        <Link
+          href="/daily-session?tab=session"
+          className={tab(daily)}
+          aria-current={daily ? 'page' : undefined}
+          aria-label="Daily Learning"
+        >
+          <Icon name="AcademicCapIcon" size={24} variant={daily ? 'solid' : 'outline'} />
+          <span>Daily</span>
         </Link>
         <button
           type="button"

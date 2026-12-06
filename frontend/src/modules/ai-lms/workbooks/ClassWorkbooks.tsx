@@ -52,14 +52,15 @@ export default function ClassWorkbooks({
             Workbooks{workbooks ? ` (${workbooks.length})` : ''}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Books and lessons turned into exercises you fill in, track and come back to. Your
-            answers are private.
+            Practice with guided exercises and quizzes. Your answers are private.
           </p>
         </div>
-        <Link href={createHref} className="wb-btn wb-btn-primary self-start sm:self-auto">
-          <Icon name="PlusIcon" size={16} />
-          Create workbook
-        </Link>
+        {workbooks?.length !== 0 && (
+          <Link href={createHref} className="wb-btn wb-btn-primary self-start sm:self-auto">
+            <Icon name="PlusIcon" size={16} />
+            Create workbook
+          </Link>
+        )}
       </div>
 
       {error ? (
@@ -76,23 +77,21 @@ export default function ClassWorkbooks({
           ))}
         </div>
       ) : workbooks.length === 0 ? (
-        <div className="wb-card wb-wash items-center gap-3 px-5 py-10 text-center">
-          <span className="wb-cover" aria-hidden="true">
-            <Icon name="BookOpenIcon" size={22} />
-          </span>
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-foreground">
-              No workbooks in {className} yet
-            </h3>
-            <p className="mx-auto max-w-md text-sm text-muted-foreground">
-              Upload a book chapter, a PDF or a Word file, or paste text, and AI turns it into
-              checklists, planners, quizzes and reflections you work through.
-            </p>
+        <div className="wb-card px-5 py-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="min-w-[min(100%,15rem)] flex-1 space-y-1">
+              <h3 className="break-words text-base font-semibold text-foreground">
+                No workbooks in {className} yet
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Start with a document or paste study notes.
+              </p>
+            </div>
+            <Link href={createHref} className="wb-btn wb-btn-primary">
+              <Icon name="PlusIcon" size={16} />
+              Create workbook
+            </Link>
           </div>
-          <Link href={createHref} className="wb-btn wb-btn-primary mt-1">
-            <Icon name="PlusIcon" size={16} />
-            Create workbook
-          </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
