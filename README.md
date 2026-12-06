@@ -25,6 +25,23 @@ agent-powered interview coach for software and computer vision engineers. It:
   - `frontend/`: Next.js app (App Router, TypeScript, Tailwind) that can
     talk to the FastAPI backend.
 
+## Framecraft video studio
+
+Open **Video Generator** in the Lab Ninja sidebar or visit `/video-generator` after signing in.
+The studio creates storyboards from topics, scripts, prompts, or reference clips.
+It also imports storyboards and exports narrated videos and project ZIPs.
+
+The sample preview and silent export work without a provider key. For generation
+and narration, enter a provider key in Framecraft Settings or configure the
+corresponding server key for the Next.js frontend. Hosted Vercel deployments
+require `ALLOW_SERVER_KEYS=1` to enable shared server keys.
+
+The embedded studio uses the signed-in user's session for `POST /api/framecraft`.
+Framecraft's filesystem-based tools (Brand Factory, Research, Asset Finder,
+Creative Styles, and Video Editor) remain available through the standalone
+Framecraft server. See the [Framecraft README](frontend/framecraft/README.md)
+for its local setup.
+
 ## Backend Core Components
 
 - `agent_config.lab_ninja.json`: configuration and system prompt

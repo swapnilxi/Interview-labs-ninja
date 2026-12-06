@@ -439,6 +439,7 @@ export default function Sidebar({
             {renderRailGroup('daily', '/daily-session', 'AcademicCapIcon', 'blue', 'Daily Session', dailySessionLinks, isDailySessionRoute, isDailySessionTabActive)}
 
             {renderRailLink('/swipe-learn', 'Square3Stack3DIcon', 'pink', 'SwipeLearn', isActivePath('/swipe-learn'), 'SwipeLearn · Feed', 'bg-primary')}
+            {renderRailLink('/video-generator', 'VideoCameraIcon', 'indigo', 'Video Generator', isActivePath('/video-generator'), 'Video Generator', 'bg-primary')}
 
             {renderRailLink('/swipe-pdf-reader', 'DocumentTextIcon', 'red', 'Swipe PDF Reader', isActivePath('/swipe-pdf-reader'), 'Swipe PDF Reader · New', 'bg-emerald-500')}
 
@@ -776,6 +777,15 @@ export default function Sidebar({
               <NavTile icon="Square3Stack3DIcon" tint="pink" />
               <span className="min-w-0 flex-1 truncate">SwipeLearn</span>
               <span className="drawer-badge">Feed</span>
+            </Link>
+            <Link
+              href="/video-generator"
+              onClick={onClose}
+              aria-current={isActivePath('/video-generator') ? 'page' : undefined}
+              className={drawerRowClass(isActivePath('/video-generator'))}
+            >
+              <NavTile icon="VideoCameraIcon" tint="indigo" />
+              <span className="min-w-0 flex-1 truncate">Video Generator</span>
             </Link>
             <Link
               href="/swipe-pdf-reader"

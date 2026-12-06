@@ -79,6 +79,7 @@ const nextConfig = {
     // Text-to-speech / speech-to-text (Question review's Listen mode, AI LMS voice): auth reads the users table.
     '/api/voice/stt': ['../backend/data/lab_ninja.sqlite3'],
     '/api/voice/tts': ['../backend/data/lab_ninja.sqlite3'],
+    '/api/framecraft': ['../backend/data/lab_ninja.sqlite3'],
   },
   typescript: {
     ignoreBuildErrors: false,
@@ -214,6 +215,20 @@ const nextConfig = {
     config,
     { dev }
   ) {
+    config.module.rules.push(
+      {
+        test: /[\\/]framecraft[\\/]browser[\\/]styles\.css\.txt$/,
+        resourceQuery: /^\?raw$/,
+        type: 'asset/source',
+      },
+      {
+        test: /noto-sans-devanagari-devanagari-wght-normal\.woff2$/,
+        resourceQuery: /^\?url$/,
+        type: 'asset/resource',
+        generator: { filename: 'static/media/[contenthash][ext]' },
+      }
+    );
+
     if (dev) {
       try {
         config.module.rules.push({
