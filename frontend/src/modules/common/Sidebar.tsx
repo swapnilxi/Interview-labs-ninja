@@ -439,7 +439,7 @@ export default function Sidebar({
             {renderRailGroup('daily', '/daily-session', 'AcademicCapIcon', 'blue', 'Daily Session', dailySessionLinks, isDailySessionRoute, isDailySessionTabActive)}
 
             {renderRailLink('/swipe-learn', 'Square3Stack3DIcon', 'pink', 'SwipeLearn', isActivePath('/swipe-learn'), 'SwipeLearn · Feed', 'bg-primary')}
-            {renderRailLink('/video-generator', 'VideoCameraIcon', 'indigo', 'Video Generator', isActivePath('/video-generator'), 'Video Generator', 'bg-primary')}
+            {renderRailLink('/video-generator', 'VideoCameraIcon', 'indigo', 'Video Generator (Framecraft)', isActivePath('/video-generator'), 'Video Generator · Framecraft', 'bg-primary')}
 
             {renderRailLink('/swipe-reader', 'DocumentTextIcon', 'red', 'Swipe Reader', isActivePath('/swipe-reader'), 'Swipe Reader · PDF and HTML', 'bg-emerald-500')}
 
@@ -779,6 +779,7 @@ export default function Sidebar({
             >
               <NavTile icon="VideoCameraIcon" tint="indigo" />
               <span className="min-w-0 flex-1 truncate">Video Generator</span>
+              <span className="drawer-badge">Framecraft</span>
             </Link>
             <Link
               href="/swipe-reader"

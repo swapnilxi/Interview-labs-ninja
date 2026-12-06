@@ -14,6 +14,7 @@ const places = [
   ...LEARNING_NAV.flatMap((group) => [...group.links]),
   ...LAB_NAV_CATALOG,
   LABS_PROJECT_LINK,
+  { label: 'Video Generator (Framecraft)', path: '/video-generator', icon: 'VideoCameraIcon' },
 ];
 
 export default function JourneySearch() {

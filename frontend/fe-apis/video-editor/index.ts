@@ -1,5 +1,5 @@
 import { getUserFromAuthHeader, publicUser } from '@/lib/server/authHelper';
-import { handleStudioRequest } from '@/modules/framecraft/server/studio.js';
+import { handleStudioRequest } from '@/modules/video-generator-framecraft/server/studio.js';
 import { accountWorkspace } from './workspace';
 
 export async function handleFramecraft(request: Request) {
@@ -39,6 +39,6 @@ export async function handleFramecraft(request: Request) {
     console.error('Framecraft workspace request failed:', error instanceof Error ? error.name : 'Unknown error');
     return Response.json({ error: 'Brand Factory storage is temporarily unavailable.' }, { status: 503 });
   } finally {
-    await workspace?.close().catch(() => {});
+    await workspace?.close().catch(() => { });
   }
 }

@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import Header from '@/components/common/Header';
-import FramecraftStudio from '@/modules/framecraft/FramecraftStudio';
+import FramecraftStudio from '@/modules/video-generator-framecraft/FramecraftStudio';
 
 export const metadata: Metadata = {
-  title: 'Video Generator — Lab Ninja',
-  description: 'Create, narrate, and export storyboard videos.',
+  title: 'Video Generator (Framecraft) — Lab Ninja',
+  description: 'Create, narrate, and export storyboard videos with Framecraft.',
 };
 
 export default function FramecraftPage() {

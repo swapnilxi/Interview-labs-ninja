@@ -230,7 +230,7 @@ const nextConfig = {
   ) {
     config.module.rules.push(
       {
-        test: /[\\/]framecraft[\\/]browser[\\/]styles\.css\.txt$/,
+        test: /[\\/](?:video-generator-)?framecraft[\\/]browser[\\/]styles\.css\.txt$/,
         resourceQuery: /^\?raw$/,
         type: 'asset/source',
       },
