@@ -3900,9 +3900,9 @@
     "semantic_hash": "11eeea39f00b74fffb32d730e0ff9964"
   },
   "frontend/src/modules/common/Sidebar.tsx": {
-    "mtime": 1796559480.2188573,
-    "seen": 1796559534.467038,
-    "ast_hash": "36056cb5fb8ef9383a9934f30fd8d0c3",
+    "mtime": 1796559899.1094337,
+    "seen": 1796559928.108486,
+    "ast_hash": "8f12fa0e93d192457a674a41e7054ccf",
     "semantic_hash": ""
   },
   "frontend/src/modules/common/ThemeToggleIcon.tsx": {

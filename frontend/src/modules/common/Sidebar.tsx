@@ -1,7 +1,7 @@
 'use client';
 
 import { openLoginModal } from '@/components/auth/LoginModal';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -108,6 +108,71 @@ function NavTile({
   );
 }
 
+function ScrollableAppGrid({
+  children,
+  count,
+  triggerKey,
+  label,
+}: {
+  children: ReactNode;
+  count: number;
+  triggerKey: string | boolean;
+  label: string;
+}) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [showHint, setShowHint] = useState(false);
+  const scrollable = count > 6;
+
+  useEffect(() => {
+    if (!scrollable || !triggerKey) {
+      setShowHint(false);
+      return;
+    }
+    let timer: number | undefined;
+    const raf = requestAnimationFrame(() => {
+      const el = scrollerRef.current;
+      if (el && el.scrollWidth > el.clientWidth + 4) {
+        setShowHint(true);
+        timer = window.setTimeout(() => setShowHint(false), 2500);
+      } else {
+        setShowHint(false);
+      }
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [scrollable, triggerKey, count]);
+
+  return (
+    <div className="relative" aria-label={label}>
+      <div
+        ref={scrollerRef}
+        onScroll={() => {
+          if (showHint) setShowHint(false);
+        }}
+        className={
+          scrollable
+            ? 'grid grid-flow-col grid-rows-2 auto-cols-[minmax(82px,1fr)] gap-1.5 overflow-x-auto scrollbar-none scroll-smooth'
+            : 'grid grid-cols-3 gap-1.5'
+        }
+      >
+        {children}
+      </div>
+      {scrollable && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-sm backdrop-blur-sm transition-opacity duration-300 ${
+            showHint ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <Icon name="ChevronRightIcon" size={14} variant="outline" />
+        </span>
+      )}
+    </div>
+  );
+}
+
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
@@ -184,11 +249,8 @@ export default function Sidebar({
     },
   ];
 
-  // Menu groups start closed; the group of the page you are on opens itself (effects below).
-  const [dailySessionOpen, setDailySessionOpen] = useState(false);
-  const [labsOpen, setLabsOpen] = useState(false);
-  const [careerOpen, setCareerOpen] = useState(false);
-  const [todoOpen, setTodoOpen] = useState(false);
+  // Apps grid inline submenu ('daily' | 'labs' | 'todo' | 'career' | null).
+  const [openAppSubmenu, setOpenAppSubmenu] = useState<'daily' | 'labs' | 'todo' | 'career' | null>(null);
 
   // Icon rail: which groups are expanded inline (sub-icons render directly under the main icon).
   const [railOpen, setRailOpen] = useState({ daily: false, labs: false, todo: false, career: false });
@@ -239,20 +301,11 @@ export default function Sidebar({
   }, [isDailySessionRoute, isLabRoute, isAiTodoRoute, isCareerRoute]);
 
   useEffect(() => {
-    if (isDailySessionRoute) setDailySessionOpen(true);
-  }, [isDailySessionRoute]);
-
-  useEffect(() => {
-    if (isLabRoute) setLabsOpen(true);
-  }, [isLabRoute]);
-
-  useEffect(() => {
-    if (isCareerRoute) setCareerOpen(true);
-  }, [isCareerRoute]);
-
-  useEffect(() => {
-    if (isAiTodoRoute) setTodoOpen(true);
-  }, [isAiTodoRoute]);
+    if (isDailySessionRoute) setOpenAppSubmenu('daily');
+    else if (isLabRoute) setOpenAppSubmenu('labs');
+    else if (isAiTodoRoute) setOpenAppSubmenu('todo');
+    else if (isCareerRoute) setOpenAppSubmenu('career');
+  }, [isDailySessionRoute, isLabRoute, isAiTodoRoute, isCareerRoute]);
 
   const isDailySessionTabActive = (path: string) => {
     const currentTab = new URLSearchParams(search).get('tab') || 'session';
@@ -300,20 +353,6 @@ export default function Sidebar({
       : pathname === path;
 
   const drawerRowClass = (active: boolean) => `drawer-row ${active ? 'drawer-row-active' : ''}`;
-  const drawerHeadClass = (active: boolean) => `drawer-row drawer-row-head ${active ? 'drawer-row-active' : ''}`;
-
-  const labDrawerRow = (link: SidebarLink) => (
-    <Link
-      key={link.path}
-      href={link.path}
-      onClick={onClose}
-      aria-current={isActivePath(link.path) ? 'page' : undefined}
-      className={`${drawerRowClass(isActivePath(link.path))} drawer-row-sub`}
-    >
-      <NavTile icon={link.icon} tint={link.tint} size="sm" soft={!isActivePath(link.path)} />
-      <span className="min-w-0 flex-1 truncate">{link.label}</span>
-    </Link>
-  );
 
   /** Icon rail item: a 48px platter (hover / current) around the tile. `sub` = a 40px platter inside an open group. */
   const railItemClass = (active: boolean, sub = false) =>
@@ -690,242 +729,176 @@ export default function Sidebar({
           <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">Apps</p>
 
           <section className="drawer-group p-2" aria-label="Apps grid">
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { label: 'My Journey', path: '/journey', icon: 'MapIcon', tint: 'indigo' as Tint, active: pathname === '/journey' },
-                { label: 'Daily Session', path: '/daily-session', icon: 'AcademicCapIcon', tint: 'blue' as Tint, active: isDailySessionRoute },
-                { label: 'Labs', path: '/labs', icon: 'BeakerIcon', tint: 'green' as Tint, active: isLabRoute },
-                { label: 'To-Do', path: '/ai-todo', icon: 'ClipboardDocumentCheckIcon', tint: 'orange' as Tint, active: isAiTodoRoute },
-                { label: 'SwipeLearn', path: '/swipe-learn', icon: 'Square3Stack3DIcon', tint: 'pink' as Tint, active: isActivePath('/swipe-learn') },
-                { label: 'Video Gen', path: '/video-generator', icon: 'VideoCameraIcon', tint: 'indigo' as Tint, active: isActivePath('/video-generator') },
-                { label: 'Swipe Reader', path: '/swipe-reader', icon: 'DocumentTextIcon', tint: 'red' as Tint, active: isActivePath('/swipe-reader') },
-                { label: 'AI LMS', path: '/ai-lms', icon: 'SparklesIcon', tint: 'purple' as Tint, active: isActivePath('/ai-lms') },
-                { label: 'LinkedIn', path: '/linkedin-post-generator', icon: 'PencilSquareIcon', tint: 'cyan' as Tint, active: isActivePath('/linkedin-post-generator') },
-                { label: 'Career Studio', path: '/career', icon: 'BriefcaseIcon', tint: 'brown' as Tint, active: isCareerRoute },
+            {(() => {
+              const apps: Array<{
+                label: string;
+                path: string;
+                icon: string;
+                tint: Tint;
+                active: boolean;
+                submenu?: 'daily' | 'labs' | 'todo' | 'career';
+              }> = [
+                { label: 'My Journey', path: '/journey', icon: 'MapIcon', tint: 'indigo', active: pathname === '/journey' },
+                { label: 'Daily Session', path: '/daily-session', icon: 'AcademicCapIcon', tint: 'blue', active: isDailySessionRoute, submenu: 'daily' },
+                { label: 'Labs', path: '/labs', icon: 'BeakerIcon', tint: 'green', active: isLabRoute, submenu: 'labs' },
+                { label: 'To-Do', path: '/ai-todo', icon: 'ClipboardDocumentCheckIcon', tint: 'orange', active: isAiTodoRoute, submenu: 'todo' },
+                { label: 'SwipeLearn', path: '/swipe-learn', icon: 'Square3Stack3DIcon', tint: 'pink', active: isActivePath('/swipe-learn') },
+                { label: 'Video Gen', path: '/video-generator', icon: 'VideoCameraIcon', tint: 'indigo', active: isActivePath('/video-generator') },
+                { label: 'Swipe Reader', path: '/swipe-reader', icon: 'DocumentTextIcon', tint: 'red', active: isActivePath('/swipe-reader') },
+                { label: 'AI LMS', path: '/ai-lms', icon: 'SparklesIcon', tint: 'purple', active: isActivePath('/ai-lms') },
+                { label: 'LinkedIn', path: '/linkedin-post-generator', icon: 'PencilSquareIcon', tint: 'cyan', active: isActivePath('/linkedin-post-generator') },
+                { label: 'Career Studio', path: '/career', icon: 'BriefcaseIcon', tint: 'brown', active: isCareerRoute, submenu: 'career' },
                 ...(isAdmin
                   ? [{ label: 'Admin', path: '/admin', icon: 'ShieldCheckIcon', tint: 'gray' as Tint, active: isActivePath('/admin') }]
                   : []),
-              ].map((app) => (
-                <Link
-                  key={app.path}
-                  href={app.path}
-                  onClick={onClose}
-                  aria-current={app.active ? 'page' : undefined}
-                  className={`flex flex-col items-center justify-start gap-1.5 rounded-xl px-1.5 py-2.5 text-center transition-colors ${
-                    app.active
-                      ? 'bg-fill ring-1 ring-primary/35 text-foreground font-semibold'
-                      : 'text-foreground hover:bg-fill/60'
-                  }`}
-                >
-                  <NavTile icon={app.icon} tint={app.tint} size="rail" />
-                  <span className="line-clamp-2 text-[11px] leading-tight">{app.label}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
+              ];
 
-          <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">App sections</p>
+              const submenus: Record<
+                'daily' | 'labs' | 'todo' | 'career',
+                { title: string; href: string; links: SidebarLink[]; isLinkActive: (path: string) => boolean }
+              > = {
+                daily: {
+                  title: 'Daily Session',
+                  href: '/daily-session',
+                  links: dailySessionLinks,
+                  isLinkActive: isDailySessionTabActive,
+                },
+                labs: {
+                  title: 'Labs',
+                  href: LABS_HOME.path,
+                  links: LAB_LINKS,
+                  isLinkActive: (path) => pathname === path,
+                },
+                todo: {
+                  title: 'Personalised To-do',
+                  href: '/ai-todo',
+                  links: AI_TODO_LINKS,
+                  isLinkActive: isAiTodoTabActive,
+                },
+                career: {
+                  title: 'Career Studio',
+                  href: '/career',
+                  links: CAREER_LINKS,
+                  isLinkActive: isCareerLinkActive,
+                },
+              };
 
-          <section className="drawer-group" aria-label="Daily Session">
-            <button
-              type="button"
-              onClick={() => setDailySessionOpen((prev) => !prev)}
-              className={drawerHeadClass(isDailySessionRoute)}
-              aria-expanded={dailySessionOpen}
-            >
-              <NavTile icon="AcademicCapIcon" tint="blue" />
-              <span className="min-w-0 flex-1 truncate">Daily Session</span>
-              <Icon
-                name="ChevronDownIcon"
-                size={16}
-                variant="outline"
-                className={`drawer-chevron transition-transform duration-200 ${dailySessionOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
+              const activeSub = openAppSubmenu ? submenus[openAppSubmenu] : null;
 
-            {dailySessionOpen &&
-              dailySessionLinks.map((link) => (
-                <Link
-                  key={link.path}
-                  href={link.path}
-                  onClick={onClose}
-                  aria-current={isDailySessionTabActive(link.path) ? 'page' : undefined}
-                  className={`${drawerRowClass(isDailySessionTabActive(link.path))} drawer-row-sub`}
-                >
-                  <NavTile icon={link.icon} tint={link.tint} size="sm" soft={!isDailySessionTabActive(link.path)} />
-                  <span className="min-w-0 flex-1 truncate">{link.label}</span>
-                  {(link.label === 'swapnilxi space' || link.label === 'MySpace') && (
-                    <span className={`drawer-badge ${link.label === 'swapnilxi space' ? 'drawer-badge-warm' : ''}`}>
-                      {link.label === 'swapnilxi space' ? 'VIP' : 'Private'}
-                    </span>
-                  )}
-                </Link>
-              ))}
-          </section>
+              return (
+                <>
+                  <ScrollableAppGrid count={apps.length} triggerKey={isOpen} label="Apps">
+                    {apps.map((app) => {
+                      const isExpanded = app.submenu ? openAppSubmenu === app.submenu : false;
+                      const tileCls = `relative flex flex-col items-center justify-start gap-1.5 rounded-xl px-1.5 py-2.5 text-center transition-colors ${
+                        isExpanded || app.active
+                          ? 'bg-fill ring-1 ring-primary/35 text-foreground font-semibold'
+                          : 'text-foreground hover:bg-fill/60'
+                      }`;
+                      if (app.submenu) {
+                        return (
+                          <button
+                            key={app.path}
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setOpenAppSubmenu((cur) => (cur === app.submenu ? null : app.submenu!))
+                            }
+                            className={tileCls}
+                          >
+                            <NavTile icon={app.icon} tint={app.tint} size="rail" />
+                            <span className="line-clamp-2 text-[11px] leading-tight">{app.label}</span>
+                            <span
+                              aria-hidden="true"
+                              className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full transition-colors ${
+                                isExpanded ? 'bg-primary' : 'bg-muted-foreground/40'
+                              }`}
+                            />
+                          </button>
+                        );
+                      }
+                      return (
+                        <Link
+                          key={app.path}
+                          href={app.path}
+                          onClick={onClose}
+                          aria-current={app.active ? 'page' : undefined}
+                          className={tileCls}
+                        >
+                          <NavTile icon={app.icon} tint={app.tint} size="rail" />
+                          <span className="line-clamp-2 text-[11px] leading-tight">{app.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </ScrollableAppGrid>
 
-          <section className="drawer-group" aria-label="Learn">
-            <Link
-              href="/swipe-learn"
-              onClick={onClose}
-              aria-current={isActivePath('/swipe-learn') ? 'page' : undefined}
-              className={drawerRowClass(isActivePath('/swipe-learn'))}
-            >
-              <NavTile icon="Square3Stack3DIcon" tint="pink" />
-              <span className="min-w-0 flex-1 truncate">SwipeLearn</span>
-              <span className="drawer-badge">Feed</span>
-            </Link>
-            <Link
-              href="/video-generator"
-              onClick={onClose}
-              aria-current={isActivePath('/video-generator') ? 'page' : undefined}
-              className={drawerRowClass(isActivePath('/video-generator'))}
-            >
-              <NavTile icon="VideoCameraIcon" tint="indigo" />
-              <span className="min-w-0 flex-1 truncate">Video Generator</span>
-              <span className="drawer-badge">Framecraft</span>
-            </Link>
-            <Link
-              href="/swipe-reader"
-              onClick={onClose}
-              aria-current={isActivePath('/swipe-reader') ? 'page' : undefined}
-              className={drawerRowClass(isActivePath('/swipe-reader'))}
-            >
-              <NavTile icon="DocumentTextIcon" tint="red" />
-              <span className="min-w-0 flex-1 truncate">Swipe Reader</span>
-              <span className="drawer-badge drawer-badge-new">New</span>
-            </Link>
-            <Link
-              href="/ai-lms"
-              onClick={onClose}
-              aria-current={isActivePath('/ai-lms') ? 'page' : undefined}
-              className={drawerRowClass(isActivePath('/ai-lms'))}
-            >
-              <NavTile icon="SparklesIcon" tint="purple" />
-              <span className="min-w-0 flex-1 truncate">AI LMS</span>
-            </Link>
-          </section>
-
-          <section className="drawer-group" aria-label="Labs">
-            <button
-              type="button"
-              onClick={() => setLabsOpen((prev) => !prev)}
-              className={drawerHeadClass(isLabRoute)}
-              aria-expanded={labsOpen}
-            >
-              <NavTile icon="BeakerIcon" tint="green" />
-              <span className="min-w-0 flex-1 truncate">Labs</span>
-              <Icon
-                name="ChevronDownIcon"
-                size={16}
-                variant="outline"
-                className={`drawer-chevron transition-transform duration-200 ${labsOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {labsOpen && (
-              <>
-                {labDrawerRow(toLink(LABS_HOME))}
-                {LAB_GROUP_LINKS.map((group) => (
-                  <div key={group.id} role="group" aria-labelledby={`drawer-labs-${group.id}`} className="flex flex-col">
-                    <p id={`drawer-labs-${group.id}`} className="px-[1.5rem] pb-1 pt-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      {group.label}
-                    </p>
-                    {group.links.map(labDrawerRow)}
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
+                      activeSub
+                        ? 'mt-2 grid-rows-[1fr] opacity-100'
+                        : 'mt-0 grid-rows-[0fr] opacity-0 pointer-events-none'
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      {activeSub && (
+                        <div className="rounded-2xl border border-border bg-fill/60 p-2.5">
+                          <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                            <Link
+                              href={activeSub.href}
+                              onClick={onClose}
+                              className="text-xs font-semibold text-foreground hover:underline"
+                            >
+                              {activeSub.title}
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => setOpenAppSubmenu(null)}
+                              aria-label={`Close ${activeSub.title} menu`}
+                              className="flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground"
+                            >
+                              <Icon name="XMarkIcon" size={14} variant="outline" />
+                            </button>
+                          </div>
+                          <ScrollableAppGrid
+                            count={activeSub.links.length}
+                            triggerKey={openAppSubmenu ?? ''}
+                            label={`${activeSub.title} submenu`}
+                          >
+                            {activeSub.links.map((link) => {
+                              const subActive = activeSub.isLinkActive(link.path);
+                              return (
+                                <Link
+                                  key={link.path}
+                                  href={link.path}
+                                  onClick={onClose}
+                                  aria-current={subActive ? 'page' : undefined}
+                                  className={`flex flex-col items-center justify-start gap-1.5 rounded-xl px-1.5 py-2 text-center transition-colors ${
+                                    subActive
+                                      ? 'bg-card ring-1 ring-primary/35 text-foreground font-semibold'
+                                      : 'text-foreground hover:bg-card/70'
+                                  }`}
+                                >
+                                  <NavTile
+                                    icon={link.icon}
+                                    tint={link.tint}
+                                    size="sm"
+                                    soft={!subActive}
+                                  />
+                                  <span className="line-clamp-2 text-[11px] leading-tight">
+                                    {link.label}
+                                  </span>
+                                </Link>
+                              );
+                            })}
+                          </ScrollableAppGrid>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                ))}
-                {labDrawerRow(toLink(LABS_PROJECT_LINK))}
-              </>
-            )}
+                </>
+              );
+            })()}
           </section>
-
-          {/* Personalised To-do Accordion with Subtabs */}
-          <section className="drawer-group" aria-label="Personalised To-do">
-            <button
-              type="button"
-              onClick={() => setTodoOpen((prev) => !prev)}
-              className={drawerHeadClass(isAiTodoRoute)}
-              aria-expanded={todoOpen}
-            >
-              <NavTile icon="ClipboardDocumentCheckIcon" tint="orange" />
-              <span className="min-w-0 flex-1 truncate">Personalised To-do</span>
-              <Icon
-                name="ChevronDownIcon"
-                size={16}
-                variant="outline"
-                className={`drawer-chevron transition-transform duration-200 ${todoOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {todoOpen &&
-              AI_TODO_LINKS.map((link) => (
-                <Link
-                  key={link.path}
-                  href={link.path}
-                  onClick={onClose}
-                  aria-current={isAiTodoTabActive(link.path) ? 'page' : undefined}
-                  className={`${drawerRowClass(isAiTodoTabActive(link.path))} drawer-row-sub`}
-                >
-                  <NavTile icon={link.icon} tint={link.tint} size="sm" soft={!isAiTodoTabActive(link.path)} />
-                  <span className="min-w-0 flex-1 truncate">{link.label}</span>
-                </Link>
-              ))}
-          </section>
-
-          {/* CAREER STUDIO INTEGRATION */}
-          <section className="drawer-group" aria-label="Create">
-            <Link
-              href="/linkedin-post-generator"
-              onClick={onClose}
-              aria-current={isActivePath('/linkedin-post-generator') ? 'page' : undefined}
-              className={drawerRowClass(isActivePath('/linkedin-post-generator'))}
-            >
-              <NavTile icon="PencilSquareIcon" tint="cyan" />
-              <span className="min-w-0 flex-1 truncate">LinkedIn Post Generator</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => setCareerOpen((prev) => !prev)}
-              className={drawerHeadClass(isCareerRoute)}
-              aria-expanded={careerOpen}
-            >
-              <NavTile icon="BriefcaseIcon" tint="brown" />
-              <span className="min-w-0 flex-1 truncate">Career Studio</span>
-              <Icon
-                name="ChevronDownIcon"
-                size={16}
-                variant="outline"
-                className={`drawer-chevron transition-transform duration-200 ${careerOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {careerOpen &&
-              CAREER_LINKS.map((link) => (
-                <Link
-                  key={link.path}
-                  href={link.path}
-                  onClick={onClose}
-                  aria-current={isCareerLinkActive(link.path) ? 'page' : undefined}
-                  className={`${drawerRowClass(isCareerLinkActive(link.path))} drawer-row-sub`}
-                >
-                  <NavTile icon={link.icon} tint={link.tint} size="sm" soft={!isCareerLinkActive(link.path)} />
-                  <span className="min-w-0 flex-1 truncate">{link.label}</span>
-                </Link>
-              ))}
-          </section>
-
-          {isAdmin && (
-            <section className="drawer-group" aria-label="Admin">
-              <Link
-                href="/admin"
-                onClick={onClose}
-                aria-current={isActivePath('/admin') ? 'page' : undefined}
-                className={drawerRowClass(isActivePath('/admin'))}
-              >
-                <NavTile icon="ShieldCheckIcon" tint="gray" />
-                <span className="min-w-0 flex-1 truncate">Admin Portal</span>
-              </Link>
-            </section>
-          )}
 
           {LEARNING_NAV.map(({ label, links }) => (
             <section key={label} className="drawer-group" aria-label={label}>
