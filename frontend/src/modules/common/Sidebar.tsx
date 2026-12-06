@@ -2,7 +2,7 @@
 
 import { openLoginModal } from '@/components/auth/LoginModal';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLocationSearch } from '@/lib/navigation/useLocationSearch';
@@ -108,44 +108,72 @@ function NavTile({
   );
 }
 
+/**
+ * Columns for the Apps grid from its own width: about 5.5rem a tile, never fewer than 3 or more than 6. The submenu row
+ * goes after the last tile of the tapped app's row, so the row split has to match what is on screen.
+ */
+function useGridColumns<T extends HTMLElement>(ref: RefObject<T | null>) {
+  const [cols, setCols] = useState(3);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const w = el.clientWidth;
+      if (!w) return;
+      setCols(Math.min(6, Math.max(3, Math.floor((w + 4) / (88 + 4)))));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return cols;
+}
+
+/**
+ * Horizontal two-row scroller for long submenus (more than six items). No scrollbar: a small chevron shows for 2.5s
+ * each time the menu opens to hint that it scrolls, and hides as soon as the user scrolls.
+ */
 function ScrollableAppGrid({
   children,
   count,
+  cols,
   triggerKey,
   label,
 }: {
   children: ReactNode;
   count: number;
-  triggerKey: string | boolean;
+  cols: number;
+  triggerKey: string;
   label: string;
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [showHint, setShowHint] = useState(false);
-  const scrollable = count > 6;
+  // Up to two rows lay out as a plain grid; anything longer scrolls sideways in two rows.
+  const scrollable = count > cols * 2;
 
   useEffect(() => {
-    if (!scrollable || !triggerKey) {
-      setShowHint(false);
-      return;
-    }
+    setShowHint(false);
+    if (!scrollable || !triggerKey) return;
+    const el = scrollerRef.current;
+    if (el) el.scrollLeft = 0;
     let timer: number | undefined;
-    const raf = requestAnimationFrame(() => {
-      const el = scrollerRef.current;
-      if (el && el.scrollWidth > el.clientWidth + 4) {
+    // Wait for the open animation to start so the scroller has its real width.
+    const start = window.setTimeout(() => {
+      const node = scrollerRef.current;
+      if (node && node.scrollWidth > node.clientWidth + 4) {
         setShowHint(true);
         timer = window.setTimeout(() => setShowHint(false), 2500);
-      } else {
-        setShowHint(false);
       }
-    });
+    }, 120);
     return () => {
-      cancelAnimationFrame(raf);
+      window.clearTimeout(start);
       if (timer) window.clearTimeout(timer);
     };
-  }, [scrollable, triggerKey, count]);
+  }, [scrollable, triggerKey, count, cols]);
 
   return (
-    <div className="relative" aria-label={label}>
+    <div className="relative" role="group" aria-label={label}>
       <div
         ref={scrollerRef}
         onScroll={() => {
@@ -153,22 +181,59 @@ function ScrollableAppGrid({
         }}
         className={
           scrollable
-            ? 'grid grid-flow-col grid-rows-2 auto-cols-[minmax(82px,1fr)] gap-1.5 overflow-x-auto scrollbar-none scroll-smooth'
-            : 'grid grid-cols-3 gap-1.5'
+            ? 'grid grid-flow-col grid-rows-2 gap-1 overflow-x-auto overscroll-x-contain scroll-smooth snap-x scrollbar-none'
+            : 'grid gap-1'
+        }
+        style={
+          scrollable
+            ? { gridAutoColumns: `calc((100% - ${(cols - 1) * 4}px) / ${cols})` }
+            : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }
         }
       >
         {children}
       </div>
       {scrollable && (
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-sm backdrop-blur-sm transition-opacity duration-300 ${
-            showHint ? 'opacity-100' : 'opacity-0'
-          }`}
-        >
+        <span aria-hidden="true" className={`app-scroll-hint ${showHint ? 'is-visible' : ''}`}>
           <Icon name="ChevronRightIcon" size={14} variant="outline" />
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * The full-width row a submenu opens in, placed right after the grid row of the app that owns it (so the rows below
+ * move down). It keeps showing its last content while it closes, so the collapse animates instead of blanking.
+ */
+function AppSubmenuRow({
+  openKey,
+  col,
+  cols,
+  render,
+}: {
+  openKey: string | null;
+  col: number;
+  cols: number;
+  render: (key: string) => ReactNode;
+}) {
+  const [last, setLast] = useState<{ key: string | null; col: number }>({ key: openKey, col });
+  if (openKey && (openKey !== last.key || col !== last.col)) setLast({ key: openKey, col });
+  const shownKey = openKey ?? last.key;
+  const shownCol = openKey ? col : last.col;
+  const open = Boolean(openKey);
+
+  return (
+    <div className="app-sub-row" data-open={open} aria-hidden={!open} inert={!open ? true : undefined}>
+      <div className="app-sub-clip">
+        <div className="app-sub-panel" style={{ ['--notch-x' as string]: `${((shownCol + 0.5) * 100) / cols}%` }}>
+          <span className="app-sub-notch" aria-hidden="true" />
+          {shownKey && (
+            <div key={shownKey} className="app-sub-content">
+              {render(shownKey)}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -251,6 +316,8 @@ export default function Sidebar({
 
   // Apps grid inline submenu ('daily' | 'labs' | 'todo' | 'career' | null).
   const [openAppSubmenu, setOpenAppSubmenu] = useState<'daily' | 'labs' | 'todo' | 'career' | null>(null);
+  const appGridRef = useRef<HTMLDivElement>(null);
+  const appCols = useGridColumns(appGridRef);
 
   // Icon rail: which groups are expanded inline (sub-icons render directly under the main icon).
   const [railOpen, setRailOpen] = useState({ daily: false, labs: false, todo: false, career: false });
@@ -728,7 +795,7 @@ export default function Sidebar({
 
           <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">Apps</p>
 
-          <section className="drawer-group p-2" aria-label="Apps grid">
+          <section className="drawer-group p-1.5" aria-label="Apps">
             {(() => {
               const apps: Array<{
                 label: string;
@@ -783,119 +850,113 @@ export default function Sidebar({
                 },
               };
 
-              const activeSub = openAppSubmenu ? submenus[openAppSubmenu] : null;
+              // Grid rows of three; a submenu opens as its own full-width row right after the row of its app.
+              const COLS = appCols;
+              const rows: (typeof apps)[] = [];
+              for (let i = 0; i < apps.length; i += COLS) rows.push(apps.slice(i, i + COLS));
+              const openIndex = openAppSubmenu ? apps.findIndex((a) => a.submenu === openAppSubmenu) : -1;
+              const openRow = openIndex >= 0 ? Math.floor(openIndex / COLS) : -1;
+              const openCol = openIndex >= 0 ? openIndex % COLS : 0;
+
+              const renderSubmenu = (key: string) => {
+                const sub = submenus[key as keyof typeof submenus];
+                return (
+                  <>
+                    <div className="mb-1.5 flex items-center justify-between gap-2 pl-1.5">
+                      <Link href={sub.href} onClick={onClose} className="app-sub-title">
+                        {sub.title}
+                        <Icon name="ArrowUpRightIcon" size={12} variant="outline" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setOpenAppSubmenu(null)}
+                        aria-label={`Close ${sub.title} menu`}
+                        className="app-sub-close"
+                      >
+                        <Icon name="XMarkIcon" size={16} variant="outline" />
+                      </button>
+                    </div>
+                    <ScrollableAppGrid
+                      count={sub.links.length}
+                      cols={COLS}
+                      triggerKey={openAppSubmenu === key ? key : ''}
+                      label={`${sub.title} menu`}
+                    >
+                      {sub.links.map((link) => {
+                        const subActive = sub.isLinkActive(link.path);
+                        return (
+                          <Link
+                            key={link.path}
+                            href={link.path}
+                            onClick={onClose}
+                            aria-current={subActive ? 'page' : undefined}
+                            data-active={subActive}
+                            className="app-subtile"
+                          >
+                            <NavTile icon={link.icon} tint={link.tint} size="sm" soft={!subActive} />
+                            <span className="app-tile-label">{link.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </ScrollableAppGrid>
+                  </>
+                );
+              };
 
               return (
-                <>
-                  <ScrollableAppGrid count={apps.length} triggerKey={isOpen} label="Apps">
-                    {apps.map((app) => {
-                      const isExpanded = app.submenu ? openAppSubmenu === app.submenu : false;
-                      const tileCls = `relative flex flex-col items-center justify-start gap-1.5 rounded-xl px-1.5 py-2.5 text-center transition-colors ${
-                        isExpanded || app.active
-                          ? 'bg-fill ring-1 ring-primary/35 text-foreground font-semibold'
-                          : 'text-foreground hover:bg-fill/60'
-                      }`;
-                      if (app.submenu) {
+                <div
+                  ref={appGridRef}
+                  className="app-grid"
+                  style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}
+                >
+                  {rows.map((row, r) => (
+                    <Fragment key={r}>
+                      {row.map((app) => {
+                        if (app.submenu) {
+                          const expanded = openAppSubmenu === app.submenu;
+                          return (
+                            <button
+                              key={app.path}
+                              type="button"
+                              aria-expanded={expanded}
+                              aria-haspopup="menu"
+                              data-active={app.active}
+                              onClick={() => setOpenAppSubmenu((cur) => (cur === app.submenu ? null : app.submenu!))}
+                              className="app-tile"
+                            >
+                              <NavTile icon={app.icon} tint={app.tint} size="rail" />
+                              <span className="app-tile-label">{app.label}</span>
+                              <span className="app-tile-chevron" aria-hidden="true">
+                                <Icon name="ChevronDownIcon" size={10} variant="outline" />
+                              </span>
+                            </button>
+                          );
+                        }
                         return (
-                          <button
+                          <Link
                             key={app.path}
-                            type="button"
-                            aria-expanded={isExpanded}
-                            onClick={() =>
-                              setOpenAppSubmenu((cur) => (cur === app.submenu ? null : app.submenu!))
-                            }
-                            className={tileCls}
+                            href={app.path}
+                            onClick={onClose}
+                            aria-current={app.active ? 'page' : undefined}
+                            data-active={app.active}
+                            className="app-tile"
                           >
                             <NavTile icon={app.icon} tint={app.tint} size="rail" />
-                            <span className="line-clamp-2 text-[11px] leading-tight">{app.label}</span>
-                            <span
-                              aria-hidden="true"
-                              className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full transition-colors ${
-                                isExpanded ? 'bg-primary' : 'bg-muted-foreground/40'
-                              }`}
-                            />
-                          </button>
+                            <span className="app-tile-label">{app.label}</span>
+                          </Link>
                         );
-                      }
-                      return (
-                        <Link
-                          key={app.path}
-                          href={app.path}
-                          onClick={onClose}
-                          aria-current={app.active ? 'page' : undefined}
-                          className={tileCls}
-                        >
-                          <NavTile icon={app.icon} tint={app.tint} size="rail" />
-                          <span className="line-clamp-2 text-[11px] leading-tight">{app.label}</span>
-                        </Link>
-                      );
-                    })}
-                  </ScrollableAppGrid>
-
-                  <div
-                    className={`grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
-                      activeSub
-                        ? 'mt-2 grid-rows-[1fr] opacity-100'
-                        : 'mt-0 grid-rows-[0fr] opacity-0 pointer-events-none'
-                    }`}
-                  >
-                    <div className="overflow-hidden">
-                      {activeSub && (
-                        <div className="rounded-2xl border border-border bg-fill/60 p-2.5">
-                          <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                            <Link
-                              href={activeSub.href}
-                              onClick={onClose}
-                              className="text-xs font-semibold text-foreground hover:underline"
-                            >
-                              {activeSub.title}
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => setOpenAppSubmenu(null)}
-                              aria-label={`Close ${activeSub.title} menu`}
-                              className="flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground"
-                            >
-                              <Icon name="XMarkIcon" size={14} variant="outline" />
-                            </button>
-                          </div>
-                          <ScrollableAppGrid
-                            count={activeSub.links.length}
-                            triggerKey={openAppSubmenu ?? ''}
-                            label={`${activeSub.title} submenu`}
-                          >
-                            {activeSub.links.map((link) => {
-                              const subActive = activeSub.isLinkActive(link.path);
-                              return (
-                                <Link
-                                  key={link.path}
-                                  href={link.path}
-                                  onClick={onClose}
-                                  aria-current={subActive ? 'page' : undefined}
-                                  className={`flex flex-col items-center justify-start gap-1.5 rounded-xl px-1.5 py-2 text-center transition-colors ${
-                                    subActive
-                                      ? 'bg-card ring-1 ring-primary/35 text-foreground font-semibold'
-                                      : 'text-foreground hover:bg-card/70'
-                                  }`}
-                                >
-                                  <NavTile
-                                    icon={link.icon}
-                                    tint={link.tint}
-                                    size="sm"
-                                    soft={!subActive}
-                                  />
-                                  <span className="line-clamp-2 text-[11px] leading-tight">
-                                    {link.label}
-                                  </span>
-                                </Link>
-                              );
-                            })}
-                          </ScrollableAppGrid>
-                        </div>
+                      })}
+                      {row.some((a) => a.submenu) && (
+                        <AppSubmenuRow
+                          openKey={r === openRow ? openAppSubmenu : null}
+                          col={r === openRow ? openCol : 0}
+                          cols={COLS}
+                          render={renderSubmenu}
+                        />
                       )}
-                    </div>
-                  </div>
-                </>
+                    </Fragment>
+                  ))}
+                </div>
               );
             })()}
           </section>
