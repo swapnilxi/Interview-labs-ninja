@@ -1,17 +1,17 @@
 # Graph Report - labs-ninja  (2026-12-06)
 
 ## Corpus Check
-- 1497 files · ~1,599,464 words
+- 1497 files · ~1,599,299 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 102 file(s) not represented in the graph (top: .csv 37, (none) 20, .css 19)
 
 ## Summary
-- 13769 nodes · 40269 edges · 458 communities (322 shown, 136 thin omitted)
+- 13769 nodes · 40270 edges · 463 communities (321 shown, 142 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 869 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `62daeaa1`
+- Built from commit: `26165013`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -21,15 +21,15 @@
 - typing
 - quick/handlers.ts
 - daily_session.py
-- projects/router.py
+- sqlite3
 - DSALabModule.tsx
 - ClassDetailModule.tsx
 - lmsService.ts
 - class_folders.py
-- labProjectsService.ts
+- ProjectForm.tsx
 - HttpError
 - PracticeMode.tsx
-- story.js
+- quick/router.py
 - LearningJourney.tsx
 - withTodoDb
 - portfolio/router.py
@@ -40,7 +40,7 @@
 - Modal
 - ProjectPlanner.tsx
 - classFolders.ts
-- importData/handlers.ts
+- guided/types.ts
 - lms/db.ts
 - lab_sections/router.py
 - useGuided.ts
@@ -60,7 +60,7 @@
 - routines/router.py
 - PublicPortfolioClient
 - useAuth
-- analysis/router.py
+- ClassDetailModule.tsx
 - core.py
 - QuickPractice.tsx
 - config/catalog.ts
@@ -70,7 +70,7 @@
 - apiFetch
 - week_plan.py
 - StudySheets.tsx
-- AutoOrganizerWizard.tsx
+- ClassLandingModule.tsx
 - planHandlers.ts
 - Workspace.tsx
 - lms.e2e.js
@@ -80,7 +80,7 @@
 - dsa-lab/weekPlan.ts
 - videoLinks.ts
 - plan_router.py
-- CareerStudioTabs.tsx
+- ProfileEditor.tsx
 - lms/index.ts
 - question_topics_api.py
 - owned_topics.py
@@ -120,17 +120,17 @@
 - parts.tsx
 - updates.py
 - publishing/db.py
-- generation/router.py
+- templates/router.py
 - AILearnChat.tsx
-- dsaWeekPlanService.ts
+- portfolio/db.py
 - InteractiveBlock.tsx
 - web.py
 - dedup.py
 - compilerOptions
 - agent/router.py
 - reader_ai.py
-- SendClassUpdateButton.tsx
-- goalService.ts
+- labCatalog.ts
+- labProjectsService.ts
 - templates_designer/router.py
 - ReaderLibrary.tsx
 - prompts.py
@@ -140,7 +140,7 @@
 - geminiService.ts
 - resume/templates/index.ts
 - Next.js
-- pareto/router.py
+- .__call__
 - parse.ts
 - _run_ai
 - video-generator-framecraft/package.json
@@ -148,7 +148,7 @@
 - swipe_learn/router.py
 - LabCopilot.tsx
 - neonSync.ts
-- aiSettings
+- memory/db.ts
 - package.json
 - labSections/handlers.ts
 - VideoError
@@ -165,11 +165,11 @@
 - Toast.tsx
 - dependencies
 - Icon
-- AnalyzerPanel.tsx
+- CareerStudioTabs.tsx
 - guided-logic-test.mjs
 - _text_field
 - lib.js
-- upload_pdf
+- LabsProjectModule.tsx
 - test_design_system_mode.py
 - workbooks.py
 - labSectionsService.ts
@@ -225,7 +225,7 @@
 - TrackerPanel.tsx
 - importDoc.ts
 - neon_sync_e2e_next.mjs
-- LabManagementPage.tsx
+- projectStore.ts
 - audit-theme-presets.mjs
 - run_schedule_endpoint
 - portfolio/templates/__init__.py
@@ -262,35 +262,35 @@
 - InstallSection.tsx
 - admin/db.ts
 - Changelog
-- templates_designer/router.py
-- memory/store.py
+- ModelSection.tsx
+- AISettings
 - labSectionDefaults.ts
 - guided_practice_prompts_test.py
 - dsa_week_plan_test.py
 - cardPrompt.ts
 - Icon
-- Icon.tsx
+- ref_react
 - story.mjs
 - app/package.json
 - web.ts
-- cover_letter/db.py
+- cover_letter/router.py
 - Config
-- confirm.ts
+- Modal
 - workbookHandlers.ts
 - resume/templates/__init__.py
-- storage.py
-- LinkCards
+- upload_snapshot
+- previewImage.ts
 - VideoLinks.tsx
 - career/handlers.ts
-- rate_limit.py
-- AdvancedSection.tsx
+- security_headers.py
+- fcm-token/route.ts
 - shared/types.ts
 - library.ts
 - js_slice
 - Job
 - Career Studio — Modular Improvement Plan (Chunked Tasks)
-- _shared.ts
-- visualizers.ts
+- InstructorManagementTab.tsx
+- RequireAdmin.tsx
 - lms/landing/sections/route.ts
 - .get
 - parse_decision_rules
@@ -298,7 +298,7 @@
 - SnippetPanel.tsx
 - xp.ts
 - detect_domain
-- neon_sync_e2e_next.mjs
+- neon_sync_e2e_python.mjs
 - components/ProgressChart.tsx
 - validate_plan
 - Unslop
@@ -312,7 +312,7 @@
 - rocketCritical
 - revise_lesson
 - mountVideoLibrary
-- OnDemandSection.tsx
+- _FolderStore
 - Tokens
 - SchedulerPlugin.java
 - handleCreateLesson
@@ -328,12 +328,12 @@
 - SwipeLearnStorageApi
 - LabNinja visual guideline
 - TaskRefresh
-- handleAddProjectStep
+- question-review/mock_llm.js
 - import_data/router.py
 - middleware.ts
-- useLabProgress.ts
-- Avatar.tsx
-- AddQuestionTopicPanel.tsx
+- workspace.ts
+- _locked
+- PublicResumeClient
 - unslop/SKILL.md
 - Right to left
 - TestStackFlagWithDesignSystem
@@ -341,9 +341,9 @@
 - [workbookId]/route.ts
 - [workbookId]/progress/route.ts
 - sw.js
-- TestMetricMath
+- handleBreakdownLesson
 - Frontend Design
-- LabGuideModal.tsx
+- handleBreakDownProjectModule
 - Effects
 - Visuals
 - index/route.ts
@@ -355,20 +355,21 @@
 - workbooks/route.ts
 - RtlCliTest
 - ensure_tables
+- handleContinueLearning
 - zip.ts
 - interface
 - Web Interface Guidelines
 - RemoteStore
 - TestFixtureValidation
-- lenis@^1.3.26
+- @tailwindcss/forms@^0.5.10
 - explain/route.ts
 - outline/route.ts
 - generate/sections/[sectionId]/route.ts
 - ai_lms/router.py
 - split_values
 - handleGenerateProjectModule
-- modules/common/SessionProgressIndicator.tsx
-- common/ui/AppImage.tsx
+- handleDownloadLesson
+- handleEmbedVisual
 - AnalysisPanel.tsx
 - lms_question_topics_e2e.sh
 - neon_sync_e2e.sh
@@ -379,22 +380,28 @@
 - subjects/route.ts
 - lms/landing/sections/[sectionId]/route.ts
 - lms/landing/route.ts
-- workbooks/page.tsx
+- handleGenerateLesson
 - Prioritized tasks
-- AccordionFAQ.tsx
-- ai-lms/ui/Modal.tsx
+- handleGetClassLandingStatus
+- handleGetLessonStatus
 - mountAssetFinder
-- ProfileEditorNavigator
+- handleGetModuleLandingStatus
 - Framecraft
 - Text-to-Speech — Bulbul
+- handleGetMyUpdates
+- handleGetSubject
+- handleListDirectLessons
 - Chat Completions — Sarvam AI
+- handlePlanProjectModules
 - delete_page_state
+- handleReorderSubjects
 - handleModuleLandingAi
 - mountImageShelf
 - video-generator-framecraft/vercel.json
+- search/route.ts
 - ai_lms/db.py
-- handleLandingAi
-- handleListSubjectLessons
+- handleSuggestProjectPlacement
+- handleUploadSource
 - handleDeeperLesson
 - handleExportClass
 - app/README.md
@@ -450,10 +457,10 @@
   frontend/src/modules/video-generator-framecraft/README.md → frontend/src/modules/video-generator-framecraft/browser/render.js
 - ``CS-09` — Tracker CSV Export & Follow-Up Dates` --references--> `TrackerPanel()`  [INFERRED]
   frontend/src/modules/career-studio/career-studio-updates.md → frontend/src/modules/career-studio/tracker/TrackerPanel.tsx
-- ``CS-08` — One-Click Handoff (`Job Finder → Tracker → Tailor → Cover Letter`)` --references--> `JobFinderPanel()`  [INFERRED]
-  frontend/src/modules/career-studio/career-studio-updates.md → frontend/src/modules/career-studio/job-finder/JobFinderPanel.tsx
 - ``CS-05` — Project Media & Links (`image_url`, `live_url`, `repo_url`)` --references--> `ThreeDScene()`  [INFERRED]
   frontend/src/modules/career-studio/career-studio-updates.md → frontend/src/modules/career-studio/portfolio/templates/modern3d/ThreeDScene.tsx
+- ``CS-08` — One-Click Handoff (`Job Finder → Tracker → Tailor → Cover Letter`)` --references--> `JobFinderPanel()`  [INFERRED]
+  frontend/src/modules/career-studio/career-studio-updates.md → frontend/src/modules/career-studio/job-finder/JobFinderPanel.tsx
 
 ## Import Cycles
 - 2-file cycle: `frontend/fe-apis/lms/classFolders.ts -> frontend/fe-apis/lms/db.ts -> frontend/fe-apis/lms/classFolders.ts`
@@ -474,83 +481,83 @@
 - **AI LMS Class Landing Pages** — frontend_src_modules_ai_lms_classes_leadership_landingpage, frontend_src_modules_ai_lms_classes_other_landingpage, frontend_src_modules_ai_lms_classes_system_design_landingpage [INFERRED 0.90]
 - **LMS Class Structure** — frontend_src_modules_ai_lms_classes_computer_vision_landingpage, frontend_src_modules_ai_lms_classes_dsa_preparation_landingpage [INFERRED 0.90]
 
-## Communities (458 total, 136 thin omitted)
+## Communities (463 total, 142 thin omitted)
 
 ### Community 0 - "tasks/router.py"
-Cohesion: 0.02
-Nodes (129): clean_assignments(), pick_tasks_to_sort(), archive_completed_quick_tasks(), bulk_update_quadrants(), count_incomplete_top20(), create_quick_task(), delete_quick_task(), get_quick_task() (+121 more)
+Cohesion: 0.03
+Nodes (96): image_to_base64_jpeg(), _calculate_next_due_date(), clone_recurring_task(), _clone_task_recursive(), create_daily_plan(), create_handwriting_extraction(), create_inbox_item(), create_note() (+88 more)
 
 ### Community 1 - "sqlite3"
-Cohesion: 0.03
-Nodes (45): Category, clear_duplicate_questions(), create_session(), fetch_lab_sections(), fetch_progress_stats(), fetch_questions(), fetch_session_progress(), fetch_settings() (+37 more)
+Cohesion: 0.05
+Nodes (24): Category, clear_duplicate_questions(), create_session(), fetch_lab_sections(), fetch_progress_stats(), fetch_questions(), fetch_session_progress(), fetch_settings() (+16 more)
 
 ### Community 2 - "typing"
 Cohesion: 0.03
-Nodes (67): approve_access_request(), approve_user_account(), clear_user_permission(), delete_user(), deny_access_request(), get_stats(), get_users(), grant_user_permission() (+59 more)
+Nodes (59): approve_access_request(), approve_user_account(), clear_user_permission(), get_stats(), get_users(), grant_user_permission(), PasswordResetRequest, PermissionUpdateRequest (+51 more)
 
 ### Community 3 - "quick/handlers.ts"
-Cohesion: 0.06
-Nodes (80): createGoalNode(), createGoalNodesBatch(), deleteGoalNode(), getGoalNode(), getGoalSiblingTitles(), getGoalTree(), GOAL_UPDATE_FIELDS, goalRowToDict() (+72 more)
+Cohesion: 0.04
+Nodes (136): resolveModel(), asList(), bodyOf(), buildEvaluationPrompt(), buildExpandPrompt(), buildLearnPrompt(), candidateBlock(), ChatMessage (+128 more)
 
 ### Community 4 - "daily_session.py"
-Cohesion: 0.02
-Nodes (136): extract_json_array(), Category, clear_duplicate_questions(), create_session(), fetch_progress_stats(), fetch_question_by_id(), fetch_questions(), fetch_recent_sessions() (+128 more)
+Cohesion: 0.03
+Nodes (104): extract_json_array(), Category, fetch_question_by_id(), fetch_questions(), QuestionRecord, render_markdown_for_day(), extract_video_id(), fetch_transcript() (+96 more)
 
-### Community 5 - "projects/router.py"
-Cohesion: 0.07
-Nodes (40): bulk_update_node_quadrants(), bulk_update_project_quadrants(), create_project(), create_project_node(), create_project_nodes_batch(), delete_project(), delete_project_node(), get_all_flat_project_nodes() (+32 more)
+### Community 5 - "sqlite3"
+Cohesion: 0.02
+Nodes (147): _lifespan(), root(), init_lms_db(), get_top20_endpoint(), bulk_update_node_quadrants(), bulk_update_project_quadrants(), create_project(), create_project_node() (+139 more)
 
 ### Community 6 - "DSALabModule.tsx"
 Cohesion: 0.04
-Nodes (118): RFC-4180, buildTopicsCsv(), downloadTopicsCsv(), escapeCsvCell(), ExportableLabTopic, ExplainEntry, GeneratedSubtopic, GenerateQuestionsPanel() (+110 more)
+Nodes (121): RFC-4180, buildGenerationRef(), buildTopicsCsv(), downloadTopicsCsv(), escapeCsvCell(), ExportableLabTopic, ExplainEntry, GeneratedSubtopic (+113 more)
 
 ### Community 7 - "ClassDetailModule.tsx"
-Cohesion: 0.05
-Nodes (78): requestOpenClassReminders(), ClassDetailModule(), ClassDetailModuleProps, ClassMembershipButton(), ClassMembershipButtonProps, LABEL, ColorPickerInput(), ColorPickerInputProps (+70 more)
+Cohesion: 0.08
+Nodes (48): ColorPickerInput(), ColorPickerInputProps, PRESET_ACCENT_COLORS, ContextSummaryPanel(), ContextSummaryPanelProps, AVAILABLE_ICONS, CreateClassModal(), CreateClassModalProps (+40 more)
 
 ### Community 8 - "lmsService.ts"
 Cohesion: 0.05
-Nodes (79): ClassLandingModule(), ClassLandingModuleProps, BreakdownPanel(), BreakdownPanelProps, DeeperExplanationPanel(), DeeperExplanationPanelProps, EasyReadPanel(), EasyReadPanelProps (+71 more)
+Nodes (78): AddQuestionTopicPanel(), Draft, draftKey(), emptyDraft, guessType(), newOpId(), readDraft(), readSaved() (+70 more)
 
 ### Community 9 - "class_folders.py"
 Cohesion: 0.06
 Nodes (62): _all_classes_for_module_landing(), apply_auto_blocks(), fill(), apply_module_auto_blocks(), _auto_blocks(), _backup(), _card(), _claim() (+54 more)
 
-### Community 10 - "labProjectsService.ts"
-Cohesion: 0.06
-Nodes (97): BOM, cleanDocumentText(), DOCUMENT_ACCEPT, DOCUMENT_TYPES_LABEL, DocumentError, DocumentKind, documentKind(), fitToLimit() (+89 more)
+### Community 10 - "ProjectForm.tsx"
+Cohesion: 0.10
+Nodes (31): BOM, cleanDocumentText(), DOCUMENT_ACCEPT, DOCUMENT_TYPES_LABEL, DocumentError, DocumentKind, documentKind(), fitToLimit() (+23 more)
 
 ### Community 11 - "HttpError"
-Cohesion: 0.06
-Nodes (79): count(), daysBefore(), schedulesContext(), workspaceContext(), agentChatHandler(), asId(), chatPrompt(), cleanActions() (+71 more)
+Cohesion: 0.07
+Nodes (72): count(), daysBefore(), schedulesContext(), workspaceContext(), agentChatHandler(), asId(), chatPrompt(), cleanActions() (+64 more)
 
 ### Community 12 - "PracticeMode.tsx"
 Cohesion: 0.06
 Nodes (70): AI_TIMEOUT_MS, backendFetch(), BackendTimeoutError, checkBackendHealth(), isBackendKnownDown(), isNetworkFailure(), NavMode, ParamUpdates (+62 more)
 
-### Community 13 - "story.js"
-Cohesion: 0.14
-Nodes (11): creationModes, icons, names, titles, commonsLicenses, importStory(), languages, providers (+3 more)
+### Community 13 - "quick/router.py"
+Cohesion: 0.06
+Nodes (31): clean_assignments(), pick_tasks_to_sort(), archive_completed_quick_tasks(), bulk_update_quadrants(), count_incomplete_top20(), create_quick_task(), delete_quick_task(), get_quick_task() (+23 more)
 
 ### Community 14 - "LearningJourney.tsx"
-Cohesion: 0.09
-Nodes (41): LabProgressApi, DSATopic, places, JOURNEY_TABS, LearningJourney(), MistakeNotebook(), cataloguePatterns(), completionTime() (+33 more)
+Cohesion: 0.07
+Nodes (51): fetchLabProgress(), setPageCompleted(), EMPTY, ensureLoaded(), LabProgressApi, LabStore, pageKey(), setSnap() (+43 more)
 
 ### Community 15 - "withTodoDb"
-Cohesion: 0.03
-Nodes (126): bulkUpdateNodeQuadrants(), bulkUpdateProjectQuadrants(), createProject(), createProjectNode(), createProjectNodesBatch(), deleteProject(), deleteProjectNode(), getAllFlatProjectNodes() (+118 more)
+Cohesion: 0.04
+Nodes (118): bulkUpdateNodeQuadrants(), bulkUpdateProjectQuadrants(), createProjectNode(), createProjectNodesBatch(), deleteProject(), deleteProjectNode(), getAllFlatProjectNodes(), getAllProjects() (+110 more)
 
 ### Community 16 - "portfolio/router.py"
-Cohesion: 0.05
-Nodes (68): add_widget(), create_portfolio(), default_widget_content(), delete_widget(), get_portfolio_master(), get_portfolio_tree(), get_widget(), insert_widget_row() (+60 more)
+Cohesion: 0.04
+Nodes (60): update_portfolio(), add_widget(), approve_testimonial(), clone_version(), CloneRequest, create_portfolio(), delete_testimonial(), delete_widget() (+52 more)
 
 ### Community 17 - "importLabModule.ts"
 Cohesion: 0.08
-Nodes (40): react-markdown@^10.1.0, QuizQuestion, SavedSection, CheckRow(), ImportLabModuleButton(), Outcome, plural(), Step (+32 more)
+Nodes (39): react-markdown@^10.1.0, QuizQuestion, SavedSection, CheckRow(), ImportLabModuleButton(), Outcome, plural(), Step (+31 more)
 
 ### Community 18 - "lab_projects/router.py"
-Cohesion: 0.08
-Nodes (32): _changes(), _clean_name(), get_one_project(), get_one_section(), get_projects(), get_sections(), patch_project(), patch_section() (+24 more)
+Cohesion: 0.05
+Nodes (45): _blocks(), _context_blocks(), excerpt_for(), _knowledge_block(), _normalise(), _project_block(), quiz_prompt_parts(), rank_sections() (+37 more)
 
 ### Community 19 - "commons.js"
 Cohesion: 0.06
@@ -558,43 +565,43 @@ Nodes (57): createStudioClient(), addCommonsPhotos(), brandMedia, brandPhotos(),
 
 ### Community 20 - "WeekOrganizer.tsx"
 Cohesion: 0.06
-Nodes (68): subscribe(), useIsMobile(), BlockHeader(), cardId(), Containers, DndKind, DragKind, findContainer() (+60 more)
+Nodes (72): subscribe(), useIsMobile(), BlockHeader(), cardId(), Containers, DndKind, DragKind, findContainer() (+64 more)
 
 ### Community 21 - "Modal"
 Cohesion: 0.04
-Nodes (96): attachSheetDrag(), Modal(), ModalProps, RunResult, aiQueryString(), buildDepthMap(), computeProgress(), DEPTH_COLORS (+88 more)
+Nodes (100): isLoggedIn(), listeners, GOAL_LEVELS, GoalLevel, GoalNode, goalService, GoalStatus, aiQueryString() (+92 more)
 
 ### Community 22 - "ProjectPlanner.tsx"
-Cohesion: 0.06
-Nodes (102): BACKLOG_MAX, dayOr(), emptyPlannerState(), emptySprint(), Feasibility, isObject(), MAX_MATERIAL_CHARS, MAX_STORED_MATERIAL_CHARS (+94 more)
+Cohesion: 0.05
+Nodes (103): BACKLOG_MAX, dayOr(), emptyPlannerState(), emptySprint(), Feasibility, isObject(), MAX_MATERIAL_CHARS, MAX_STORED_MATERIAL_CHARS (+95 more)
 
 ### Community 23 - "classFolders.ts"
 Cohesion: 0.08
 Nodes (72): allClassesForModuleLanding(), applyAutoBlocks(), applyModuleAutoBlocks(), autoBlocks(), backup(), card(), claim(), classesRoot() (+64 more)
 
-### Community 24 - "importData/handlers.ts"
-Cohesion: 0.21
-Nodes (19): BOOL_STRINGS, field(), importDailyPlan(), importInboxItem(), ImportNote, importNote(), importProject(), importProjectNode() (+11 more)
+### Community 24 - "guided/types.ts"
+Cohesion: 0.06
+Nodes (42): CodeBlock(), CodeHighlighter, CodeProps, codeRenderer(), components, componentsFor(), highlightedComponents, CodeEditor() (+34 more)
 
 ### Community 25 - "lms/db.ts"
-Cohesion: 0.08
-Nodes (55): createClass(), createSubject(), deleteClass(), deleteLesson(), deleteSubject(), ensureLmsTables(), getAllClasses(), getClassByIdOrSlug() (+47 more)
+Cohesion: 0.09
+Nodes (44): createSubject(), deleteClass(), deleteSubject(), ensureLmsTables(), getSubjectByIdAnyClass(), getSubjectByIdOrSlug(), markLessonCompleted(), MODULE_LANDING_ID (+36 more)
 
 ### Community 26 - "lab_sections/router.py"
-Cohesion: 0.03
-Nodes (91): _blocks(), _context_blocks(), excerpt_for(), generation_ref(), _knowledge_block(), load_project_context(), _normalise(), _project_block() (+83 more)
+Cohesion: 0.04
+Nodes (65): generation_ref(), load_project_context(), _as_answer_index(), build_quiz_prompt(), normalize_questions(), add_page_video(), add_snippet(), _build_copilot_prompt() (+57 more)
 
 ### Community 27 - "useGuided.ts"
 Cohesion: 0.06
-Nodes (89): baseFields(), clip(), pathTitles(), positionFields(), questionField(), questionFields(), siblingTitles(), GUIDED_LABS (+81 more)
+Nodes (78): GUIDED_LABS, GuidedLabConfig, LAB_CONFIGS, cleanMarkdown(), extractPython(), normTitle(), splitTutorReply(), addSharedQuestion() (+70 more)
 
 ### Community 28 - "ref_node_fs"
-Cohesion: 0.08
-Nodes (34): accountWorkspace(), connect(), query(), relation(), schema, tables, applyChunkEdit(), bounded() (+26 more)
+Cohesion: 0.07
+Nodes (30): here, projectRoot, source, target, createEditor(), render(), write(), filterGraph() (+22 more)
 
 ### Community 29 - "dailySession/index.ts"
 Cohesion: 0.04
-Nodes (111): askAi(), CATEGORIES, category(), columnsOf(), createSession(), ensureSessionSchema(), expandDeepDive(), fail() (+103 more)
+Nodes (109): CATEGORIES, category(), columnsOf(), createSession(), ensureSessionSchema(), expandDeepDive(), fail(), generateStudy() (+101 more)
 
 ### Community 30 - "frontend/package.json"
 Cohesion: 0.06
@@ -602,11 +609,11 @@ Nodes (44): devDependencies, autoprefixer@10.4.2, eslint@^9, eslint-config-next@
 
 ### Community 31 - "_connect"
 Cohesion: 0.06
-Nodes (56): create_job(), delete_job(), get_job(), list_jobs(), _to_dict(), apply_tailor(), delete_job(), get_job() (+48 more)
+Nodes (52): delete_job(), list_jobs(), _to_dict(), delete_job(), add_section(), create_profile(), create_profile_from_sections(), create_resume() (+44 more)
 
 ### Community 32 - "SchedulerView.tsx"
 Cohesion: 0.03
-Nodes (155): LABEL, ScheduleCard(), useScheduleAlerts(), CLASS_REMINDER_PREFIX, classReminderHref(), classReminderMarker(), classSlugOf(), DEFAULT_PRACTICE (+147 more)
+Nodes (160): LABEL, useScheduleAlerts(), getToken(), hydrate(), resolveApiBaseUrl(), buildTaskJobs(), doNativeSync(), CLASS_REMINDER_PREFIX (+152 more)
 
 ### Community 33 - "pdfProcessor.ts"
 Cohesion: 0.09
@@ -614,19 +621,19 @@ Nodes (22): PdfPage(), PdfPages(), areCMapsAvailable(), createChunkObject(), Ext
 
 ### Community 34 - "TodayView.tsx"
 Cohesion: 0.06
-Nodes (81): buildIcs(), calendarStart(), CalendarTask, canAddToCalendar(), dayDiff(), dayDiffLabel(), downloadIcs(), formatDayLabel() (+73 more)
+Nodes (79): Popover(), ReminderCard(), buildIcs(), calendarStart(), CalendarTask, canAddToCalendar(), dayDiff(), dayDiffLabel() (+71 more)
 
 ### Community 35 - "views/router.py"
-Cohesion: 0.04
-Nodes (54): resolve_job_source_text(), build_enrichment_prompt(), build_generate_with_gap_prompt(), build_import_prompt(), build_job_extraction_prompt(), build_job_match_prompt(), apply_profile_enrichment(), archive_profile() (+46 more)
+Cohesion: 0.03
+Nodes (95): insert_analysis(), analyze_portfolio(), analyze_resume(), analyze_resume_sections(), AnalyzePortfolioRequest, AnalyzeResumeRequest, AnalyzeResumeSectionsRequest, CareerCopilotAskRequest (+87 more)
 
 ### Community 36 - "json"
 Cohesion: 0.04
-Nodes (57): call_ai_text(), call_ai_vision(), _deepseek_call_options(), _deepseek_model(), _effective_order(), embed_texts(), _gemini_model(), NoEmbeddingProviderError (+49 more)
+Nodes (52): call_ai_text(), call_ai_vision(), _deepseek_call_options(), _deepseek_model(), _effective_order(), embed_texts(), _gemini_model(), NoEmbeddingProviderError (+44 more)
 
 ### Community 37 - "FlatIcon"
 Cohesion: 0.05
-Nodes (96): EisenhowerMatrix(), EisenhowerMatrixProps, MatrixItem, MatrixLayout, QuadrantDropZone(), QUADRANTS, QuadrantType, SortableCard() (+88 more)
+Nodes (69): @heroicons/react@^2.2.0, TodoPage(), TodoPageInner(), VALID_TABS, EisenhowerMatrix(), EisenhowerMatrixProps, MatrixItem, MatrixLayout (+61 more)
 
 ### Community 38 - "useUrlState"
 Cohesion: 0.09
@@ -638,7 +645,7 @@ Nodes (13): claim_run(), create_schedule(), finish_run(), get_schedule(), list_r
 
 ### Community 40 - "questionTopicHandlers.ts"
 Cohesion: 0.06
-Nodes (85): TOPIC_OPS_DDL, authUser(), claim(), commit(), database(), deleteImpl(), EDITOR_ROLES, fail() (+77 more)
+Nodes (85): slugify(), authUser(), claim(), commit(), database(), deleteImpl(), EDITOR_ROLES, fail() (+77 more)
 
 ### Community 41 - "routines/router.py"
 Cohesion: 0.08
@@ -649,12 +656,12 @@ Cohesion: 0.38
 Nodes (5): metadata, PublicPortfolioPage(), metadata, PublicPortfolioVersionPage(), PublicPortfolioClient()
 
 ### Community 43 - "useAuth"
-Cohesion: 0.06
-Nodes (51): metadata, NewWorkbookPage(), PageProps, metadata, RootLayout(), viewport, LoginPage(), metadata (+43 more)
+Cohesion: 0.07
+Nodes (43): metadata, RootLayout(), viewport, LoginPage(), metadata, LoginForm(), LoginModal(), LoginReturnTracker() (+35 more)
 
-### Community 44 - "analysis/router.py"
-Cohesion: 0.05
-Nodes (51): _analysis_to_dict(), _as_int(), get_latest_analysis(), insert_analysis(), analyze_portfolio(), analyze_resume(), analyze_resume_sections(), AnalyzePortfolioRequest (+43 more)
+### Community 44 - "ClassDetailModule.tsx"
+Cohesion: 0.08
+Nodes (34): ClassDetailPage(), PageProps, requestOpenClassReminders(), ClassDetailModule(), ClassDetailModuleProps, ClassMembershipButton(), ClassMembershipButtonProps, LABEL (+26 more)
 
 ### Community 45 - "core.py"
 Cohesion: 0.08
@@ -666,23 +673,23 @@ Nodes (62): CompanionBubble(), CompanionControls(), Props, CompanionSettings(), 
 
 ### Community 47 - "config/catalog.ts"
 Cohesion: 0.10
-Nodes (48): findEndpoint(), parseCompatValue(), routeAddedModel(), UserModel, userModelValue(), ALL_MODELS, alreadyListed(), Choice (+40 more)
+Nodes (33): nativeProviderOf(), routesNatively(), UserModel, ALL_MODELS, alreadyListed(), Choice, DEFAULT_OPENROUTER_URL, ENV_PROVIDER_KEYS (+25 more)
 
 ### Community 48 - "notifications.ts"
 Cohesion: 0.04
-Nodes (121): Filter, FILTERS, NotificationSheet(), Panel(), Row(), SettingsView(), SOURCE_META, Switch() (+113 more)
+Nodes (114): Filter, FILTERS, NotificationSheet(), Panel(), Row(), SettingsView(), SOURCE_META, Switch() (+106 more)
 
 ### Community 49 - "ConfigModule.tsx"
-Cohesion: 0.18
-Nodes (17): DEFAULT_SETTINGS, OllamaStatus, settingsService, UserSettings, AiDefaultState, KeyField, ConfigContext, ConfigContextValue (+9 more)
+Cohesion: 0.12
+Nodes (28): DEFAULT_SETTINGS, OllamaStatus, settingsService, USE_ENV_DEFAULT_MODEL, UserSettings, AdvancedSection(), EnvImport(), EnvPrefillEntry (+20 more)
 
 ### Community 50 - "resume/render.py"
-Cohesion: 0.09
-Nodes (27): render_cover_letter_docx(), render_cover_letter_html(), render_cover_letter_markdown(), export_cover_letter(), _custom_field_items(), _initials(), render_portfolio_html(), _render_widget() (+19 more)
+Cohesion: 0.10
+Nodes (24): _custom_field_items(), _initials(), render_portfolio_html(), _render_widget(), _link_btn(), get_css(), _contact_line(), _custom_field_items() (+16 more)
 
 ### Community 51 - "apiFetch"
-Cohesion: 0.09
-Nodes (53): AdminPage(), metadata, apiFetch(), parseApiError(), AccessRequest, AccessRequestStatus, fetchMyAccessRequests(), json() (+45 more)
+Cohesion: 0.12
+Nodes (42): apiFetch(), parseApiError(), AccountStatus, ADMIN_EQUIVALENT_PERMISSIONS, AdminStats, AdminUser, AppRole, approveAccessRequest() (+34 more)
 
 ### Community 52 - "week_plan.py"
 Cohesion: 0.13
@@ -692,53 +699,53 @@ Nodes (25): _activate(), activate_profile(), _active_plan(), _active_row(), _che
 Cohesion: 0.04
 Nodes (82): openLoginModal(), SaveControl(), isMissingKeyError(), addToTodo(), todoTitle(), codeKey(), From, Load (+74 more)
 
-### Community 54 - "AutoOrganizerWizard.tsx"
-Cohesion: 0.08
-Nodes (39): AutoOrganizerWizard(), errorText(), labelOf(), plural(), SaveState, Step, StepId, STEPS (+31 more)
+### Community 54 - "ClassLandingModule.tsx"
+Cohesion: 0.09
+Nodes (31): ClassLandingPage(), PageProps, AiLmsLayout(), ClassLandingModule(), ClassLandingModuleProps, ExportClassButton(), ExportClassButtonProps, AiMode (+23 more)
 
 ### Community 55 - "planHandlers.ts"
-Cohesion: 0.12
-Nodes (30): applyPlanToProject(), getProjectPlan(), saveProjectPlan(), text(), bodyModel(), documentsBlock(), head(), invalid() (+22 more)
+Cohesion: 0.16
+Nodes (25): bodyModel(), documentsBlock(), head(), invalid(), isObject(), isSprintPlan(), list(), material() (+17 more)
 
 ### Community 56 - "Workspace.tsx"
-Cohesion: 0.07
-Nodes (79): CodeBlock(), CodeHighlighter, CodeProps, codeRenderer(), components, componentsFor(), highlightedComponents, Markdown() (+71 more)
+Cohesion: 0.13
+Nodes (49): Markdown(), BranchPanel(), COPY, Kind, StepButton(), DEEPER_LEVELS, XP, ExercisePanel() (+41 more)
 
 ### Community 57 - "lms.e2e.js"
-Cohesion: 0.17
-Nodes (7): api(), { chromium }, consoleErrors, { execFileSync }, fs, login(), results
+Cohesion: 0.10
+Nodes (11): api(), { chromium }, consoleErrors, { execFileSync }, fs, login(), results, api() (+3 more)
 
 ### Community 58 - "voice/index.ts"
 Cohesion: 0.09
 Nodes (25): STT_LANGUAGES, sttUrl(), synthesizeSpeech(), transcribeAudio(), getTtsContentType(), synthesizeSpeech(), transcribeAudio(), synthesizeSpeechLocal() (+17 more)
 
 ### Community 59 - "portfolio/templates/index.ts"
-Cohesion: 0.08
-Nodes (41): `CS-01` — True 3D Three.js Spatial World (`Modern3DView` + `ThreeDScene`), `CS-02` — Dark 3D Preview Thumbnails for `modern3d` & `visionary`, `CS-03` — `VisionaryView` Persistent 3D Scroll Stage, `CS-04` — 3D Scene Theme Knobs in `PortfolioTheme` & `ViewEditor`, Track 1: 3D Three.js Portfolio & Templates, PortfolioWidgetsView(), getTemplate(), extractContent() (+33 more)
+Cohesion: 0.06
+Nodes (52): `CS-01` — True 3D Three.js Spatial World (`Modern3DView` + `ThreeDScene`), `CS-02` — Dark 3D Preview Thumbnails for `modern3d` & `visionary`, `CS-03` — `VisionaryView` Persistent 3D Scroll Stage, `CS-04` — 3D Scene Theme Knobs in `PortfolioTheme` & `ViewEditor`, Track 1: 3D Three.js Portfolio & Templates, PortfolioWidgetsView(), deepCopy(), lastHistory (+44 more)
 
 ### Community 60 - "landingEdit.ts"
-Cohesion: 0.16
-Nodes (29): handleAddLandingSectionImpl(), handleAddModuleLandingSectionImpl(), handleLandingAiImpl(), handleModuleLandingAiImpl(), handleUpdateLandingSectionImpl(), handleUpdateModuleLandingSectionImpl(), stripSpaceColon(), autoMarkersIntact() (+21 more)
+Cohesion: 0.12
+Nodes (35): getAllClasses(), getDirectLessonsByClass(), getSubjectsByClass(), handleAddLandingSectionImpl(), handleAddModuleLandingSectionImpl(), handleDeleteModuleLandingSectionImpl(), handleLandingAiImpl(), handleModuleLandingAiImpl() (+27 more)
 
 ### Community 61 - "dsa-lab/weekPlan.ts"
-Cohesion: 0.07
-Nodes (77): loadWizardAnswers(), message(), plain(), prune(), useWeekPlan(), addWeek(), analyse(), AutoDifficulty (+69 more)
+Cohesion: 0.04
+Nodes (142): activateProfile(), ActivePlan, ApiError, autoOrganize(), AutoPlanResult, AutoPlanTopic, createProfile(), deleteProfile() (+134 more)
 
 ### Community 62 - "videoLinks.ts"
 Cohesion: 0.09
-Nodes (29): bareHost(), describeLoom(), describeVideo(), describeVimeo(), describeYouTube(), EDGE_WHITESPACE, FORBIDDEN, HTTPS_SHAPE (+21 more)
+Nodes (30): bareHost(), describeLoom(), describeVideo(), describeVimeo(), describeYouTube(), EDGE_WHITESPACE, FORBIDDEN, HTTPS_SHAPE (+22 more)
 
 ### Community 63 - "plan_router.py"
 Cohesion: 0.08
 Nodes (29): _ai_object(), _documents_block(), get_plan_endpoint(), _is_one(), _is_sprint_plan(), _material(), _owned_project(), _parse_day() (+21 more)
 
-### Community 64 - "CareerStudioTabs.tsx"
-Cohesion: 0.07
-Nodes (63): BackButton(), careerService, templatesService, `CS-10` — Decompose `CareerStudioTabs.tsx`, GenerateCoverLetterForm(), JobFinderPanel(), GapAnalysisResult(), JobMatchPanel() (+55 more)
+### Community 64 - "ProfileEditor.tsx"
+Cohesion: 0.08
+Nodes (42): careerService, ProfileEditor(), SaveStatusPill(), closeProfileEditor(), emit(), listeners, openProfileEditor(), ProfileEditorNavigator (+34 more)
 
 ### Community 65 - "lms/index.ts"
-Cohesion: 0.03
-Nodes (133): cleanHtmlOutput(), extractJsonObject(), createLesson(), getLessonById(), saveProjectPlan(), updateLesson(), buildImplementationExtraInstructions(), deletePlanLessons() (+125 more)
+Cohesion: 0.04
+Nodes (119): cleanHtmlOutput(), extractJsonObject(), createClass(), createLesson(), deleteLesson(), getClassByIdOrSlug(), getContinueLearning(), getLessonById() (+111 more)
 
 ### Community 66 - "question_topics_api.py"
 Cohesion: 0.07
@@ -753,8 +760,8 @@ Cohesion: 0.06
 Nodes (67): Question, Props, Mood, MoodId, Shloka, Mascot(), MascotProps, Bar() (+59 more)
 
 ### Community 69 - "userIdOrAuthError"
-Cohesion: 0.08
-Nodes (33): coachLeadershipResponse(), listLeadershipRecords, saveLeadershipRecord, userIdOrAuthError(), web-push@^4.0.0, dynamic, ENV_MAP, GET() (+25 more)
+Cohesion: 0.07
+Nodes (39): coachLeadershipResponse(), listLeadershipRecords, saveLeadershipRecord, accountStatus(), AI_SETTING_KEYS, bindable(), nowIso(), pad() (+31 more)
 
 ### Community 70 - "DailySessionContainer.tsx"
 Cohesion: 0.07
@@ -773,8 +780,8 @@ Cohesion: 0.06
 Nodes (44): read_rows(), TestAccessibilityGuidance, TestChartsTypographyAndIcons, TestCurrentReactGuidance, TestSemanticColors, TestGeneratedCatalogContract, _catalog_date(), _check_app_interface_contract() (+36 more)
 
 ### Community 74 - "callAIText"
-Cohesion: 0.06
-Nodes (60): AISettingsPayload, callAIText(), DEEPSEEK_REASONING_PREFIXES, deepseekCallOptions(), deepseekModel(), effectiveOrder(), embedTexts(), NoEmbeddingProviderError (+52 more)
+Cohesion: 0.08
+Nodes (48): AISettingsPayload, callAIText(), DEEPSEEK_REASONING_PREFIXES, deepseekCallOptions(), deepseekModel(), effectiveOrder(), embedTexts(), NoEmbeddingProviderError (+40 more)
 
 ### Community 75 - "check-tailwind-traps.mjs"
 Cohesion: 0.06
@@ -782,47 +789,47 @@ Nodes (31): all, ALL_RULES, argv, DEAD_OPACITY, EMOJI_EXEMPT_FILES, files(), KEE
 
 ### Community 76 - "dsaLab/weekPlan.ts"
 Cohesion: 0.03
-Nodes (123): absent(), AutoAnswers, AutoDifficulty, AutoGoal, AutoLevel, autoPlanMaxTokens(), AutoPlanResult, AutoRequest (+115 more)
+Nodes (127): absent(), AutoAnswers, AutoDifficulty, AutoGoal, AutoLevel, autoPlanMaxTokens(), AutoPlanResult, AutoRequest (+119 more)
 
 ### Community 77 - "portfolio/templates/index.ts"
-Cohesion: 0.17
-Nodes (28): AuroraTemplate(), css(), BlueprintTemplate(), css(), CarbonTemplate(), css(), css(), DotsTemplate() (+20 more)
+Cohesion: 0.15
+Nodes (29): AuroraTemplate(), css(), BlueprintTemplate(), css(), CarbonTemplate(), css(), css(), DotsTemplate() (+21 more)
 
 ### Community 78 - "LeadershipLab.tsx"
 Cohesion: 0.11
 Nodes (29): Catalogue, catalogue, catalogueErrors, isText(), Named, normalizedSample, validateCatalogue(), DictationField() (+21 more)
 
 ### Community 79 - "BaseModel"
-Cohesion: 0.08
-Nodes (34): add_section(), branch_version(), BranchRequest, clone_version(), CloneRequest, create_resume(), delete_resume(), delete_section() (+26 more)
+Cohesion: 0.09
+Nodes (31): add_section(), branch_version(), BranchRequest, clone_version(), CloneRequest, create_resume(), delete_resume(), delete_section() (+23 more)
 
 ### Community 80 - "swipe-learn/types.ts"
-Cohesion: 0.16
-Nodes (25): EmptyDeckState(), EmptyDeckStateProps, NoAiKeyActions(), NoAiKeyActionsProps, SavedCardsViewProps, ScrollFeedView(), ScrollFeedViewProps, DEPTH_ROWS (+17 more)
+Cohesion: 0.14
+Nodes (30): remember(), EmptyDeckState(), EmptyDeckStateProps, NoAiKeyActions(), NoAiKeyActionsProps, SavedCardsView(), SavedCardsViewProps, ScrollFeedView() (+22 more)
 
 ### Community 81 - "main.py"
 Cohesion: 0.02
-Nodes (62): format_output(), CatalogSummaryLineEndingsTest, _load_generator(), read_rows(), read_rows(), TestTextLayoutDataContracts, _seed_db_to_tmp(), health() (+54 more)
+Nodes (53): format_output(), CatalogSummaryLineEndingsTest, _load_generator(), TestMetricMath, read_rows(), read_rows(), TestTextLayoutDataContracts, _seed_db_to_tmp() (+45 more)
 
 ### Community 82 - "server/studio.js"
-Cohesion: 0.14
-Nodes (38): assetKinds, assetQuery(), cache, commonsAssets(), getJson(), mediaHosts, openverseAudio(), plain() (+30 more)
+Cohesion: 0.13
+Nodes (41): applyChunkEdit(), bounded(), normalizeEdit(), assetKinds, assetQuery(), cache, commonsAssets(), getJson() (+33 more)
 
 ### Community 83 - "local/db.ts"
-Cohesion: 0.13
-Nodes (27): clearAllGuestData(), clearStore(), CUSTOM_KEYPATH, get(), getAll(), getAllByIndex(), hasAnyGuestData(), nextId() (+19 more)
+Cohesion: 0.09
+Nodes (37): GoalCreatePayload, GoalUpdatePayload, clearAllGuestData(), clearStore(), CUSTOM_KEYPATH, get(), getAll(), getAllByIndex() (+29 more)
 
 ### Community 84 - "_shared/db.ts"
 Cohesion: 0.10
 Nodes (31): handleSignup, handleLogin(), handleLogout(), handleMe(), handleSignup(), handleHealth(), handleFramecraft(), POST() (+23 more)
 
 ### Community 85 - "ViewEditor.tsx"
-Cohesion: 0.14
-Nodes (24): getCss(), ACCENT_HEX, ACCENTS, DEFAULT_PORTFOLIO_SPEC, DEFAULT_RESUME_SPEC, PortfolioTemplateSpec, ResumeTemplateSpec, AccentPicker() (+16 more)
+Cohesion: 0.24
+Nodes (15): getCss(), BASE_CSS, ACCENT_HEX, avatarHtml(), buildPortfolioPreviewBody(), buildResumePreviewBody(), cosmicSceneSvg(), esc() (+7 more)
 
 ### Community 86 - "AssistantView.tsx"
-Cohesion: 0.06
-Nodes (69): inNativeApp(), micBlockedMessage(), micStartErrorMessage(), SpeechRecognitionLike, useVoiceInput(), VoiceLang, ThreadItem, AssistantState (+61 more)
+Cohesion: 0.05
+Nodes (73): eligible(), GlobalVoiceInput(), insertAtCursor(), Target, inNativeApp(), micBlockedMessage(), micStartErrorMessage(), SpeechRecognitionLike (+65 more)
 
 ### Community 87 - "swipeLearnDb.ts"
 Cohesion: 0.14
@@ -833,12 +840,12 @@ Cohesion: 0.10
 Nodes (22): _about(), _block(), block_text(), build_explain_prompt(), build_outline_prompt(), build_section_prompt(), chapter_bounds(), _clamp() (+14 more)
 
 ### Community 89 - ".run"
-Cohesion: 0.15
-Nodes (39): ADMIN_EQUIVALENT_PERMISSIONS, AdminUser, countAdmins(), DEFAULT_PERMISSIONS, effectivePermissions(), ensureAdminSchema(), getPermissionOverrides(), getUserById() (+31 more)
+Cohesion: 0.06
+Nodes (73): ADMIN_EQUIVALENT_PERMISSIONS, AdminUser, countAdmins(), DEFAULT_PERMISSIONS, effectivePermissions(), ensureAdminSchema(), getPermissionOverrides(), getUserById() (+65 more)
 
 ### Community 90 - "toast.ts"
 Cohesion: 0.07
-Nodes (40): ParetoModalProps, NO_TOASTS, ToastHost(), ToastView(), TONE_ICON, AnalyzeResult, onTopTaskCompleted(), ParetoScope (+32 more)
+Nodes (39): ParetoModalProps, NO_TOASTS, ToastHost(), ToastView(), TONE_ICON, AnalyzeResult, onTopTaskCompleted(), ParetoScope (+31 more)
 
 ### Community 91 - "ai.ts"
 Cohesion: 0.26
@@ -846,63 +853,63 @@ Nodes (18): analyzePortfolio(), analyzeResume(), analyzeSections(), ask(), askJs
 
 ### Community 92 - "guidedPractice/handlers.ts"
 Cohesion: 0.09
-Nodes (63): boolField(), intField(), isObject(), objectList(), oneOf(), parseCtx(), parseExistingChildren(), parseExistingDeeper() (+55 more)
+Nodes (62): boolField(), intField(), isObject(), objectList(), oneOf(), parseCtx(), parseExistingChildren(), parseExistingDeeper() (+54 more)
 
 ### Community 93 - "mountWorkspace"
-Cohesion: 0.13
-Nodes (26): assetsPage(), escapeHtml(), page(), projectActions(), videoPage(), docxText(), field(), mountWorkspace() (+18 more)
+Cohesion: 0.09
+Nodes (36): assetsPage(), escapeHtml(), page(), projectActions(), videoPage(), creationModes, icons, names (+28 more)
 
 ### Community 94 - "readerAi.ts"
 Cohesion: 0.13
 Nodes (37): callAi(), handleReaderAi(), run(), asciiTrim(), ASSIST_ACTIONS, ASSIST_ANSWER_MAX, ASSIST_INPUT_MAX, ASSIST_SOURCE_CHARS (+29 more)
 
 ### Community 95 - "LabManagementPage.tsx"
-Cohesion: 0.11
-Nodes (27): CommunicationLabManagePage(), config, metadata, config, CVLabManagePage(), metadata, config, DSALabManagePage() (+19 more)
+Cohesion: 0.08
+Nodes (45): CommunicationLabManagePage(), config, metadata, config, CVLabManagePage(), metadata, config, DSALabManagePage() (+37 more)
 
 ### Community 96 - "lms/videos.ts"
 Cohesion: 0.08
 Nodes (45): addVideo(), checkRef(), checkScope(), cpLength(), createVideoImpl(), deleteVideo(), deleteVideoImpl(), errorResponse() (+37 more)
 
 ### Community 97 - "Header"
-Cohesion: 0.03
-Nodes (90): ClassLandingPage(), PageProps, DirectLessonViewerPage(), PageProps, ClassDetailPage(), PageProps, LessonViewerPage(), PageProps (+82 more)
+Cohesion: 0.04
+Nodes (85): metadata, NewWorkbookPage(), PageProps, metadata, PageProps, WorkbookPage(), GenerateLessonPage(), metadata (+77 more)
 
 ### Community 98 - "SectionBlock.tsx"
-Cohesion: 0.09
-Nodes (38): ITEM_PH, WidgetBlock(), ContactEditor(), HeroEditor(), StatsEditor(), ITEM_PLACEHOLDERS, Props, SectionBlock() (+30 more)
+Cohesion: 0.14
+Nodes (25): ITEM_PH, WidgetBlock(), ContactEditor(), HeroEditor(), StatsEditor(), ITEM_PLACEHOLDERS, SectionBlock(), CustomField (+17 more)
 
 ### Community 99 - "goals/router.py"
 Cohesion: 0.11
 Nodes (22): create_goal_node(), create_goal_nodes_batch(), delete_goal_node(), get_goal_node(), get_goal_sibling_titles(), get_goal_tree(), _goal_row_to_dict(), update_goal_node() (+14 more)
 
 ### Community 100 - "SwipeLearnModule.tsx"
-Cohesion: 0.09
-Nodes (35): remember(), AddTopicModal(), AddTopicModalProps, EMOJI_OPTIONS, slugify(), GenerateSheetProps, SavedCardsView(), SwipeLearnHeader() (+27 more)
+Cohesion: 0.10
+Nodes (28): AddTopicModal(), AddTopicModalProps, EMOJI_OPTIONS, slugify(), GenerateSheetProps, SwipeLearnHeader(), SwipeLearnHeaderProps, VIEWS (+20 more)
 
 ### Community 101 - "parts.tsx"
-Cohesion: 0.23
-Nodes (21): DEFAULT_OPENROUTER_URL, KEY_FIELDS, providerOfChoice(), TIERS, useConfig(), EndpointKeys(), KeyItem(), KeysSection() (+13 more)
+Cohesion: 0.29
+Nodes (18): providerOfChoice(), useConfig(), EndpointKeys(), KeyItem(), KeysSection(), YOUTUBE_FIELD, EndpointEditor(), LegacyEndpointSetup() (+10 more)
 
 ### Community 102 - "updates.py"
 Cohesion: 0.12
 Nodes (17): clean_body(), clean_title(), _db(), ensure_tables(), get_membership(), inbox(), _iso(), list_class_updates() (+9 more)
 
 ### Community 103 - "publishing/db.py"
-Cohesion: 0.06
-Nodes (36): public_resume_version(), publish_status(), unpublish_portfolio(), analytics_summary(), get_by_master(), get_by_slug(), get_snapshot(), list_snapshots() (+28 more)
+Cohesion: 0.07
+Nodes (29): _analysis_to_dict(), _as_int(), get_latest_analysis(), latest_analysis(), latest_portfolio_analysis(), analytics_summary(), create_view(), delete_view() (+21 more)
 
-### Community 104 - "generation/router.py"
-Cohesion: 0.18
-Nodes (14): generate_json(), generate_text(), build_analyze_prompt(), build_generate_prompt(), build_refine_prompt(), _section(), analyze_post(), AnalyzePostPayload (+6 more)
+### Community 104 - "templates/router.py"
+Cohesion: 0.10
+Nodes (25): delete_lab_section(), fetch_lab_sections(), get_sections(), count_templates_by_category(), delete_template(), duplicate_template(), fetch_template(), fetch_templates() (+17 more)
 
 ### Community 105 - "AILearnChat.tsx"
 Cohesion: 0.11
 Nodes (32): Props, VoiceMicButton(), VoiceState, chatMemory, ChatSnapshot, DEPTH_LABELS, Props, AddTodo() (+24 more)
 
-### Community 106 - "dsaWeekPlanService.ts"
-Cohesion: 0.12
-Nodes (27): activateProfile(), ActivePlan, ApiError, autoOrganize(), AutoPlanResult, AutoPlanTopic, createProfile(), deleteProfile() (+19 more)
+### Community 106 - "portfolio/db.py"
+Cohesion: 0.15
+Nodes (24): add_widget(), create_portfolio(), default_widget_content(), delete_widget(), get_portfolio_master(), get_portfolio_tree(), get_widget(), insert_widget_row() (+16 more)
 
 ### Community 107 - "InteractiveBlock.tsx"
 Cohesion: 0.12
@@ -914,7 +921,7 @@ Nodes (26): CreateLessonManualRequest, handle_create_lesson(), build_structured_
 
 ### Community 109 - "dedup.py"
 Cohesion: 0.11
-Nodes (12): _pick_focus(), backfill_hashes(), content_stems(), fingerprint(), hamming(), hashes_iter(), normalize(), QuestionIndex (+4 more)
+Nodes (13): _pick_focus(), backfill_hashes(), content_stems(), fingerprint(), hamming(), hashes_for(), hashes_iter(), normalize() (+5 more)
 
 ### Community 110 - "compilerOptions"
 Cohesion: 0.10
@@ -928,13 +935,13 @@ Nodes (13): days_before(), schedules_context(), workspace_context(), agent_chat_
 Cohesion: 0.16
 Nodes (18): _ascii_trim(), assist_job(), _body(), build_assist_prompt(), clean_assist_answer(), clean_text(), explain_job(), finish_explain() (+10 more)
 
-### Community 113 - "SendClassUpdateButton.tsx"
-Cohesion: 0.26
-Nodes (13): ClassDialog(), ClassDialogProps, DIALOG_BTN, DIALOG_BTN_PRIMARY, DIALOG_FIELD, ago(), AudienceOption(), charCount() (+5 more)
-
-### Community 114 - "goalService.ts"
+### Community 113 - "labCatalog.ts"
 Cohesion: 0.11
-Nodes (32): metadata, PendingApprovalPage(), isLoggedIn(), listeners, GOAL_LEVELS, GoalCreatePayload, GoalLevel, GoalNode (+24 more)
+Nodes (25): LabsPage(), metadata, HIDDEN_ON, LabsSheet(), MobileTabBar(), OPEN_NAV_EVENT, SHEET_GROUPS, SheetLab (+17 more)
+
+### Community 114 - "labProjectsService.ts"
+Cohesion: 0.17
+Nodes (27): createProject(), deleteProject(), deleteSection(), fetchProject(), fetchSection(), fetchSections(), formatServerDate(), json() (+19 more)
 
 ### Community 115 - "templates_designer/router.py"
 Cohesion: 0.18
@@ -957,24 +964,24 @@ Cohesion: 0.13
 Nodes (19): delete_schedule(), _bool_or_01(), _checked_context(), _checked_kind(), _checked_rule(), _clean_text(), _clean_title(), create_schedule_endpoint() (+11 more)
 
 ### Community 120 - "ResourceCards.tsx"
-Cohesion: 0.19
-Nodes (19): Media(), faviconUrl(), guessLinkIcon(), hostOf(), ICON_BY_SLUG, LABEL_BY_SLUG, LINK_ICON_OPTIONS, linkIconLabel() (+11 more)
+Cohesion: 0.17
+Nodes (21): youTubeThumbnail(), formatStart(), LinkDetected(), Media(), faviconUrl(), guessLinkIcon(), hostOf(), ICON_BY_SLUG (+13 more)
 
 ### Community 121 - "geminiService.ts"
 Cohesion: 0.08
-Nodes (48): fetchMemoryLines(), defaultAIRequestFields(), body(), explainAnswer(), coach(), SettingsModal(), SettingsModalProps, callGemini() (+40 more)
+Nodes (49): defaultAIRequestFields(), body(), explainAnswer(), coach(), SettingsModal(), SettingsModalProps, callGemini(), callServer() (+41 more)
 
 ### Community 122 - "resume/templates/index.ts"
-Cohesion: 0.16
-Nodes (9): TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, REGISTRY, ResumeTemplateInfo, TEMPLATE, TEMPLATE (+1 more)
+Cohesion: 0.15
+Nodes (10): TEMPLATE, TEMPLATE, TEMPLATE, TEMPLATE, LIST, REGISTRY, ResumeTemplateInfo, TEMPLATE (+2 more)
 
 ### Community 123 - "Next.js"
 Cohesion: 0.18
 Nodes (10): 🙏 Acknowledgments, 📦 Available Scripts, 📱 Deployment, 🚀 Features, 🛠️ Installation, 📚 Learn More, Next.js, 🧩 Page Editing (+2 more)
 
-### Community 124 - "pareto/router.py"
-Cohesion: 0.15
-Nodes (9): _analysis_max_tokens(), _analysis_prompt(), analyze_pareto_endpoint(), AnalyzeRequest, _fetch_scope_items(), _get_ai_helpers(), get_top20_endpoint(), reanalyze_single_endpoint() (+1 more)
+### Community 124 - ".__call__"
+Cohesion: 0.13
+Nodes (9): _db_for_path(), NeonSyncMiddleware, receive(), emit(), queue_and_run(), receive(), loop(), _run() (+1 more)
 
 ### Community 125 - "parse.ts"
 Cohesion: 0.09
@@ -1004,9 +1011,9 @@ Nodes (15): CopilotTab, HINT_RAIL, HintText(), LAB_KEY, LabCopilot(), LabCopilot
 Cohesion: 0.12
 Nodes (50): register(), acquireFileLock(), backupLocal(), chain, changedOutside(), dbFile(), DbName, DownResult (+42 more)
 
-### Community 132 - "aiSettings"
-Cohesion: 0.07
-Nodes (57): resolveModel(), asList(), bodyOf(), buildEvaluationPrompt(), buildExpandPrompt(), buildLearnPrompt(), candidateBlock(), ChatMessage (+49 more)
+### Community 132 - "memory/db.ts"
+Cohesion: 0.08
+Nodes (37): memoryLinesSafe(), rememberFacts(), clean(), clearMemory(), decay(), DEFAULT_RECALL, deleteFact(), ensureMemorySchema() (+29 more)
 
 ### Community 133 - "package.json"
 Cohesion: 0.14
@@ -1014,7 +1021,7 @@ Nodes (16): dependencies, next@15.1.11, react@19.0.3, react-dom@19.0.3, engines,
 
 ### Community 134 - "labSections/handlers.ts"
 Cohesion: 0.06
-Nodes (68): bodyObject(), oneOf(), generationRef(), KnowledgeItem, PromptProject, sectionPromptParts(), addQuizQuestions(), fetchProgress() (+60 more)
+Nodes (59): sectionPromptParts(), fetchProgress(), fetchQuizQuestions(), fetchQuizQuestionsForPrompt(), fetchSavedSections(), fetchSectionProject(), fetchSettings(), ProgressItem (+51 more)
 
 ### Community 135 - "VideoError"
 Cohesion: 0.06
@@ -1026,11 +1033,11 @@ Nodes (44): analysisToDict(), analyticsSummary(), bindable(), CareerDb, DEFAULT_
 
 ### Community 137 - "WeekPlanView.tsx"
 Cohesion: 0.11
-Nodes (46): DsaPlanReminderCard(), WeekJump(), PlanPreview(), useSettledSelect(), blockCount(), blockLabel(), blockWeeks(), lcNumber() (+38 more)
+Nodes (45): DsaPlanReminderCard(), WeekJump(), PlanPreview(), LcTag(), useSettledSelect(), blockCount(), blockLabel(), blockWeeks() (+37 more)
 
 ### Community 138 - "routines/handlers.ts"
 Cohesion: 0.07
-Nodes (45): countGroups(), countItems(), createGroup(), createItem(), DAILIES_NAME, daysFromText(), daysToText(), deleteGroup() (+37 more)
+Nodes (44): countGroups(), countItems(), createGroup(), createItem(), DAILIES_NAME, daysFromText(), daysToText(), deleteGroup() (+36 more)
 
 ### Community 139 - "search"
 Cohesion: 0.06
@@ -1058,7 +1065,7 @@ Nodes (4): {{CLASS_NAME}}, Deploy to Google Cloud Run, Deploy to Vercel, Run it 
 
 ### Community 145 - "LinkCards.tsx"
 Cohesion: 0.12
-Nodes (28): VIDEO_SHAPES, VideoShape, AddMode, AttachedFile, autoplayUrl(), downloadNote(), fileFormat(), fileSize() (+20 more)
+Nodes (37): normalizePreviewImage(), VIDEO_SHAPES, AddMode, AttachedFile, AudienceField(), autoplayUrl(), downloadNote(), errorMessage() (+29 more)
 
 ### Community 146 - "Toast.tsx"
 Cohesion: 0.15
@@ -1070,11 +1077,11 @@ Nodes (42): dependencies, bcryptjs@^3.0.3, @capacitor/core@^8.6.2, @capacitor/lo
 
 ### Community 148 - "Icon"
 Cohesion: 0.03
-Nodes (74): @heroicons/react@^2.2.0, AchievementBadge(), AchievementBadgeProps, colorClasses, MetricCard(), MetricCardProps, SkillBreakdownCard(), SkillBreakdownCardProps (+66 more)
+Nodes (68): AchievementBadge(), AchievementBadgeProps, colorClasses, MetricCard(), MetricCardProps, SkillBreakdownCard(), SkillBreakdownCardProps, SkillData (+60 more)
 
-### Community 149 - "AnalyzerPanel.tsx"
-Cohesion: 0.13
-Nodes (21): metadata, PublicResumePage(), metadata, PublicResumeVersionPage(), PublicResumeClient(), AnalyzerPanel(), SCORE_TIERS, ScoreRing() (+13 more)
+### Community 149 - "CareerStudioTabs.tsx"
+Cohesion: 0.07
+Nodes (52): coverLetterService, `CS-10` — Decompose `CareerStudioTabs.tsx`, CoverLetterEditor(), CoverLetterPanel(), fmt(), GenerateCoverLetterForm(), JobSource, TONES (+44 more)
 
 ### Community 150 - "guided-logic-test.mjs"
 Cohesion: 0.09
@@ -1085,12 +1092,12 @@ Cohesion: 0.33
 Nodes (3): clean_line(), clean_text(), _text_field()
 
 ### Community 152 - "lib.js"
-Cohesion: 0.06
-Nodes (44): http, lessonHtml(), reply(), api(), { chromium }, results, tok(), s (+36 more)
+Cohesion: 0.10
+Nodes (32): s, AI_SETTINGS, api(), approve(), BASE, { chromium }, clearReviewList(), createQuestions() (+24 more)
 
-### Community 153 - "upload_pdf"
-Cohesion: 0.08
-Nodes (16): ImportError_, _is_whole(), normalize_import(), delete_pdf_document(), get_all_pdf_documents(), get_pdf_document_by_id(), save_pdf_document(), _call_reader_ai() (+8 more)
+### Community 153 - "LabsProjectModule.tsx"
+Cohesion: 0.22
+Nodes (20): reconcile(), removeProject(), selectProject(), upsertProject(), writeSelected(), LabsProjectModule(), positiveInt(), deleteWithConfirm() (+12 more)
 
 ### Community 154 - "test_design_system_mode.py"
 Cohesion: 0.04
@@ -1101,8 +1108,8 @@ Cohesion: 0.10
 Nodes (44): _all_written(), _block_ids(), _can_edit(), _can_view(), _choice(), _content_revision(), create_workbook(), _db() (+36 more)
 
 ### Community 156 - "labSectionsService.ts"
-Cohesion: 0.07
-Nodes (61): AutoSaveStatus(), AutoSaveStatusProps, SaveControlProps, buildGenerationRef(), CopilotMode, errorMessage(), expandQuizExplanation(), fetchLabSettings() (+53 more)
+Cohesion: 0.06
+Nodes (73): AutoSaveStatus(), AutoSaveStatusProps, SaveControlProps, ContextMode, CopilotMode, errorMessage(), expandQuizExplanation(), fetchLabSettings() (+65 more)
 
 ### Community 157 - "rag/__init__.py"
 Cohesion: 0.10
@@ -1124,6 +1131,10 @@ Nodes (15): scripts, build, check:tailwind, dev, format, lint, lint:fix, pdfjs:a
 Cohesion: 0.25
 Nodes (8): tailwindcss@3.4.6, mixed(), percent(), PLAIN, plugin, values, WITH_FOREGROUND, tailwindcss
 
+### Community 162 - "primitives.tsx"
+Cohesion: 0.09
+Nodes (8): PageProps, AbAvatarSize, GRADIENTS, RADIUS_CLASS, SIZE_CLASS, SIZE_PX, DIFFICULTY_LABEL, DIFFICULTY_STYLE
+
 ### Community 164 - "Queue (ADT)"
 Cohesion: 0.22
 Nodes (9): Breadth-First Search (BFS), CircularQueue, LLM Inference Batching, Queue (ADT), Agent Tool-Call Stacks, Function Call Stack, is_balanced, Stack (ADT) (+1 more)
@@ -1137,8 +1148,8 @@ Cohesion: 0.51
 Nodes (10): balancedEnd(), cleanReply(), closeTruncated(), excerpt(), extractJsonItems(), extractJsonObjectLenient(), isObject(), repairJson() (+2 more)
 
 ### Community 167 - "guided/types.ts"
-Cohesion: 0.07
-Nodes (40): askLabCopilot(), MIN_VERIFIED_TESTS, execute(), Pending, pending, reportOf(), RunResult, runTests() (+32 more)
+Cohesion: 0.08
+Nodes (34): askLabCopilot(), MIN_VERIFIED_TESTS, execute(), Pending, pending, reportOf(), runTests(), send() (+26 more)
 
 ### Community 168 - "palette.ts"
 Cohesion: 0.25
@@ -1178,11 +1189,11 @@ Nodes (6): AI LMS Backend, AI To-Do Backend, Career Studio Backend, Common AI Cl
 
 ### Community 177 - "LmsHomeModule.tsx"
 Cohesion: 0.07
-Nodes (46): AiLmsLayout(), ClassCard(), ClassCardProps, ContinueLearningBanner(), ContinueLearningBannerProps, CreateClassModalProps, CreateInstructorModal(), CreateInstructorModalProps (+38 more)
+Nodes (39): DirectLessonViewerPage(), PageProps, LessonViewerPage(), PageProps, PageProps, SubjectDetailPage(), AiLmsPage(), metadata (+31 more)
 
 ### Community 178 - "LabPageVideos.tsx"
-Cohesion: 0.19
-Nodes (20): addLabPageNote(), addLabPageVideo(), fetchLabPageVideos(), fetchLabVideoScript(), generateLabVideoScript(), NoteFile, NoteFormat, PageVideo (+12 more)
+Cohesion: 0.16
+Nodes (24): LabPage, addLabPageNote(), addLabPageVideo(), fetchLabPageVideos(), fetchLabVideoScript(), generateLabVideoScript(), NoteFile, NoteFormat (+16 more)
 
 ### Community 179 - "search_stack"
 Cohesion: 0.08
@@ -1201,7 +1212,7 @@ Cohesion: 0.11
 Nodes (23): AgentLogEntry, calculateMatchScore(), CURATED_TECH_JOBS, DiscoveredJob, maxDuration, POST(), jobFinderService, JobSearchParams (+15 more)
 
 ### Community 183 - "tracker/router.py"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (13): create_job(), create_person(), delete_person(), get_person(), JobCreate, JobPatch, list_people(), PersonCreate (+5 more)
 
 ### Community 184 - "handleListClasses"
@@ -1226,23 +1237,23 @@ Nodes (4): handleDeleteSubject, handleUpdateSubject, DELETE(), PATCH()
 
 ### Community 189 - "labs/index.ts"
 Cohesion: 0.04
-Nodes (76): dispatchDsaLab(), handleDsaLab(), readDsaLab, ROUTES, writeDsaLab, routes, COLUMNS, COMPILED (+68 more)
+Nodes (70): COLUMNS, COMPILED, deleteOwned(), deleteSection(), dispatchLab(), ensureLabSchema(), fetchOwned(), fetchSections() (+62 more)
 
 ### Community 190 - "updates.ts"
-Cohesion: 0.07
-Nodes (40): BODY_MAX, cleanBody(), cleanTitle(), cpLength(), FIRST_SYNC_DAYS, getMembership(), INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT (+32 more)
+Cohesion: 0.11
+Nodes (26): BODY_MAX, cleanBody(), cleanTitle(), cpLength(), FIRST_SYNC_DAYS, getMembership(), INBOX_DEFAULT_LIMIT, INBOX_MAX_LIMIT (+18 more)
 
 ### Community 191 - "put_state"
 Cohesion: 0.09
 Nodes (10): _AsciiJSONResponse, _dump_json(), _js_length(), _js_slice(), _num(), put_state(), _sanitize_summary(), SaveStatePayload (+2 more)
 
 ### Community 192 - "GuidedPracticePage.tsx"
-Cohesion: 0.09
-Nodes (36): STATIC_DSA_TOPICS, CommunicationGuidedPage(), DsaGuidedPage(), FinanceGuidedPage(), GenAiGuidedPage(), GuidedPracticePage(), GuidedTopicLike, Notice() (+28 more)
+Cohesion: 0.08
+Nodes (41): CommunicationGuidedPage(), DsaGuidedPage(), FinanceGuidedPage(), GenAiGuidedPage(), GuidedPracticePage(), GuidedTopicLike, Notice(), PageSkeleton() (+33 more)
 
 ### Community 193 - "settingsService.ts"
-Cohesion: 0.14
-Nodes (16): AiDefaultInfo, COMPAT_BASE_URLS, fromServerProfile(), GROQ_NATIVE_MODELS, KEY_OF, ModelProviderSlug, nativeProviderOf(), OllamaModel (+8 more)
+Cohesion: 0.16
+Nodes (13): AiDefaultInfo, COMPAT_BASE_URLS, fromServerProfile(), GROQ_NATIVE_MODELS, KEY_OF, ModelProviderSlug, OllamaModel, pullServerSettingsIfLoggedIn() (+5 more)
 
 ### Community 194 - "design_system.py"
 Cohesion: 0.07
@@ -1288,9 +1299,9 @@ Nodes (27): handleDeleteDocumentById(), handleGetDocumentById(), handleListDocum
 Cohesion: 0.12
 Nodes (12): cls, count(), H, jwt, names, require, run, sleep() (+4 more)
 
-### Community 210 - "LabManagementPage.tsx"
-Cohesion: 0.28
-Nodes (19): addGroup(), deleteGroup(), deleteTopic(), fetchGroups(), fetchTopics(), ok(), saveTopic(), LabCatalogPanel() (+11 more)
+### Community 210 - "projectStore.ts"
+Cohesion: 0.22
+Nodes (19): fetchProjects(), LabProject, ProjectSection, sectionHref(), bindProjectUser(), emit(), EMPTY, getProjectsSnapshot() (+11 more)
 
 ### Community 211 - "audit-theme-presets.mjs"
 Cohesion: 0.16
@@ -1309,8 +1320,8 @@ Cohesion: 0.22
 Nodes (9): _as_int(), cron_field(), _days_in_month(), _js_split(), js_trim(), normalize_rule(), parse_cron(), _valid_date() (+1 more)
 
 ### Community 215 - "Sidebar.tsx"
-Cohesion: 0.04
-Nodes (89): LabsPage(), metadata, HIDDEN_ON, LabsSheet(), MobileTabBar(), OPEN_NAV_EVENT, SHEET_GROUPS, SheetLab (+81 more)
+Cohesion: 0.06
+Nodes (57): patchHistory(), subscribe(), useLocationSearch(), useIsNativeApp(), ACCENT_PRESETS, AccentPreset, appearanceService, applyAccent() (+49 more)
 
 ### Community 216 - "The Stack — Interactive Lesson"
 Cohesion: 0.67
@@ -1322,7 +1333,7 @@ Nodes (3): binarySearch, DSA Preparation Landing Page, Stack
 
 ### Community 228 - "useUrlState"
 Cohesion: 0.11
-Nodes (27): BackButtonProps, NavigationLike, previousEntryAddress(), SmartBackOptions, useSmartBack(), buildUrl(), sameAddress(), useUrlState() (+19 more)
+Nodes (32): BackButton(), BackButtonProps, NavigationLike, previousEntryAddress(), SmartBackOptions, useSmartBack(), buildUrl(), sameAddress() (+24 more)
 
 ### Community 229 - "account/index.ts"
 Cohesion: 0.13
@@ -1334,11 +1345,11 @@ Nodes (11): auto_plan_max_tokens(), build_auto_plan_prompt(), _collapse(), _is_i
 
 ### Community 231 - "Rewards.tsx"
 Cohesion: 0.09
-Nodes (25): ACHIEVEMENT_NOTES, ACHIEVEMENTS, DEEPER_ANGLES, LevelDef, LEVELS, MAX_DEPTH, MAX_GENERATED_PHASES, PHASE_COUNT (+17 more)
+Nodes (26): ACHIEVEMENT_NOTES, ACHIEVEMENTS, COMPLETED_TITLES_LIMIT, DEEPER_ANGLES, LevelDef, LEVELS, MAX_DEPTH, MAX_GENERATED_PHASES (+18 more)
 
 ### Community 232 - "lms_question_topics_e2e.mjs"
-Cohesion: 0.07
-Nodes (27): after, AI, before, call(), del(), dupPayload, EDITOR, generate() (+19 more)
+Cohesion: 0.09
+Nodes (24): after, AI, before, call(), del(), dupPayload, EDITOR, generate() (+16 more)
 
 ### Community 233 - "labSections/index.ts"
 Cohesion: 0.16
@@ -1353,24 +1364,24 @@ Cohesion: 0.28
 Nodes (7): buildStructuredLessonHtml(), getTopicProfile(), isCompleteAiLessonHtml(), PREMIUM_DESIGN_SYSTEM_PROMPT, PREMIUM_DESIGN_TOKENS_CSS, StructuredLessonOptions, TopicProfile
 
 ### Community 263 - "InstallSection.tsx"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (26): APK_META_URL, APK_URL, ApkMeta, BeforeInstallPromptEvent, detectInstallEnv(), fetchApkMeta(), formatMegabytes(), InstallEnv (+18 more)
 
 ### Community 268 - "admin/db.ts"
 Cohesion: 0.25
 Nodes (10): handlePullDb(), handlePushDb(), requireSuperadmin(), POST(), POST(), downloadSnapshot(), markPulled(), getBundledPath() (+2 more)
 
-### Community 271 - "templates_designer/router.py"
-Cohesion: 0.22
-Nodes (8): create_template(), get_template(), list_templates(), _require_kind(), TemplateCreate, TemplateDuplicate, TemplateUpdate, update_template()
+### Community 271 - "ModelSection.tsx"
+Cohesion: 0.23
+Nodes (21): findEndpoint(), parseCompatValue(), routeAddedModel(), userModelValue(), describeChoice(), describeEnvDefault(), findModel(), findUserModel() (+13 more)
 
-### Community 272 - "memory/store.py"
-Cohesion: 0.08
-Nodes (23): add_event(), forget_all(), forget_one(), list_memory(), memory_lines(), MemoryEvent, clean(), clear() (+15 more)
+### Community 272 - "AISettings"
+Cohesion: 0.02
+Nodes (68): _analysis_max_tokens(), _analysis_prompt(), analyze_pareto_endpoint(), AnalyzeRequest, _fetch_scope_items(), _get_ai_helpers(), reanalyze_single_endpoint(), _result_key() (+60 more)
 
 ### Community 273 - "labSectionDefaults.ts"
-Cohesion: 0.05
-Nodes (56): PlannedSection, LabCatalogEntry, AnyTopicLabConfig, LAB_ACCENT, LAB_MODULE_CONFIGS, LabModuleSource, DSA_APPROACHES_GUIDANCE, DSA_PREREQUISITES_GUIDANCE (+48 more)
+Cohesion: 0.04
+Nodes (55): LabCatalogEntry, GuideFaq, GuideSectionExplain, GuideStep, LAB_GUIDES, LabGuideItem, LabGuideKey, LabGuideModalProps (+47 more)
 
 ### Community 274 - "guided_practice_prompts_test.py"
 Cohesion: 0.16
@@ -1385,16 +1396,16 @@ Cohesion: 0.12
 Nodes (26): aboutCard(), CARD_ANGLES, CardAboutRef, CardDifficulty, CardFormat, CardPromptRequest, CardRequestError, CardSource (+18 more)
 
 ### Community 277 - "Icon"
-Cohesion: 0.05
-Nodes (83): TodoPage(), TodoPageInner(), VALID_TABS, DragHandleProps, Popover(), PopoverProps, Position, localQuickTaskAdapter (+75 more)
+Cohesion: 0.06
+Nodes (73): DragHandleProps, ParetoModal(), localQuickTaskAdapter, endWithPeriod(), reportFailure(), notifyTopTaskCompleted(), QUADRANT_IDS, QuadrantType (+65 more)
 
-### Community 278 - "Icon.tsx"
-Cohesion: 0.40
-Nodes (5): AbIcon(), AbIconName, AbIconProps, AbIconVariant, renderIconPaths()
+### Community 278 - "ref_react"
+Cohesion: 0.03
+Nodes (17): metadata, NewProjectPage(), LabsProjectPage(), metadata, NotFound(), AbFaqItem, AbButtonProps, AbIcon() (+9 more)
 
 ### Community 279 - "story.mjs"
-Cohesion: 0.04
-Nodes (41): args, chrome, positionals, args, chrome, file, frame, frames (+33 more)
+Cohesion: 0.06
+Nodes (26): args, chrome, file, frame, frames, [frameX, frameY, frameWidth], html, [input, out] (+18 more)
 
 ### Community 280 - "app/package.json"
 Cohesion: 0.10
@@ -1404,17 +1415,17 @@ Nodes (23): config, dependencies, @capacitor/android@^8.6.2, @capacitor/app@^8.1
 Cohesion: 0.10
 Nodes (30): handleResearch(), json(), checkPublicUrl(), clip(), ENTITIES, expandV6(), MAX_FETCH, MAX_QUERY_CHARS (+22 more)
 
-### Community 282 - "cover_letter/db.py"
-Cohesion: 0.16
-Nodes (15): create_letter(), delete_letter(), get_letter(), get_version(), list_letters(), list_versions(), restore_version(), snapshot_version() (+7 more)
+### Community 282 - "cover_letter/router.py"
+Cohesion: 0.08
+Nodes (26): create_letter(), delete_letter(), get_letter(), get_version(), list_letters(), list_versions(), restore_version(), snapshot_version() (+18 more)
 
 ### Community 283 - "Config"
 Cohesion: 0.21
 Nodes (3): SchedulerAgentRun, Reply, Config
 
-### Community 284 - "confirm.ts"
-Cohesion: 0.17
-Nodes (19): ConfirmHost(), attachConfirmHost(), confirmDialog(), ConfirmOptions, emit(), Entry, getPendingConfirm(), listeners (+11 more)
+### Community 284 - "Modal"
+Cohesion: 0.05
+Nodes (82): ConfirmHost(), attachSheetDrag(), Modal(), ModalProps, PopoverProps, Position, attachConfirmHost(), confirmDialog() (+74 more)
 
 ### Community 285 - "workbookHandlers.ts"
 Cohesion: 0.17
@@ -1424,33 +1435,29 @@ Nodes (31): cleanExplanation(), callAi(), caller(), createImpl(), deleteImpl(), 
 Cohesion: 0.11
 Nodes (7): css(), css(), css(), css(), css(), css(), css()
 
-### Community 287 - "storage.py"
-Cohesion: 0.21
-Nodes (5): count_chunks(), get_chunks(), _get_conn(), register(), save_chunks()
+### Community 287 - "upload_snapshot"
+Cohesion: 0.20
+Nodes (9): _database_url(), download_snapshot(), _NeonStore, _remote(), sync_enabled(), upload_snapshot(), do_pull(), do_push() (+1 more)
 
-### Community 288 - "LinkCards"
-Cohesion: 0.14
-Nodes (24): ACCEPTED, decode(), fileToPreviewDataUrl(), PREVIEW_FILE_ERROR, PREVIEW_FILE_TOO_BIG, PREVIEW_FILE_UNREADABLE, QUALITIES, charCount() (+16 more)
+### Community 288 - "previewImage.ts"
+Cohesion: 0.25
+Nodes (8): ACCEPTED, decode(), fileToPreviewDataUrl(), PREVIEW_FILE_ERROR, PREVIEW_FILE_TOO_BIG, PREVIEW_FILE_UNREADABLE, QUALITIES, PREVIEW_PAYLOAD_MAX
 
 ### Community 289 - "VideoLinks.tsx"
 Cohesion: 0.22
-Nodes (13): autoplayUrl(), errorMessage(), formatStart(), PROVIDER_NAME, splitLines(), VideoCard(), VideoLinkItem, VideoLinks() (+5 more)
+Nodes (14): autoplayUrl(), errorMessage(), formatStart(), PROVIDER_NAME, splitLines(), VideoCard(), VideoLinkItem, VideoLinks() (+6 more)
 
 ### Community 290 - "career/handlers.ts"
 Cohesion: 0.08
 Nodes (32): structureImport(), getPortfolioTree(), getPublishedSnapshot(), getResumeTree(), getResumeVersion(), HttpError, listApprovedTestimonials(), Row (+24 more)
 
-### Community 291 - "rate_limit.py"
-Cohesion: 0.11
-Nodes (8): _check_and_increment(), _client_ip(), _enabled(), _header(), _identify(), _limit_for(), RateLimitMiddleware, SecurityHeadersMiddleware
-
-### Community 292 - "AdvancedSection.tsx"
-Cohesion: 0.25
-Nodes (10): USE_ENV_DEFAULT_MODEL, AdvancedSection(), EnvImport(), EnvPrefillEntry, importMessage(), Message, MODEL_FIELDS, ModelField (+2 more)
+### Community 292 - "fcm-token/route.ts"
+Cohesion: 0.18
+Nodes (15): firebase-admin@^14.5.1, POST(), runtime, DELETE, DELETEImpl(), POST, POSTImpl(), runtime (+7 more)
 
 ### Community 293 - "shared/types.ts"
 Cohesion: 0.06
-Nodes (58): API_BASE_URL, apiJson(), portfolioService, viewsService, deepCopy(), lastHistory, PortfolioStore, SaveStatus (+50 more)
+Nodes (57): API_BASE_URL, apiJson(), portfolioService, templatesService, viewsService, KINDS, ProfileEnrichDialog(), Resolution (+49 more)
 
 ### Community 294 - "library.ts"
 Cohesion: 0.08
@@ -1464,13 +1471,13 @@ Nodes (6): _as_id(), _clean_actions(), _clean_messages(), _clean_agent_tasks(), 
 Cohesion: 0.15
 Nodes (12): Architecture Overview (Quick Reference), Career Studio — Modular Improvement Plan (Chunked Tasks), `CS-05` — Project Media & Links (`image_url`, `live_url`, `repo_url`), `CS-06` — Testimonials Widget Wiring, `CS-07` — Static PDF vs Live 3D Print Clarity, `CS-08` — One-Click Handoff (`Job Finder → Tracker → Tailor → Cover Letter`), `CS-09` — Tracker CSV Export & Follow-Up Dates, `CS-11` — AI Request Cancellation & Draft Preservation (+4 more)
 
-### Community 298 - "_shared.ts"
-Cohesion: 0.10
-Nodes (34): inPlanTx(), migrateLegacy(), withDb(), addSharedQuestion(), deleteSharedQuestion(), deleteState(), fetchState(), fetchSummary() (+26 more)
+### Community 298 - "InstructorManagementTab.tsx"
+Cohesion: 0.22
+Nodes (13): CreateInstructorModal(), CreateInstructorModalProps, DEFAULT_AVATARS, LEARNING_STYLE_TEMPLATES, DEFAULT_AVATARS, EditInstructorModal(), EditInstructorModalProps, ChatMessage (+5 more)
 
-### Community 299 - "visualizers.ts"
-Cohesion: 0.16
-Nodes (9): AlgorithmVisualizer(), CONTAINER_LINES, StructureDiagram(), adjacencyTrace(), graphNeighbors(), parseValues(), TraceFrame, VisualizerId (+1 more)
+### Community 299 - "RequireAdmin.tsx"
+Cohesion: 0.25
+Nodes (11): AdminPage(), metadata, AccessRequest, AccessRequestStatus, fetchMyAccessRequests(), json(), submitAccessRequest(), SubmitAccessRequestInput (+3 more)
 
 ### Community 300 - "lms/landing/sections/route.ts"
 Cohesion: 0.60
@@ -1489,16 +1496,16 @@ Cohesion: 0.11
 Nodes (17): Before Delivering App UI, Example Workflow, If a search returns 0 results, Output Formats, Query Contract, Rule Categories by Priority, Running the search tool, Step 1: Analyze User Requirements (+9 more)
 
 ### Community 304 - "SnippetPanel.tsx"
-Cohesion: 0.26
-Nodes (10): CodeBody(), CopyButton(), FormState, LANGUAGES, Props, SnippetForm(), SnippetPanel(), SnippetRow() (+2 more)
+Cohesion: 0.31
+Nodes (9): CodeBody(), CopyButton(), FormState, LANGUAGES, Props, SnippetForm(), SnippetPanel(), SnippetRow() (+1 more)
 
 ### Community 305 - "xp.ts"
-Cohesion: 0.12
-Nodes (40): AchievementDef, COMPLETED_TITLES_LIMIT, PATH_TITLES_LIMIT, band(), learnerLabel(), Dashboard(), LegendRow(), Stat() (+32 more)
-
-### Community 307 - "neon_sync_e2e_next.mjs"
 Cohesion: 0.10
-Nodes (14): aCount(), cCount(), H, jwt, require, sleep(), T, dup (+6 more)
+Nodes (47): AchievementDef, band(), baseFields(), clip(), learnerLabel(), pathTitles(), positionFields(), questionField() (+39 more)
+
+### Community 307 - "neon_sync_e2e_python.mjs"
+Cohesion: 0.05
+Nodes (28): args, chrome, positionals, aCount(), cCount(), H, jwt, require (+20 more)
 
 ### Community 308 - "components/ProgressChart.tsx"
 Cohesion: 0.33
@@ -1521,12 +1528,12 @@ Cohesion: 0.18
 Nodes (8): _Body, _ExistingChildIn, _ExistingDeeperIn, _OutlinePhaseIn, post_shared_question(), _QuestionIn, SharedQuestionPayload, _TutorTurnIn
 
 ### Community 314 - "MemorySection.tsx"
-Cohesion: 0.35
-Nodes (9): clearMemory(), forgetMemory(), listMemory(), MEMORY_KIND_LABEL, MemoryFact, MemoryKind, MemorySection(), MODULE_LABEL (+1 more)
+Cohesion: 0.33
+Nodes (9): clearMemory(), fetchMemoryLines(), forgetMemory(), listMemory(), MEMORY_KIND_LABEL, MemoryFact, MemoryKind, MemorySection() (+1 more)
 
 ### Community 316 - "router.ts"
 Cohesion: 0.03
-Nodes (94): dispatchSession(), routes, dispatchGuided(), handleGuidedPractice(), readGuided, ROUTES, writeGuided, routes (+86 more)
+Nodes (105): dispatchSession(), dispatchDsaLab(), handleDsaLab(), readDsaLab, ROUTES, writeDsaLab, routes, routes (+97 more)
 
 ### Community 317 - "[classSlug]/landing/route.ts"
 Cohesion: 0.60
@@ -1544,17 +1551,13 @@ Nodes (5): _extract_summary_from_html(), _extract_title_from_html(), LessonRevis
 Cohesion: 0.39
 Nodes (7): mountVideoLibrary(), button(), closePreview(), load(), read(), showError(), videoRow()
 
-### Community 321 - "OnDemandSection.tsx"
-Cohesion: 0.43
-Nodes (5): ContextMode, OnDemandSectionProps, SectionSaveInfo, SectionContextPanel(), SectionContextPanelProps
-
 ### Community 322 - "Tokens"
 Cohesion: 0.14
 Nodes (14): Accent, App layout, Buttons, Dark, Depth, Icons, Light, Motion (+6 more)
 
 ### Community 325 - "neon_sync.py"
-Cohesion: 0.06
-Nodes (45): get_career_db_path(), _acquire_file_lock(), _backup_local(), _changed_outside(), _database_url(), _db_file(), _db_for_path(), download_snapshot() (+37 more)
+Cohesion: 0.20
+Nodes (20): get_career_db_path(), _backup_local(), _changed_outside(), _db_file(), _enqueue(), _fingerprint(), _load(), step1() (+12 more)
 
 ### Community 326 - "scripts"
 Cohesion: 0.15
@@ -1580,6 +1583,10 @@ Nodes (12): Components, Copy, Icons, Landing pages and heroes, Motion, Right to 
 Cohesion: 0.06
 Nodes (33): CLAUDE.md Guidance, 01 · Preserve progress across workbook revisions, 02 · Version generation inputs and reject stale results, 03 · Fix the first lesson path from a newly created class, 04 · Recover from failed or interrupted workbook generation, 05 · Validate class creation and give the user a next step, 06 · Keep source upload and draft save recoverable, 07 · Make source coverage and chapter quality reviewable (+25 more)
 
+### Community 337 - "question-review/mock_llm.js"
+Cohesion: 0.21
+Nodes (8): http, lessonHtml(), reply(), http, kindOf(), reply(), RUN, start()
+
 ### Community 338 - "import_data/router.py"
 Cohesion: 0.24
 Nodes (10): import_guest_data(), ImportDailyPlan, ImportInboxItem, ImportNote, ImportProject, ImportProjectNode, ImportQuickTask, ImportRequest (+2 more)
@@ -1588,17 +1595,17 @@ Nodes (10): import_guest_data(), ImportDailyPlan, ImportInboxItem, ImportNote, I
 Cohesion: 0.16
 Nodes (16): AUTH_LIMIT, buckets, clientIp(), config, enabled(), GENERAL_LIMIT, hit(), middleware() (+8 more)
 
-### Community 340 - "useLabProgress.ts"
-Cohesion: 0.31
-Nodes (12): fetchLabProgress(), setPageCompleted(), EMPTY, ensureLoaded(), LabStore, pageKey(), setSnap(), Snapshot (+4 more)
+### Community 340 - "workspace.ts"
+Cohesion: 0.28
+Nodes (8): accountWorkspace(), connect(), query(), relation(), schema, tables, @neondatabase/serverless@^1.2.0, @neondatabase/serverless
 
-### Community 341 - "Avatar.tsx"
-Cohesion: 0.29
-Nodes (5): AbAvatarSize, GRADIENTS, RADIUS_CLASS, SIZE_CLASS, SIZE_PX
+### Community 341 - "_locked"
+Cohesion: 0.33
+Nodes (5): _acquire_file_lock(), _lock_dir(), _locked(), _pid_alive(), _write_lock()
 
-### Community 342 - "AddQuestionTopicPanel.tsx"
-Cohesion: 0.24
-Nodes (14): AddQuestionTopicPanel(), Draft, draftKey(), emptyDraft, guessType(), newOpId(), readDraft(), readSaved() (+6 more)
+### Community 342 - "PublicResumeClient"
+Cohesion: 0.38
+Nodes (5): metadata, PublicResumePage(), metadata, PublicResumeVersionPage(), PublicResumeClient()
 
 ### Community 344 - "Right to left"
 Cohesion: 0.25
@@ -1624,10 +1631,6 @@ Nodes (5): cacheFirst(), networkFirst(), pruneCache(), SHELL_PATHS, STATIC_PREFI
 Cohesion: 0.29
 Nodes (6): Design principles, Frontend Design, Ground your designs in the subject matter, More on writing in design, Process: plan, review against the brief, build, critique, Restraint and self-critique
 
-### Community 352 - "LabGuideModal.tsx"
-Cohesion: 0.29
-Nodes (8): GuideFaq, GuideSectionExplain, GuideStep, LAB_GUIDES, LabGuideItem, LabGuideKey, LabGuideModalProps, LabGuideTrigger()
-
 ### Community 353 - "Effects"
 Cohesion: 0.29
 Nodes (7): Dithering, Duotone, Effects, Glyphs, Halftone dots, Implementation, Performance
@@ -1645,8 +1648,8 @@ Cohesion: 0.29
 Nodes (6): FastAPI mode, Never run against the real data, Next.js (nextjs-api) mode, One-time, Options (environment), Question Review end-to-end tests (Playwright, Chromium)
 
 ### Community 357 - "common/db.py"
-Cohesion: 0.03
-Nodes (55): get_current_user_id(), register(), delete_custom_lab_section(), delete_lab_section(), fetch_lab_sections(), init_db(), save_lab_section(), build_router() (+47 more)
+Cohesion: 0.04
+Nodes (27): register(), delete_custom_lab_section(), init_db(), save_lab_section(), build_router(), delete_section(), save_section(), _check_table() (+19 more)
 
 ### Community 358 - "register"
 Cohesion: 0.36
@@ -1676,9 +1679,9 @@ Nodes (4): interface, default_prompt, display_name, short_description
 Cohesion: 0.40
 Nodes (4): Guidelines Source, How It Works, Usage, Web Interface Guidelines
 
-### Community 370 - "lenis@^1.3.26"
+### Community 370 - "@tailwindcss/forms@^0.5.10"
 Cohesion: 0.33
-Nodes (4): lenis@^1.3.26, engines, node, lenis
+Nodes (4): @tailwindcss/forms@^0.5.10, engines, node, @tailwindcss/forms
 
 ### Community 371 - "explain/route.ts"
 Cohesion: 0.50
@@ -1701,8 +1704,8 @@ Cohesion: 0.47
 Nodes (3): split_values(), style_identities(), TestStyleIdentityContract
 
 ### Community 380 - "AnalysisPanel.tsx"
-Cohesion: 0.13
-Nodes (20): CreateProfileWizard(), ImportMethod, JOB_METHOD, Method, METHODS, Step, TINT_CLASSES, AnalysisPanel() (+12 more)
+Cohesion: 0.26
+Nodes (11): AnalysisPanel(), barColor(), IssueGroup(), PORTFOLIO_DIMENSIONS, PORTFOLIO_ISSUE_GROUPS, RESUME_DIMENSIONS, RESUME_ISSUE_GROUPS, ScoreBadge() (+3 more)
 
 ### Community 384 - "[classSlug]/landing/sections/route.ts"
 Cohesion: 0.60
@@ -1767,22 +1770,22 @@ Nodes (60): record_backup(), create_class(), create_instructor(), create_lesson(
 ## Knowledge Gaps
 - **83 isolated node(s):** `eslint:recommended`, `next/core-web-vitals`, `plugin:prettier/recommended`, `plugin:@typescript-eslint/recommended`, `PYTHONUNBUFFERED` (+78 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3840 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **136 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **142 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `create_task()` connect `tasks/router.py` to `sqlite3`, `goals/router.py`, `projects/router.py`, `routines/router.py`, `withTodoDb`, `main.py`, `run_schedule_endpoint`, `schedules/router.py`?**
-  _High betweenness centrality (0.397) - this node is a cross-community bridge._
+- **Why does `create_task()` connect `tasks/router.py` to `goals/router.py`, `sqlite3`, `routines/router.py`, `quick/router.py`, `withTodoDb`, `main.py`, `run_schedule_endpoint`, `schedules/router.py`?**
+  _High betweenness centrality (0.413) - this node is a cross-community bridge._
 - **What connects `eslint:recommended`, `next/core-web-vitals`, `plugin:prettier/recommended` to the rest of the system?**
   _83 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `tasks/router.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.020846781849250047 - nodes in this community are weakly interconnected._
-- **Why does `Contracts` connect `withTodoDb` to `tasks/router.py`, `quick/handlers.ts`?**
-  _High betweenness centrality (0.397) - this node is a cross-community bridge._
+  _Cohesion score 0.02805772796903975 - nodes in this community are weakly interconnected._
+- **Why does `Contracts` connect `withTodoDb` to `tasks/router.py`, `.run`, `quick/handlers.ts`?**
+  _High betweenness centrality (0.413) - this node is a cross-community bridge._
 - **Should `sqlite3` be split into smaller, more focused modules?**
-  _Cohesion score 0.031266846361185985 - nodes in this community are weakly interconnected._
-- **Why does `withTodoDb()` connect `withTodoDb` to `quick/handlers.ts`, `labSections/handlers.ts`, `routines/handlers.ts`, `HttpError`, `importData/handlers.ts`, `lms/db.ts`, `workbookHandlers.ts`, `dailySession/index.ts`, `_shared.ts`, `planHandlers.ts`, `router.ts`, `labs/index.ts`, `updates.ts`, `lms/index.ts`, `userIdOrAuthError`, `dsaLab/weekPlan.ts`, `.run`, `lms/videos.ts`, `account/index.ts`?**
-  _High betweenness centrality (0.389) - this node is a cross-community bridge._
+  _Cohesion score 0.05202661826981246 - nodes in this community are weakly interconnected._
+- **Why does `withTodoDb()` connect `withTodoDb` to `lms/videos.ts`, `lms/index.ts`, `quick/handlers.ts`, `memory/db.ts`, `account/index.ts`, `labSections/handlers.ts`, `userIdOrAuthError`, `fcm-token/route.ts`, `routines/handlers.ts`, `HttpError`, `dsaLab/weekPlan.ts`, `lms/db.ts`, `labs/index.ts`, `.run`, `workbookHandlers.ts`, `router.ts`, `dailySession/index.ts`, `updates.ts`?**
+  _High betweenness centrality (0.399) - this node is a cross-community bridge._
 - **Should `typing` be split into smaller, more focused modules?**
-  _Cohesion score 0.03302781289506953 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.034658511722731905 - nodes in this community are weakly interconnected._

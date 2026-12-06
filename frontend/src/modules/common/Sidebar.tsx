@@ -112,91 +112,40 @@ function NavTile({
  * Columns for the Apps grid from its own width: about 5.5rem a tile, never fewer than 3 or more than 6. The submenu row
  * goes after the last tile of the tapped app's row, so the row split has to match what is on screen.
  */
-function useGridColumns<T extends HTMLElement>(ref: RefObject<T | null>) {
-  const [cols, setCols] = useState(3);
+function useGridColumns<T extends HTMLElement>(ref: RefObject<T | null>, minTile = 88, minCols = 3, maxCols = 6) {
+  const [cols, setCols] = useState(minCols);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const measure = () => {
       const w = el.clientWidth;
       if (!w) return;
-      setCols(Math.min(6, Math.max(3, Math.floor((w + 4) / (88 + 4)))));
+      setCols(Math.min(maxCols, Math.max(minCols, Math.floor((w + 4) / (minTile + 4)))));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref]);
+  }, [ref, minTile, minCols, maxCols]);
   return cols;
 }
 
 /**
- * Horizontal two-row scroller for long submenus (more than six items). No scrollbar: a small chevron shows for 2.5s
- * each time the menu opens to hint that it scrolls, and hides as soon as the user scrolls.
+ * Submenu items as a plain grid that wraps: 3 a row, 2 when the panel is too narrow for three whole tiles (a tile is
+ * never narrower than 94px, what the longest word, "Communication", needs at 12px). Every item is always visible.
  */
-function ScrollableAppGrid({
-  children,
-  count,
-  cols,
-  triggerKey,
-  label,
-}: {
-  children: ReactNode;
-  count: number;
-  cols: number;
-  triggerKey: string;
-  label: string;
-}) {
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const [showHint, setShowHint] = useState(false);
-  // Up to two rows lay out as a plain grid; anything longer scrolls sideways in two rows.
-  const scrollable = count > cols * 2;
-
-  useEffect(() => {
-    setShowHint(false);
-    if (!scrollable || !triggerKey) return;
-    const el = scrollerRef.current;
-    if (el) el.scrollLeft = 0;
-    let timer: number | undefined;
-    // Wait for the open animation to start so the scroller has its real width.
-    const start = window.setTimeout(() => {
-      const node = scrollerRef.current;
-      if (node && node.scrollWidth > node.clientWidth + 4) {
-        setShowHint(true);
-        timer = window.setTimeout(() => setShowHint(false), 2500);
-      }
-    }, 120);
-    return () => {
-      window.clearTimeout(start);
-      if (timer) window.clearTimeout(timer);
-    };
-  }, [scrollable, triggerKey, count, cols]);
-
+function SubmenuGrid({ children, label }: { children: ReactNode; label: string }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const cols = useGridColumns(wrapRef, 94, 2, 3);
   return (
-    <div className="relative" role="group" aria-label={label}>
-      <div
-        ref={scrollerRef}
-        onScroll={() => {
-          if (showHint) setShowHint(false);
-        }}
-        className={
-          scrollable
-            ? 'grid grid-flow-col grid-rows-2 gap-1 overflow-x-auto overscroll-x-contain scroll-smooth snap-x scrollbar-none'
-            : 'grid gap-1'
-        }
-        style={
-          scrollable
-            ? { gridAutoColumns: `calc((100% - ${(cols - 1) * 4}px) / ${cols})` }
-            : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }
-        }
-      >
-        {children}
-      </div>
-      {scrollable && (
-        <span aria-hidden="true" className={`app-scroll-hint ${showHint ? 'is-visible' : ''}`}>
-          <Icon name="ChevronRightIcon" size={12} variant="outline" />
-        </span>
-      )}
+    <div
+      ref={wrapRef}
+      role="group"
+      aria-label={label}
+      className="grid gap-1"
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+    >
+      {children}
     </div>
   );
 }
@@ -876,12 +825,7 @@ export default function Sidebar({
                         <Icon name="XMarkIcon" size={16} variant="outline" />
                       </button>
                     </div>
-                    <ScrollableAppGrid
-                      count={sub.links.length}
-                      cols={COLS}
-                      triggerKey={openAppSubmenu === key ? key : ''}
-                      label={`${sub.title} menu`}
-                    >
+                    <SubmenuGrid label={`${sub.title} menu`}>
                       {sub.links.map((link) => {
                         const subActive = sub.isLinkActive(link.path);
                         return (
@@ -898,7 +842,7 @@ export default function Sidebar({
                           </Link>
                         );
                       })}
-                    </ScrollableAppGrid>
+                    </SubmenuGrid>
                   </>
                 );
               };
