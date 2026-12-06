@@ -58,7 +58,7 @@ export async function readReference(source) {
   }
 }
 
-export async function record(canvas,story,audio=[],onProgress=()=>{},{signal,includeSound=false,videoBitsPerSecond=5_000_000}={}) {
+export async function record(canvas,story,audio=[],onProgress=()=>{},{signal,loadAsset,includeSound=false,videoBitsPerSecond=5_000_000}={}) {
   signal?.throwIfAborted();
   const types=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus'];
   const mimeType=types.find(type=>globalThis.MediaRecorder?.isTypeSupported(type));
@@ -68,7 +68,7 @@ export async function record(canvas,story,audio=[],onProgress=()=>{},{signal,inc
   const abort=()=>{if(recorder?.state==='recording')recorder.stop();};
   try {
     if(audioContext) await audioContext.resume();
-    await Promise.all([prepareVideoFonts(),preparePhotos(story,signal)]);
+    await Promise.all([prepareVideoFonts(),preparePhotos(story,signal,{loadAsset})]);
     const buffers=audioContext ? await Promise.all(audio.map(blob=>blob ? blob.arrayBuffer().then(buffer=>audioContext.decodeAudioData(buffer)) : null)) : [];
     signal?.throwIfAborted();
     const dest=audioContext?.createMediaStreamDestination();

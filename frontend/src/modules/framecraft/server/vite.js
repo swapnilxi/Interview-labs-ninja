@@ -53,11 +53,12 @@ export function framecraftApi({endpoint='/api/studio',workspaceDir,referenceDir}
         return getEditor().media(req,res,query.get('edit')||query.get('footage'),query.has('edit'),query.has('download'));
       }
       if(req.method==='GET'&&assetId){
-        const asset=getWorkspace?.().asset(assetId);
-        if(!asset){res.writeHead(404).end();return;}
-        res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
-        res.end(asset.bytes);
-        return;
+        if(!getWorkspace){res.writeHead(404).end();return;}
+        return getWorkspace().asset(assetId).then(asset=>{
+          if(!asset){res.writeHead(404).end();return;}
+          res.writeHead(200,{'Content-Type':asset.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+          res.end(asset.bytes);
+        }).catch(()=>res.writeHead(500).end());
       }
       return studio(req,res,{getWorkspace,getEditor,references:local?references:undefined,endpoint});
     });

@@ -14,10 +14,10 @@ function timestamp(seconds) {
   return parts.map(value=>String(value).padStart(2,'0')).join(':')+','+String(ms%1000).padStart(3,'0');
 }
 
-export async function packageProject(story,{blob,extension,sound,hasNarration=false},{signal}={}) {
+export async function packageProject(story,{blob,extension,sound,hasNarration=false},{signal,loadAsset}={}) {
   if(!sound)throw new Error('Project export requires a WAV soundtrack.');
   signal?.throwIfAborted();
-  await Promise.all([prepareVideoFonts(),preparePhotos(story,signal)]);
+  await Promise.all([prepareVideoFonts(),preparePhotos(story,signal,{loadAsset})]);
   const name=projectName(story.title);
   const videoFile='video.'+extension;
   let seconds=0;

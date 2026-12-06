@@ -23,11 +23,16 @@ export function createStudioClient({endpoint='/api/studio',fetcher=globalThis.fe
       return result;
     },
     speech: async input => (await request({...input,action:'speech'})).blob(),
+    async asset(id,assetSignal=signal) {
+      const response=await fetcher(endpoint+'?asset='+encodeURIComponent(id),{signal:assetSignal});
+      if(!response.ok)throw new Error('The brand asset could not be loaded.');
+      return response.blob();
+    },
     workspace: async input => (await request({...input,action:'workspace'})).json(),
     research: async topic => (await request({topic,action:'research'})).json(),
     referenceMetadata: async url => (await request({url,action:'referenceMetadata'})).json(),
     creativeAnalysis: async input => (await request({...input,action:'creativeAnalysis'})).json(),
-    extractDocument: async data => (await request({data,action:'extractDocument'})).json(),
+    extractDocument: async (data,key) => (await request({data,key,action:'extractDocument'})).json(),
     async uploadFootage(file) {
       const response=await fetcher(endpoint+'?upload=footage',{method:'POST',body:file,signal});
       const result=await response.json();

@@ -14,9 +14,11 @@ import {mountVideoLibrary} from './video-library.js';
 import {packageProject} from './project-export.js';
 import {creationModes,icon,options,studioMarkup} from './view.js';
 
-export function mountStudio(host,{endpoint,fetcher}={}) {
+/** @param {HTMLElement} host @param {{endpoint?:string, fetcher?:typeof fetch, brandOnly?:boolean}} [options] */
+export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
   const lifetime=new AbortController();
   const client=createStudioClient({endpoint,fetcher,signal:lifetime.signal});
+  const loadAsset=client.asset;
   const container=document.createElement('div');
   const shadow=container.attachShadow({mode:'open'});
   const stylesheet=document.createElement('style');
@@ -40,6 +42,7 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
     }
     $('breadcrumb').textContent=({brand:'Brand Factory',styles:'Creative Styles',internet:'Internet Access',footage:'Video Editor',assets:'Asset Finder'})[page]||page[0].toUpperCase()+page.slice(1);
     if(page!=='library')library.close();
+    if(page!=='brand')workspace.closeAssets();
     if(page!=='audio')$('audio-preview').pause();
     if(page!=='research')$('reference-library-preview').pause();
     if(page!=='footage') {
@@ -164,7 +167,7 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
 
   $('source-modes').onchange=event=>updateCreationMode(event.target.value);
   updateCreationMode(creationMode);
-  const workspace=mountWorkspace($,client,{endpoint,issue:tab,usePrompt:topic=>{
+  const workspace=mountWorkspace($,client,{endpoint,brandOnly,signal:lifetime.signal,issue:tab,usePrompt:topic=>{
     updateCreationMode('topic');
     $('source-modes').querySelector('[value="topic"]').checked=true;
     $('prompt').value=topic;
@@ -275,7 +278,7 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
       const clips=await narrateStory(client,next,{provider:speech,voice,language:next.language,
         key:$('key-'+speech).value,tightTiming:next.brand?.level!=='Strict'||!next.brand.profile.duration},
         (index,total)=>progress('Generating voiceover '+index+' of '+total+'…')).catch(error=>{narrationError=error;return [];});
-      await preparePhotos(next,lifetime.signal);
+      await preparePhotos(next,lifetime.signal,{loadAsset});
       tab();load(next,clips);
       status('export-status','');
       status('status',narrationError?'Storyboard ready. Voiceover failed. '+narrationError.message:'Narrated image video ready to preview and export.',Boolean(narrationError));
@@ -321,7 +324,7 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
       return button;
     });
     $('scenes').replaceChildren(...list);draw(0);
-    if (next.brand||next.scenes.some(scene=>scene.image||scene.shelfImage)) preparePhotos(next,lifetime.signal).then(()=>{
+    if (next.brand||next.scenes.some(scene=>scene.image||scene.shelfImage)) preparePhotos(next,lifetime.signal,{loadAsset}).then(()=>{
       if(story===next&&!playing&&!locked)draw(time);
     }).catch(()=>{});
   }
@@ -499,7 +502,7 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
     try {
       const provider=$('provider').value;
       status('export-status','Revising scene '+(index+1)+'…');
-      const updated=await client.reviseScene({provider,model:$('model-'+provider).value,scene,
+      const updated=await client.reviseScene({provider,model:$('model-'+provider).value,key:$('key-'+provider).value,scene,
         brand:story.brand&&{id:story.brand.id,version:story.brand.version},language:story.language||$('language').value,instruction});
       const next=structuredClone(story);
       next.scenes[index]={...updated,seconds:scene.seconds,
@@ -522,9 +525,9 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
     pause();busy(true);
     projectChecks();
     try {
-      const result=await record(canvas,story,audio,elapsed=>status('export-status','Rendering '+Math.floor(elapsed/duration()*100)+'%. Keep this tab visible.'),{signal:lifetime.signal,includeSound:true});
+      const result=await record(canvas,story,audio,elapsed=>status('export-status','Rendering '+Math.floor(elapsed/duration()*100)+'%. Keep this tab visible.'),{signal:lifetime.signal,loadAsset,includeSound:true});
       status('export-status','Packaging video and project files…');
-      const project=await packageProject(story,{...result,hasNarration:audio.some(Boolean)},{signal:lifetime.signal});
+      const project=await packageProject(story,{...result,hasNarration:audio.some(Boolean)},{signal:lifetime.signal,loadAsset});
       download(project.blob,project.name+'.zip');
       try {
         const saved=await library.save({...result,name:project.name});
@@ -643,7 +646,7 @@ export function mountStudio(host,{endpoint,fetcher}={}) {
       try {
         if(commons)await addCommonsPhotos(next,lifetime.signal);
         const clips=await narrateStory(client,next,{provider,voice,language:next.language,key,tightTiming});
-        const result=await record(canvas,next,clips,()=>{},{signal:lifetime.signal,includeSound});
+        const result=await record(canvas,next,clips,()=>{},{signal:lifetime.signal,loadAsset,includeSound});
         return {...result,story:next,hasNarration:clips.some(Boolean)};
       } finally {
         busy(false);

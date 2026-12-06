@@ -33,7 +33,7 @@ async function prepareShelf(scene,signal) {
   return entry.promise;
 }
 
-async function prepareBrand(story,signal) {
+async function prepareBrand(story,signal,loadAsset) {
   const brand=story.brand;
   if(!brand)return;
   if(brandMedia.has(brand))return brandMedia.get(brand).promise;
@@ -41,7 +41,10 @@ async function prepareBrand(story,signal) {
   const requested=new Map([['logo',brand.logo?.id],['image',brand.image?.id]]);
   for(const scene of story.scenes)if(scene.brandImage&&!scene.skipImage)requested.set(scene.brandImage,scene.brandImage);
   entry.promise=Promise.all(Array.from(requested,async ([role,id])=>{
-    const image=await loadPrivateImage('asset',id,signal);
+    if(!/^[a-f0-9-]{36}$/i.test(id||''))return;
+    const image=loadAsset
+      ?await loadAsset(id,signal).then(createImageBitmap).catch(()=>undefined)
+      :await loadPrivateImage('asset',id,signal);
     if(image)entry.images[role]=image;
   }));
   brandMedia.set(brand,entry);
@@ -70,9 +73,9 @@ async function preparePhoto(scene,signal) {
   return entry.promise;
 }
 
-export async function preparePhotos(story,signal) {
+export async function preparePhotos(story,signal,{loadAsset}={}) {
   const deadline=AbortSignal.any([AbortSignal.timeout(7000),...(signal?[signal]:[])]);
-  await Promise.all([prepareBrand(story,deadline),...story.scenes.flatMap(scene=>[
+  await Promise.all([prepareBrand(story,deadline,loadAsset),...story.scenes.flatMap(scene=>[
     preparePhoto(scene,deadline),prepareShelf(scene,deadline)
   ])]);
   signal?.throwIfAborted();

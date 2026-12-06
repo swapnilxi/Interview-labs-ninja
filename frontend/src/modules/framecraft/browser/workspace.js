@@ -26,19 +26,35 @@ async function docxText(file) {
   return paragraphs.join('\n\n').slice(0,16000);
 }
 
-export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}) {
+export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue,brandOnly=false,signal}) {
   let brands=[], styles=[], brand=null, style=null, section='Overview', sources=[], researchResults=[], internet={commons:true};
+  const maxUploadMiB=brandOnly?3:8;
+  const maxUploadBytes=maxUploadMiB*1024*1024;
+  let assetObserver,assetLoad;
+  const assetUrls=new Set();
+  function closeAssets() {
+    assetObserver?.disconnect();
+    assetLoad?.abort();
+    for(const url of assetUrls)URL.revokeObjectURL(url);
+    assetUrls.clear();
+  }
+  signal?.addEventListener('abort',closeAssets,{once:true});
+  if(brandOnly){
+    $('brand-tab').hidden=false;
+    $('creative-select').closest('label').hidden=true;
+  }
   const workspace=(operation,data={})=>client.workspace({operation,...data});
   const result=(id,message)=>{$(id).textContent=message;};
   const activeBrands=()=>brands.filter(item=>!item.archived);
   async function refresh() {
-    [brands,styles]=await Promise.all([workspace('list'),workspace('styles')]);
+    [brands,styles]=await Promise.all([workspace('list'),brandOnly?[]:workspace('styles')]);
     const selected=$('brand-select').value;
     $('brand-select').innerHTML=selectOptions([['','Select a brand'],...activeBrands().map(item=>[item.id,item.name])],
       selected||activeBrands().find(item=>item.default)?.id);
     const currentStyle=$('creative-select').value;
     $('creative-select').innerHTML=selectOptions([['','No creative style'],...styles.map(item=>[item.id,item.name])],currentStyle);
     $('brand-controls').hidden=false;
+    if(brandOnly)$('ai-edit').hidden=false;
   }
   function brandSelection() {
     const mode=$('brand-mode').value;
@@ -59,13 +75,14 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
     $('commons-images').disabled=!settings.commons;
     if(!settings.commons||active)$('commons-images').checked=settings.commons;
     $('find-photos').hidden=!settings.commons;
-    $('internet-open').hidden=false;
     $('ai-edit').hidden=false;
+    if(brandOnly)return;
+    $('internet-open').hidden=false;
     $('script-assets').hidden=false;
     $('edit-generated-video').hidden=false;
     for(const page of ['brand','research','styles','footage','assets'])$(page+'-tab').hidden=false;
   }
-  workspace('internet').then(settings=>showInternet(settings)).catch(()=>{});
+  if(!brandOnly)workspace('internet').then(settings=>showInternet(settings)).catch(()=>{});
   let assetSites=[],savingSites=false;
   function showAssetSites({sites,configured}) {
     assetSites=sites;
@@ -122,6 +139,7 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
   };
 
   function renderBrand() {
+    closeAssets();
     $('brand-list').innerHTML=brands.map(item=>{
       const color=/^#[0-9a-f]{6}$/i.test(item.accent||'')?item.accent:'#7254d7';
       return '<button type="button" class="brand-tile" data-brand="'+esc(item.id)+'" style="--brand-accent:'+color+'"><strong>'+
@@ -151,7 +169,7 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
     } else if(section==='Assets'){
       content=brand.id?'<div class="fields"><label>Category<select id="brand-category">'+selectOptions(assetCategories.map(x=>[x,x]))+'</select></label>'+
         '<label>Tags<input type="text" id="brand-tags" maxlength="200"></label></div>'+
-        '<label class="workspace-field upload-drop" id="brand-drop">Choose or drop a media file, up to 8 MiB<input class="workspace-upload" type="file" id="brand-file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav"></label>'+
+        '<label class="workspace-field upload-drop" id="brand-drop">Choose or drop a media file, up to '+maxUploadMiB+' MiB<input class="workspace-upload" type="file" id="brand-file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav"></label>'+
         '<label class="workspace-field">Search assets<input id="brand-search" type="text"></label><div id="brand-assets" class="brand-grid"></div>':
         '<p>Save the brand to start uploading assets.</p>';
     } else if(section==='Video History'){
@@ -181,8 +199,8 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
       brandTask(async()=>{
         const extension=file.name.split('.').pop()?.toLowerCase();
         if(!['pdf','docx','txt','md'].includes(extension))throw new Error('Choose a PDF, DOCX, TXT or Markdown file.');
-        if(file.size>(['pdf','docx'].includes(extension)?8*1024*1024:64000))throw new Error('Choose a smaller document.');
-        const text=extension==='pdf'?(await client.extractDocument(await readBase64(file))).text:
+        if(file.size>(['pdf','docx'].includes(extension)?maxUploadBytes:64000))throw new Error('Choose a smaller document.');
+        const text=extension==='pdf'?(await client.extractDocument(await readBase64(file),$('key-gemini').value)).text:
           extension==='docx'?await docxText(file):(await file.text()).slice(0,16000);
         $('knowledge-title').value=file.name.slice(0,160);
         $('knowledge-text').value=text;
@@ -190,14 +208,33 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
     };
   }
   function showAssets(search='') {
+    closeAssets();
     $('brand-assets').innerHTML=(brand.assets||[]).filter(asset=>[asset.name,asset.category,asset.tags].join(' ')
       .toLowerCase().includes(search.toLowerCase())).map(asset=>{
       const url=esc(endpoint+'?asset='+encodeURIComponent(asset.id));
-      const media=asset.type.startsWith('image/')?'<img src="'+url+'" alt="'+esc(asset.name)+'" loading="lazy">':
-        asset.type.startsWith('video/')?'<video src="'+url+'" controls preload="metadata"></video>':
-        '<audio src="'+url+'" controls preload="metadata"></audio>';
+      const source=brandOnly?' data-asset="'+esc(asset.id)+'"':' src="'+url+'"';
+      const media=asset.type.startsWith('image/')?'<img'+source+' alt="'+esc(asset.name)+'" loading="lazy">':
+        asset.type.startsWith('video/')?'<video'+source+' controls preload="metadata"></video>':
+        '<audio'+source+' controls preload="metadata"></audio>';
       return '<article class="brand-tile">'+media+'<strong>'+esc(asset.name)+'</strong><span>'+esc(asset.category+' · '+asset.tags)+'</span></article>';
     }).join('');
+    if(!brandOnly)return;
+    assetLoad=new AbortController();
+    const {signal:loadSignal}=assetLoad;
+    assetObserver=new IntersectionObserver((entries,observer)=>{
+      if(loadSignal.aborted)return;
+      for(const {target,isIntersecting} of entries){
+        if(!isIntersecting)continue;
+        observer.unobserve(target);
+        client.asset(target.dataset.asset,loadSignal).then(blob=>{
+          if(loadSignal.aborted)return;
+          const url=URL.createObjectURL(blob);
+          assetUrls.add(url);
+          target.src=url;
+        }).catch(()=>{if(!loadSignal.aborted)result('brand-status','A brand asset could not be loaded.');});
+      }
+    });
+    $('brand-assets').querySelectorAll('[data-asset]').forEach(element=>assetObserver.observe(element));
   }
   function capture() {
     if(!brand)return;
@@ -225,7 +262,7 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
   function upload(file) {
     if(!file)return;
     brandTask(async()=>{
-      if(file.size>8*1024*1024)throw new Error('Choose a file below 8 MiB.');
+      if(file.size>maxUploadBytes)throw new Error('Choose a file below '+maxUploadMiB+' MiB.');
       const category=$('brand-category').value,tags=$('brand-tags').value,id=brand.id;
       const data=await readBase64(file);
       const updated=await workspace('upload',{id,name:file.name,category,tags,data});
@@ -271,7 +308,9 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
     if(action==='suggest')brandTask(async()=>{
       const accepted=(brand.feedback||[]).filter(row=>row.decision==='approved').map(row=>row.note).join('\n');
       const text=(brand.documents.map(doc=>doc.title+'\n'+doc.text).join('\n\n')+'\n'+accepted).trim().slice(0,6000);
-      const suggestion=await client.creativeAnalysis({task:'brand',provider:$('analysis-provider').value,text});
+      const provider=$(brandOnly?'provider':'analysis-provider').value;
+      const suggestion=await client.creativeAnalysis({task:'brand',provider,model:$('model-'+provider).value,
+        key:$('key-'+provider).value,text});
       for(const [key,value] of Object.entries(suggestion))if(value&&!brand.profile[key])brand.profile[key]=value;
       section='Brand Identity';renderBrand();
     },'Suggestions added to empty fields. Review and save to apply.');
@@ -347,6 +386,7 @@ export function mountWorkspace($,client,{endpoint='/api/studio',usePrompt,issue}
   };
 
   return {
+    closeAssets,
     open(page) {
       if(page==='brand'||page==='styles')refresh().then(()=>{if(page==='brand')renderBrand();else renderStyles();})
         .catch(error=>result(page==='brand'?'brand-status':'style-status',error.message));

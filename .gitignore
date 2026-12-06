@@ -41,6 +41,7 @@ backend/data/uploads/*
 # Local operator backups from scripts/db_backup.py (Neon snapshot pulls) — disposable,
 # not the shipped seed DB, never belongs in git.
 backend/data/backups/
+backend/data/framecraft/
 
 # Sync state + queued offline writes of each server (neonSync.ts / neon_sync.py): per machine, holds
 # login tokens of queued requests, never belongs in git.

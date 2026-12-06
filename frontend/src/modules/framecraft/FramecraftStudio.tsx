@@ -11,6 +11,7 @@ export default function FramecraftStudio() {
     if (!host.current) return;
     const studio = mountStudio(host.current, {
       endpoint: '/api/framecraft',
+      brandOnly: true,
       fetcher: (url: string, init: RequestInit) => {
         const headers = new Headers(init.headers);
         const token = getToken();

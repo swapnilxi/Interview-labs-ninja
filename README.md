@@ -45,11 +45,17 @@ the connected folder and still download the project ZIP. Use **Refresh** after
 adding, renaming, or removing files in the IDE. Deleting from Library deletes
 the selected file from disk. Connect the folder again after reopening the studio.
 
-The embedded studio uses the signed-in user's session for `POST /api/framecraft`.
-Framecraft's filesystem-based tools (Brand Factory, Research, Asset Finder,
-Creative Styles, and Video Editor) remain available through the standalone
-Framecraft server. See the [Framecraft README](frontend/src/modules/framecraft/README.md)
-for its local setup.
+Open **Brand Factory** inside Video Generator to create a brand, define its
+identity and audience, attach reference documents, and upload brand media up to
+3 MiB per file. Select the brand in Studio or mark it as the default for
+automatic selection. Generated storyboards appear in that brand's Video History.
+
+Brand profiles and media are private to the signed-in Lab Ninja account. Hosted
+deployments use Lab Ninja's Neon `DATABASE_URL`. Local runs without that
+connection store brand workspaces under `backend/data/framecraft/`.
+Research, Asset Finder, Creative Styles, and the footage editor are available
+through the standalone Framecraft server. See the
+[Framecraft README](frontend/src/modules/framecraft/README.md) for its local setup.
 
 ## Backend Core Components
 

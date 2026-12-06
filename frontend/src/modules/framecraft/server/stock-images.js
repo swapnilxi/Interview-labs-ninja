@@ -44,7 +44,7 @@ export async function stockImages(id,query,workspace) {
   const text=assetQuery(query);
   if(!text)return [];
   const cacheKey=id+':'+text.toLowerCase();
-  const cached=workspace.cachedStock(cacheKey);
+  const cached=await workspace.cachedStock(cacheKey);
   if(cached)return cached;
   let url,headers={};
   if(id==='pexels'){
@@ -70,6 +70,6 @@ export async function stockImages(id,query,workspace) {
       id:asset.source,kind:'images',provider:provider.name,providerUrl:'https://'+provider.host,
       license:provider.name+' licence',licenceUrl:provider.license}];
   });
-  workspace.cacheStock(cacheKey,assets,id==='pixabay'?86400000:600000);
+  await workspace.cacheStock(cacheKey,assets,id==='pixabay'?86400000:600000);
   return assets;
 }
