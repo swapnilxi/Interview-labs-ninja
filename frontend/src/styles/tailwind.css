@@ -2721,7 +2721,6 @@
 
   .app-subtile {
     padding: 0.55rem 0.125rem 0.5rem;
-    scroll-snap-align: start;
   }
 
   .app-tile:hover {
@@ -2740,8 +2739,13 @@
   .app-tile[data-active='true'],
   .app-subtile[data-active='true'] {
     font-weight: 600;
-    background: color-mix(in srgb, var(--color-primary) 9%, var(--color-card));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 32%, transparent);
+    background: color-mix(in srgb, var(--color-primary) 12%, var(--color-card));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 42%, transparent);
+  }
+
+  .app-subtile[data-active='true'] .nav-tile {
+    color: var(--color-primary-foreground);
+    background: var(--color-primary);
   }
 
   .app-tile[aria-expanded='true'] {
@@ -2867,49 +2871,14 @@
     background: var(--color-card);
   }
 
-  /* Scroll hint for long submenus: a small chevron that nudges right for 2.5s after opening. */
-  .app-scroll-hint {
-    @apply pointer-events-none absolute flex items-center justify-center rounded-full text-foreground;
-    /* On the panel's right edge, between the two rows, so it never sits over a tile's label. */
-    top: 50%;
-    right: -0.5rem;
-    width: 1.375rem;
-    height: 1.375rem;
-    background: var(--color-card);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
-    opacity: 0;
-    transform: translate(4px, -50%);
-    transition:
-      opacity 260ms var(--ease-out),
-      transform 260ms var(--ease-out);
-  }
-
-  .app-scroll-hint.is-visible {
-    opacity: 1;
-    transform: translate(0, -50%);
-    animation: app-scroll-nudge 900ms ease-in-out 300ms 2;
-  }
-
-  @keyframes app-scroll-nudge {
-    0%,
-    100% {
-      transform: translate(0, -50%);
-    }
-    50% {
-      transform: translate(3px, -50%);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .app-sub-row,
     .app-sub-panel,
     .app-sub-notch,
-    .app-tile-chevron svg,
-    .app-scroll-hint {
+    .app-tile-chevron svg {
       transition: none;
     }
-    .app-sub-content,
-    .app-scroll-hint.is-visible {
+    .app-sub-content {
       animation: none;
     }
   }
@@ -2971,7 +2940,14 @@
   }
 
   :is(.rail-item-sub, .drawer-row-sub)[aria-current='page'] .nav-tile {
-    color: var(--color-foreground);
+    color: var(--color-primary-foreground);
+    background: var(--color-primary);
+  }
+
+  .rail-item-sub.rail-item-active,
+  .rail-item-sub.rail-item-active:hover {
+    background: var(--color-primary);
+    color: var(--color-primary-foreground);
   }
 
   /* iOS system colours, light then dark. The light ones (orange, green, teal, cyan, gray, brown) are deepened so the
