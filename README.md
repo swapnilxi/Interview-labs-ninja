@@ -31,10 +31,12 @@ Open **Video Generator** in the Lab Ninja sidebar or visit `/video-generator` af
 The studio creates storyboards from topics, scripts, prompts, or reference clips.
 It also imports storyboards and exports narrated videos and project ZIPs.
 
-The sample preview and silent export work without a provider key. For generation
-and narration, enter a provider key in Framecraft Settings or configure the
-corresponding server key for the Next.js frontend. Hosted Vercel deployments
-require `ALLOW_SERVER_KEYS=1` to enable shared server keys.
+The sample preview and silent export work without a provider key. For Sarvam
+Bulbul audio and narration, set `SARVAM_API_KEY` in `frontend/.env.local` and
+restart Next.js. Select **Sarvam** in the studio and leave its key field blank
+to use the server key. On Vercel, set `SARVAM_API_KEY` and `ALLOW_SERVER_KEYS=1`
+for the deployment environment. Users can also enter their own provider key in
+Framecraft Settings.
 
 The embedded studio uses the signed-in user's session for `POST /api/framecraft`.
 Framecraft's filesystem-based tools (Brand Factory, Research, Asset Finder,
