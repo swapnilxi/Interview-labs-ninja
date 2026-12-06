@@ -3900,9 +3900,9 @@
     "semantic_hash": "11eeea39f00b74fffb32d730e0ff9964"
   },
   "frontend/src/modules/common/Sidebar.tsx": {
-    "mtime": 1796558612.1690626,
-    "seen": 1796558656.128534,
-    "ast_hash": "0cb67789158d495c19d004ef041be892",
+    "mtime": 1796559480.2188573,
+    "seen": 1796559534.467038,
+    "ast_hash": "36056cb5fb8ef9383a9934f30fd8d0c3",
     "semantic_hash": ""
   },
   "frontend/src/modules/common/ThemeToggleIcon.tsx": {
@@ -9336,9 +9336,9 @@
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
-    "mtime": 1796500817.9390488,
-    "seen": 1796549867.162254,
-    "ast_hash": "729faf147b71203148fd67bf429ef83a",
+    "mtime": 1796558656.6126149,
+    "seen": 1796559534.467681,
+    "ast_hash": "9f04e5b1eb5bf95e8cf37d0e3d9a4e8e",
     "semantic_hash": ""
   },
   "frontend/src/modules/video-generator-framecraft/package-lock.json": {

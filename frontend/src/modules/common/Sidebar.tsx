@@ -623,26 +623,40 @@ export default function Sidebar({
 
         {/* Drawer Links Navigation */}
         <nav className="app-drawer-nav scrollbar-clean">
-          {/* Phones: the account card leads, as in iOS Settings (the md+ footer below holds the same actions). */}
+          {/* Phones: concise account row with Settings right beside the user name. */}
           <section className="drawer-group md:hidden" aria-label="Account">
             {isGuest ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  openLoginModal();
-                }}
-                className="drawer-row drawer-row-tall"
-              >
-                <span className="drawer-avatar" aria-hidden="true">
-                  <Icon name="UserIcon" size={20} variant="solid" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[16px] font-semibold text-foreground">Log in</span>
-                  <span className="block text-[13px] text-muted-foreground">You&rsquo;re browsing as a guest</span>
-                </span>
-                <Icon name="ChevronRightIcon" size={16} className="drawer-chevron" />
-              </button>
+              <div className="drawer-row drawer-row-tall">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    openLoginModal();
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  <span className="drawer-avatar" aria-hidden="true">
+                    <Icon name="UserIcon" size={20} variant="solid" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] font-semibold text-foreground">Log in</span>
+                    <span className="block text-[13px] text-muted-foreground">Browsing as guest</span>
+                  </span>
+                </button>
+                <Link
+                  href="/config"
+                  onClick={onClose}
+                  aria-label="Settings"
+                  title="Settings"
+                  className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-border transition-colors ${
+                    pathname === '/config'
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-fill text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Icon name="Cog6ToothIcon" size={18} variant="outline" />
+                </Link>
+              </div>
             ) : (
               <div className="drawer-row drawer-row-tall">
                 <span className="drawer-avatar" aria-hidden="true">
@@ -656,72 +670,61 @@ export default function Sidebar({
                     <span className="block truncate text-[13px] text-muted-foreground">{user.email}</span>
                   )}
                 </span>
+                <Link
+                  href="/config"
+                  onClick={onClose}
+                  aria-label="Settings"
+                  title="Settings"
+                  className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-border transition-colors ${
+                    pathname === '/config'
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-fill text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Icon name="Cog6ToothIcon" size={18} variant="outline" />
+                </Link>
               </div>
             )}
-            <Link href="/config" onClick={onClose} className={drawerRowClass(pathname === '/config')}>
-              <NavTile icon="Cog6ToothIcon" tint="gray" />
-              <span className="min-w-0 flex-1 truncate">Settings</span>
-              <Icon name="ChevronRightIcon" size={16} className="drawer-chevron" />
-            </Link>
-            {/* Settings ▸ Install app (the APK and the web app). Nothing to install from inside the Android app. */}
-            {!isNativeApp && (
-              <Link
-                href="/config?section=install"
-                onClick={onClose}
-                className={drawerRowClass(false)}
-              >
-                <NavTile icon="ArrowDownTrayIcon" tint="blue" />
-                <span className="min-w-0 flex-1 truncate">Install app</span>
-                <Icon name="ChevronRightIcon" size={16} className="drawer-chevron" />
-              </Link>
-            )}
-            <div className="drawer-row">
-              <NavTile tint="indigo">
-                <ThemeToggleIcon theme={theme} size={19} variant="solid" />
-              </NavTile>
-              <span className="min-w-0 flex-1 truncate">Appearance</span>
-              <div className="ios-segmented" role="radiogroup" aria-label="Appearance">
-                {(['light', 'dark'] as const).map((option) => {
-                  const selected = (theme ?? 'light') === option;
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => {
-                        if (!selected) onToggleTheme();
-                      }}
-                      className={`ios-segment ${selected ? 'ios-segment-active' : ''}`}
-                    >
-                      {option === 'light' ? 'Light' : 'Dark'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            {/* A shortcut to the one accent selector (Settings ▸ Appearance), with the current colour: not a second picker. */}
-            <Link href="/config#appearance" onClick={onClose} className="drawer-row">
-              <NavTile icon="SwatchIcon" tint="pink" />
-              <span className="min-w-0 flex-1 truncate">Accent colour</span>
-              <span aria-hidden="true" className="h-[1.375rem] w-[1.375rem] flex-shrink-0 rounded-full bg-primary shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]" />
-              <Icon name="ChevronRightIcon" size={16} className="drawer-chevron" />
-            </Link>
           </section>
 
           <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">Apps</p>
 
-          <section className="drawer-group" aria-label="My Journey">
-            <Link
-              href="/journey"
-              onClick={onClose}
-              aria-current={pathname === '/journey' && !locationParams.get('tab') ? 'page' : undefined}
-              className={drawerRowClass(pathname === '/journey' && !locationParams.get('tab'))}
-            >
-              <NavTile icon="MapIcon" tint="indigo" />
-              <span className="min-w-0 flex-1 truncate">My Journey</span>
-            </Link>
+          <section className="drawer-group p-2" aria-label="Apps grid">
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { label: 'My Journey', path: '/journey', icon: 'MapIcon', tint: 'indigo' as Tint, active: pathname === '/journey' },
+                { label: 'Daily Session', path: '/daily-session', icon: 'AcademicCapIcon', tint: 'blue' as Tint, active: isDailySessionRoute },
+                { label: 'Labs', path: '/labs', icon: 'BeakerIcon', tint: 'green' as Tint, active: isLabRoute },
+                { label: 'To-Do', path: '/ai-todo', icon: 'ClipboardDocumentCheckIcon', tint: 'orange' as Tint, active: isAiTodoRoute },
+                { label: 'SwipeLearn', path: '/swipe-learn', icon: 'Square3Stack3DIcon', tint: 'pink' as Tint, active: isActivePath('/swipe-learn') },
+                { label: 'Video Gen', path: '/video-generator', icon: 'VideoCameraIcon', tint: 'indigo' as Tint, active: isActivePath('/video-generator') },
+                { label: 'Swipe Reader', path: '/swipe-reader', icon: 'DocumentTextIcon', tint: 'red' as Tint, active: isActivePath('/swipe-reader') },
+                { label: 'AI LMS', path: '/ai-lms', icon: 'SparklesIcon', tint: 'purple' as Tint, active: isActivePath('/ai-lms') },
+                { label: 'LinkedIn', path: '/linkedin-post-generator', icon: 'PencilSquareIcon', tint: 'cyan' as Tint, active: isActivePath('/linkedin-post-generator') },
+                { label: 'Career Studio', path: '/career', icon: 'BriefcaseIcon', tint: 'brown' as Tint, active: isCareerRoute },
+                ...(isAdmin
+                  ? [{ label: 'Admin', path: '/admin', icon: 'ShieldCheckIcon', tint: 'gray' as Tint, active: isActivePath('/admin') }]
+                  : []),
+              ].map((app) => (
+                <Link
+                  key={app.path}
+                  href={app.path}
+                  onClick={onClose}
+                  aria-current={app.active ? 'page' : undefined}
+                  className={`flex flex-col items-center justify-start gap-1.5 rounded-xl px-1.5 py-2.5 text-center transition-colors ${
+                    app.active
+                      ? 'bg-fill ring-1 ring-primary/35 text-foreground font-semibold'
+                      : 'text-foreground hover:bg-fill/60'
+                  }`}
+                >
+                  <NavTile icon={app.icon} tint={app.tint} size="rail" />
+                  <span className="line-clamp-2 text-[11px] leading-tight">{app.label}</span>
+                </Link>
+              ))}
+            </div>
           </section>
+
+          <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">App sections</p>
 
           <section className="drawer-group" aria-label="Daily Session">
             <button
@@ -951,6 +954,52 @@ export default function Sidebar({
               })}
             </section>
           ))}
+
+          {/* Phones: Install app, Appearance & Accent colour live below the apps. */}
+          <section className="drawer-group md:hidden" aria-label="Preferences">
+            {!isNativeApp && (
+              <Link
+                href="/config?section=install"
+                onClick={onClose}
+                className={drawerRowClass(false)}
+              >
+                <NavTile icon="ArrowDownTrayIcon" tint="blue" />
+                <span className="min-w-0 flex-1 truncate">Install app</span>
+                <Icon name="ChevronRightIcon" size={16} className="drawer-chevron" />
+              </Link>
+            )}
+            <div className="drawer-row">
+              <NavTile tint="indigo">
+                <ThemeToggleIcon theme={theme} size={19} variant="solid" />
+              </NavTile>
+              <span className="min-w-0 flex-1 truncate">Appearance</span>
+              <div className="ios-segmented" role="radiogroup" aria-label="Appearance">
+                {(['light', 'dark'] as const).map((option) => {
+                  const selected = (theme ?? 'light') === option;
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => {
+                        if (!selected) onToggleTheme();
+                      }}
+                      className={`ios-segment ${selected ? 'ios-segment-active' : ''}`}
+                    >
+                      {option === 'light' ? 'Light' : 'Dark'}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <Link href="/config#appearance" onClick={onClose} className="drawer-row">
+              <NavTile icon="SwatchIcon" tint="pink" />
+              <span className="min-w-0 flex-1 truncate">Accent colour</span>
+              <span aria-hidden="true" className="h-[1.375rem] w-[1.375rem] flex-shrink-0 rounded-full bg-primary shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]" />
+              <Icon name="ChevronRightIcon" size={16} className="drawer-chevron" />
+            </Link>
+          </section>
 
           {/* Phones: Log out sits on its own at the end, away from everyday rows. */}
           {!isGuest && (
