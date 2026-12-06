@@ -132,9 +132,9 @@ SCENARIO: list[tuple] = [
     ("unknown chapter", "section_job", ["$B", "s9", EDITOR, True]),
     ("stale chapter refused", "save_section", ["$B", "s1", EDITOR, True, 1, SECTION_RAW]),
     ("chapter with nothing usable", "save_section", ["$B", "s1", EDITOR, True, 2, {"blocks": [{"type": "nope"}]}]),
-    ("editor writes s1", "save_section", ["$B", "s1", EDITOR, True, 2, SECTION_RAW]),
+    ("editor writes s1", "save_section", ["$B", "s1", EDITOR, True, 2, SECTION_RAW, 0]),
     ("publish half written", "update", ["$B", EDITOR, True, {"status": "published"}]),
-    ("editor writes s2", "save_section", ["$B", "s2", EDITOR, True, 2, [{"type": "action", "title": "Try", "text": "Do it."}]]),
+    ("editor writes s2", "save_section", ["$B", "s2", EDITOR, True, 2, [{"type": "action", "title": "Try", "text": "Do it."}], 0]),
     ("editor writes s3", "save_section", ["$B", "s3", EDITOR, True, 2, {"blocks": [{"type": "reflection", "prompt": "Why?"}]}]),
     ("editor writes s4", "save_section", ["$B", "s4", EDITOR, True, 2, {"blocks": [{"type": "key_points", "items": ["Last"]}]}]),
     ("editor publishes", "update", ["$B", EDITOR, True, {"status": "published"}]),
@@ -190,6 +190,27 @@ SCENARIO: list[tuple] = [
     ("learner blank title", "update", ["$A", LEARNER, False, {"title": ""}]),
     ("learner bad status", "update", ["$A", LEARNER, False, {"status": "done"}]),
     ("update not an object", "update", ["$A", LEARNER, False, "x"]),
+    ("learner completes original chapters", "save_progress", ["$B", LEARNER2, False, {
+        "version": 0, "content_revision": "2:s1:1,s2:1,s3:1,s4:1",
+        "state": {"done": {"s1-b1": True, "s2-b1": True}, "answers": {"s1-b3": "Original reflection"}},
+    }]),
+    ("editor reopens workbook", "update", ["$B", EDITOR, True, {"status": "draft"}]),
+    ("editor rewrites chapter", "save_section", ["$B", "s1", EDITOR, True, 2, SECTION_RAW, 1]),
+    ("same chapter already rewritten", "save_section", ["$B", "s1", EDITOR, True, 2, SECTION_RAW, 1]),
+    ("editor republishes revision", "update", ["$B", EDITOR, True, {"status": "published"}]),
+    ("learner sees revised progress", "get_progress", ["$B", LEARNER2, False]),
+    ("learner list sees revised progress", "list", [CLASS, LEARNER2, False]),
+    ("learner cannot save against old content", "save_progress", ["$B", LEARNER2, False, {
+        "version": 1, "content_revision": "2:s1:1,s2:1,s3:1,s4:1", "state": {},
+    }]),
+    ("editor replaces draft source", "update", ["$B", EDITOR, True, {
+        "status": "draft", "source_text": BOOK.replace("habits", "ritual"),
+    }]),
+    ("old outline refused after source edit", "save_outline", ["$B", EDITOR, True, OUTLINE_RAW, 2]),
+    ("old chapter refused after source edit", "save_section", ["$B", "s2", EDITOR, True, 2, SECTION_RAW, 1]),
+    ("cannot write against stale outline", "section_job", ["$B", "s2", EDITOR, True]),
+    ("cannot publish stale outline", "update", ["$B", EDITOR, True, {"status": "published"}]),
+    ("fresh outline saves", "save_outline", ["$B", EDITOR, True, OUTLINE_RAW, 3]),
     ("editor makes B private", "update", ["$B", EDITOR, True, {"visibility": "private"}]),
     ("learner2 loses B", "get", ["$B", LEARNER2, False]),
     ("learner list", "list", [CLASS, LEARNER, False]),
@@ -517,7 +538,7 @@ check("explanation cleaned", by["explanation cleaned"]["body"]["text"] == "First
 # Deleting the class takes its workbooks and everyone's progress with it.
 conn = sqlite3.connect(PY_DB)
 conn.execute(
-    "INSERT INTO lms_workbook_progress (workbook_id, user_id, started_at, last_accessed_at, updated_at) VALUES (?, ?, 'x', 'x', 'x')",
+    "INSERT OR IGNORE INTO lms_workbook_progress (workbook_id, user_id, started_at, last_accessed_at, updated_at) VALUES (?, ?, 'x', 'x', 'x')",
     (py_ids["B"], LEARNER2),
 )
 class_id = conn.execute("SELECT id FROM lms_classes WHERE slug = ?", (CLASS,)).fetchone()[0]
@@ -527,6 +548,21 @@ left = conn.execute("SELECT COUNT(*) FROM lms_workbooks WHERE class_id = ?", (cl
 left_progress = conn.execute("SELECT COUNT(*) FROM lms_workbook_progress WHERE workbook_id = ?", (py_ids["B"],)).fetchone()[0]
 conn.close()
 check("class purge removes workbooks and progress", left == 0 and left_progress == 0)
+rewritten = by["editor rewrites chapter"]["body"]["content"]["sections"]
+check("rewriting refreshes exercise and quiz IDs and preserves untouched chapters",
+      rewritten[0]["blocks"][0]["id"] == "s1-v2-r2-b1"
+      and rewritten[0]["blocks"][-1]["questions"][0]["id"].startswith("s1-v2-r2-")
+      and rewritten[1]["blocks"][0]["id"] == "s2-b1")
+revised = by["learner sees revised progress"]["body"]
+check("only untouched progress counts and earlier answers stay private",
+      revised["summary"]["done"] == 1 and revised["state"]["answers"]["s1-b3"] == "Original reflection"
+      and by["learner list sees revised progress"]["body"][0]["my_progress"]["percent"] == 8)
+for label in ("same chapter already rewritten", "learner cannot save against old content",
+              "old outline refused after source edit", "old chapter refused after source edit",
+              "cannot write against stale outline", "cannot publish stale outline"):
+    check(label, by[label]["status"] == 409)
+check("fresh planning clears the stale outline marker",
+      not by["fresh outline saves"]["body"]["content"].get("needs_replan"))
 
 # ── 2. The twin: same answers from fe-apis/lms/workbooks.ts ──────────────────
 ts = run_typescript()

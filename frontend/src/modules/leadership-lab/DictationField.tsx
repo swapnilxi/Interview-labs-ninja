@@ -36,6 +36,7 @@ export default function DictationField({ label, rows, onValueChange, ...field }:
     ...field,
     id,
     'data-no-mic': true,
+    className: 'll-input',
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       latest.current.value = event.target.value;
       onValueChange(event.target.value);
@@ -44,7 +45,9 @@ export default function DictationField({ label, rows, onValueChange, ...field }:
 
   return (
     <div className="ll-dictation">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className="ll-dictation-label">
+        {label}
+      </label>
       <div className="ll-dictation-row">
         {rows === undefined ? (
           <input type="text" {...shared} />

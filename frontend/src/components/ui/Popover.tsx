@@ -41,6 +41,8 @@ interface Position {
 const GAP = 6;
 const MARGIN = 8;
 const MIN_HEIGHT = 96;
+const MENU_ITEMS =
+  ':is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not([disabled]):not([aria-disabled="true"])';
 
 export default function Popover({
   open,
@@ -130,9 +132,12 @@ export default function Popover({
     if (!pop) return;
     const target =
       pop.querySelector<HTMLElement>('[data-autofocus]') ??
-      pop.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])') ??
+      pop.querySelector<HTMLElement>(MENU_ITEMS) ??
       pop;
     target.focus({ preventScroll: true });
+    if (target !== pop && pop.scrollHeight > pop.clientHeight) {
+      target.scrollIntoView({ block: 'nearest' });
+    }
   }, []);
 
   // Dismissal (outside click, Escape) and initial focus.
@@ -184,7 +189,7 @@ export default function Popover({
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (role !== 'menu') return;
     const items = Array.from(
-      popRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []
+      popRef.current?.querySelectorAll<HTMLElement>(MENU_ITEMS) ?? []
     );
     if (items.length === 0) return;
     const index = items.indexOf(document.activeElement as HTMLElement);

@@ -7,7 +7,7 @@ import { DocumentChunk } from '../types';
 interface PdfChunkCardItemProps {
   chunk: DocumentChunk;
   documentTitle: string;
-  sourceType?: 'pdf' | 'paste';
+  sourceType?: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
 }
 
 export default function PdfChunkCardItem({
@@ -21,7 +21,7 @@ export default function PdfChunkCardItem({
       <div className="px-5 pt-4 pb-3 border-b mix-border-border/60 mix-bg-primary/5 flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl mix-bg-primary/10 lab-ink flex items-center justify-center shrink-0">
-            <Icon name={sourceType === 'pdf' ? 'DocumentIcon' : 'ClipboardDocumentTextIcon'} size={18} />
+            <Icon name={sourceType === 'pdf' ? 'DocumentIcon' : sourceType === 'html' ? 'CodeBracketIcon' : 'ClipboardDocumentListIcon'} size={18} />
           </div>
           <div className="min-w-0">
             <h4 className="text-xs font-bold text-foreground truncate max-w-[180px]" title={documentTitle}>

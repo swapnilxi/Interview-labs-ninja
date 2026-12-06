@@ -1316,15 +1316,43 @@ pencil (opens the Profile Editor modal in place), a **template picker**, per-sec
 reorder, a **live iframe preview** (the backend-rendered HTML, byte-identical to the export), and
 export actions (HTML, PDF, DOCX, Markdown, public share link).
 
-## Swipe PDF Reader Module (`/swipe-pdf-reader`)
+## Swipe Reader Module (`/swipe-reader`)
 
-A local-first document reader that converts PDFs and study notes into swipeable micro-learning cards.
+A reader first: open a PDF, Word (.docx), HTML, Markdown or text file and read it **rendered** (not as source), then
+swipe through it as cards or turn it into an interactive workbook, with AI help while reading. Code:
+`frontend/src/modules/swipe-pdf-reader/` (folder name kept from the PDF-only days). The old `/swipe-pdf-reader` and
+`/swipepdfreader` addresses redirect here (`next.config.mjs`, query kept).
 
-- **Dual Storage & Processing Workflows**:
-  - **📱 Open PDF Locally (100% Offline & Private)**: Extracted off-main-thread via PDF.js Web Worker (`pdfExtractWorker.ts`), saved to IndexedDB (`labninja-swipe-pdf`), zero network requests sent.
-  - **☁️ Upload PDF to Cloud (Synced Across Devices)**: Multipart upload to FastAPI (`POST /api/pdf/upload`), parsed server-side with `pypdf`, saved to `backend/data/pdf_uploads/` and SQLite database (`pdf_documents` and `pdf_chunks` in `backend/data/lab_ninja.sqlite3`).
-- **Formatting Preservation**: Preserves paragraph breaks, line breaks, bullet lists, page transitions, and section headers.
-- **Card Deck Capabilities**: Swipe navigation, bookmarking, reading progress resume, search, jump-to-chunk, and storage quota manager.
+- **Screens live in the URL** (`SwipePdfReaderModule.tsx`): the library (no params; `?shelf=pdf|html` filters),
+  `?add=paste` (paste a note, a page), `?doc=<id>` one document with `&mode=read` (default) | `swipe` (`&card=`) |
+  `workbook` (`&wb=new|<id>`, `&chapter=`, `&from=&to=` to prefill a page range).
+- **Library** (`components/library/`): every document on this device (IndexedDB `labninja-swipe-pdf`) merged with the
+  caller's cloud library, newest-opened first, shelved Today / Yesterday / This week / This month / by month; grid or
+  list (localStorage `swipe-reader.view`). Shelves: *PDF reader* = pdf + docx, *HTML reader* = html + md + txt + pasted
+  notes (`utils/formats.ts`, `shelfOf`). *Files on this computer* (`LocalFolder.tsx`) lists the readable files of a
+  folder the person picks (File System Access API: Chrome/Edge desktop only; hidden elsewhere), remembered in IndexedDB.
+- **Opening a file** (`utils/fileImport.ts`) happens on the device for every format: pdf.js (pdf), mammoth (docx →
+  HTML), `DOMParser` (html), a small Markdown section parser (md). Each gives text chunks (swipe deck, AI) plus the
+  rendered source kept as the document's blob, so reading works offline. "This device | Cloud" decides whether a copy is
+  also saved to the cloud library; a device-only document has *Save to cloud* later.
+- **Read view** (`components/read/`): PDF = real pages drawn by pdf.js, lazily, with its text layer so text can be
+  selected (`PdfPages.tsx`, CSS in `src/styles/swipe-reader.css`); html/docx = a sandboxed iframe (`SandboxedHtml.tsx`:
+  `sandbox` without `allow-scripts` + a CSP meta, links open in a new tab; never relax this); md = react-markdown +
+  remark-gfm (raw HTML ignored); txt = pre-wrapped text. Without a rendered source (a cloud PDF on another device, old
+  documents) it shows the extracted text by page/section.
+- **AI reading help** (`ReaderAiPanel.tsx`): explain / simplify / summarize / key points / ask, on the selection, the PDF
+  page in view or the whole document. `POST /api/pdf/ai/assist`.
+- **Interactive workbook** (`components/workbook/`): pick the whole document, one page/part or a range, add your own
+  instructions; ONE call plans the outline (`/api/pdf/ai/workbook/outline`, every chapter pending) and each chapter is
+  written only when opened (`/workbook/section`, one call, never a loop). Reuses the AI LMS workbook prompts
+  (`workbookGen.ts` / `workbook_gen.py`) and chapter components (`ChapterView` etc. take an optional `explain`).
+  Workbooks and answers are kept on the device (IndexedDB `labninja-swipe-reader`, `utils/readerStore.ts`).
+- **Server twins** (stateless AI + the cloud library): `backend/modules/swipe_pdf_reader/` (`reader_ai.py`,
+  `cloud_import.py`, `router.py`, `db.py`) ↔ `frontend/fe-apis/pdf/` (`readerAi.ts`, `importDoc.ts`, `aiHandlers.ts`,
+  `schema.ts`). Prompts, limits and error texts byte-identical: `python3 backend/tests/reader_ai_test.py` diffs both.
+  `POST /api/pdf/import` stores a document the browser already read (any format; `format`, `raw_content` columns).
+  **Cloud documents are per user** since 2026-12-06 (`owner_id`; rows from before stay visible to everyone).
+- Card deck (unchanged): swipe navigation, bookmarks, progress, search, storage manager.
 
 ## SwipeLearn Module (`/swipe-learn`)
 

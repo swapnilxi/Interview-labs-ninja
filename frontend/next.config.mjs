@@ -25,6 +25,8 @@ const nextConfig = {
     '/api/pdf/documents': ['../backend/data/lab_ninja.sqlite3'],
     '/api/pdf/documents/[id]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/pdf/upload': ['../backend/data/lab_ninja.sqlite3'],
+    '/api/pdf/import': ['../backend/data/lab_ninja.sqlite3'],
+    '/api/pdf/ai/[...path]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/health': ['../backend/data/lab_ninja.sqlite3'],
     '/api/auth/login': ['../backend/data/lab_ninja.sqlite3'],
     '/api/auth/signup': ['../backend/data/lab_ninja.sqlite3'],
@@ -125,6 +127,17 @@ const nextConfig = {
       {
         source: '/todo',
         destination: '/ai-todo',
+        permanent: false,
+      },
+      // The Swipe PDF Reader became the Swipe Reader (PDF and HTML tabs). Query (?doc=, &card=) is kept.
+      {
+        source: '/swipe-pdf-reader',
+        destination: '/swipe-reader',
+        permanent: false,
+      },
+      {
+        source: '/swipepdfreader',
+        destination: '/swipe-reader',
         permanent: false,
       },
     ];

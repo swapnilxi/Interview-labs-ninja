@@ -14,6 +14,7 @@ import ProgressCard from './ProgressCard';
 import { useWorkbookProgress } from './useWorkbookProgress';
 import PrivacyNotice from './PrivacyNotice';
 import { workbookService } from './workbookService';
+import { LmsRequestError } from '../services/lmsService';
 import type { WorkbookDetail, WorkbookUpdate } from './types';
 
 const countWords = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
@@ -36,7 +37,7 @@ export default function WorkbookModule({
   const chapterId = useSearchParams().get('chapter');
   const { canEdit: isEditor } = useAuth();
   const [workbook, setWorkbook] = useState<WorkbookDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; missing: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -47,7 +48,10 @@ export default function WorkbookModule({
     try {
       setWorkbook(await workbookService.get(workbookId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Workbook not found.');
+      setError({
+        message: err instanceof Error ? err.message : 'Could not load the workbook.',
+        missing: err instanceof LmsRequestError && err.status === 404,
+      });
     }
   }, [workbookId]);
 
@@ -57,7 +61,7 @@ export default function WorkbookModule({
 
   // The viewer's own progress, once there is at least one written chapter to work through.
   const written = (workbook?.content?.sections ?? []).filter((s) => s.status === 'ready');
-  const progress = useWorkbookProgress(workbookId, workbook?.content, written.length > 0);
+  const progress = useWorkbookProgress(workbookId, workbook?.content, written.length > 0, workbook?.content_revision);
   const openSection = written.find((s) => s.id === chapterId) ?? null;
 
   // Remember the chapter last opened, for "Continue".
@@ -92,14 +96,14 @@ export default function WorkbookModule({
     setBusy(true);
     try {
       await workbookService.remove(workbookId);
-      router.push(`/ai-lms/classes/${classSlug}`);
+      router.push(`/ai-lms/classes/${workbook?.class_slug || classSlug}#workbooks`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'The workbook was not deleted.');
       setBusy(false);
     }
   };
 
-  const classHref = `/ai-lms/classes/${workbook?.class_slug || classSlug}`;
+  const classHref = `/ai-lms/classes/${workbook?.class_slug || classSlug}#workbooks`;
 
   if (error) {
     return (
@@ -108,11 +112,16 @@ export default function WorkbookModule({
           <span className="wb-cover" aria-hidden="true">
             <Icon name="BookOpenIcon" size={22} />
           </span>
-          <h1 className="text-lg font-semibold text-foreground">Workbook not found</h1>
+          <h1 className="text-lg font-semibold text-foreground">
+            {error.missing ? 'Workbook not found' : 'Could not load the workbook'}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            It may have been deleted, or it is private to someone else.
+            {error.missing ? 'It may have been deleted, or it is private to someone else.' : error.message}
           </p>
-          <Link href={classHref} className="wb-btn wb-btn-primary mt-2">
+          {!error.missing && (
+            <button type="button" className="wb-btn wb-btn-primary mt-2" onClick={load}>Try again</button>
+          )}
+          <Link href={classHref} className="wb-btn mt-2">
             <Icon name="ArrowLeftIcon" size={16} />
             Back to the class
           </Link>
@@ -123,7 +132,8 @@ export default function WorkbookModule({
 
   if (!workbook) {
     return (
-      <div className="wb-accent mx-auto w-full max-w-4xl animate-pulse space-y-5 px-4 py-10 sm:px-[1.5rem]">
+      <div role="status" className="wb-accent mx-auto w-full max-w-4xl motion-safe:animate-pulse space-y-5 px-4 py-10 sm:px-[1.5rem]">
+        <span className="sr-only">Loading workbook…</span>
         <div className="h-4 w-[12rem] max-w-full rounded bg-muted" />
         <div className="wb-hero h-[12rem]" />
         <div className="wb-card h-[8rem]" />
@@ -135,7 +145,8 @@ export default function WorkbookModule({
   const sections = workbook.content?.sections ?? [];
   const generated = sections.length > 0;
   // Publishing needs every chapter written (the server refuses it otherwise, with the same rule).
-  const allWritten = generated && sections.every((s) => s.status === 'ready');
+  const allWritten = generated && !workbook.content?.needs_replan && sections.every((s) => s.status === 'ready');
+  const authoring = workbook.can_edit && workbook.status !== 'published';
   const words = workbook.source_text ? countWords(workbook.source_text) : 0;
 
   return (
@@ -192,7 +203,7 @@ export default function WorkbookModule({
                   {workbook.can_edit && (
                     <span className={`wb-chip ${shared ? 'wb-chip-accent' : ''}`}>
                       <Icon name={shared ? 'UserGroupIcon' : 'LockClosedIcon'} size={12} />
-                      {shared ? 'Shared with class' : 'Private'}
+                      {shared ? 'Class workbook' : 'Private'}
                     </span>
                   )}
                   {workbook.can_edit && workbook.status !== 'published' && (
@@ -209,7 +220,7 @@ export default function WorkbookModule({
           </header>
 
           <div className="space-y-[1.5rem]">
-            {written.length > 0 && workbook.content && (
+            {!authoring && written.length > 0 && workbook.content && (
               <ProgressCard content={workbook.content} progress={progress} onOpen={openChapter} />
             )}
 
@@ -218,7 +229,16 @@ export default function WorkbookModule({
               onChange={setWorkbook}
               learnerState={written.length > 0 ? progress.state : null}
               onOpen={written.length > 0 ? openChapter : undefined}
+              finish={authoring && allWritten && (isEditor || !shared) ? {
+                label: shared ? 'Publish to class' : 'Mark as ready',
+                busy,
+                onClick: () => change({ status: 'published' }),
+              } : undefined}
             />
+
+            {actionError && (
+              <p className="text-sm font-medium text-destructive" role="alert">{actionError}</p>
+            )}
 
             <PrivacyNotice />
 
@@ -283,18 +303,6 @@ export default function WorkbookModule({
                       {shared ? 'Make private' : 'Share with class'}
                     </button>
                   )}
-                  {(isEditor || !shared) && workbook.status !== 'published' && (
-                    <button
-                      type="button"
-                      className="wb-btn wb-btn-sm wb-btn-primary"
-                      disabled={busy || !allWritten}
-                      title={allWritten ? undefined : 'Write every chapter first'}
-                      onClick={() => change({ status: 'published' })}
-                    >
-                      <Icon name="CheckCircleIcon" size={14} />
-                      {shared ? 'Publish to class' : 'Mark as ready'}
-                    </button>
-                  )}
                   {(isEditor || !shared) && workbook.status === 'published' && (
                     <button
                       type="button"
@@ -340,11 +348,6 @@ export default function WorkbookModule({
                       : 'Learners do not see it until it is published.'
                     : 'Only you can see this workbook.'}
                 </p>
-                {actionError && (
-                  <p className="text-sm font-medium text-destructive" role="alert">
-                    {actionError}
-                  </p>
-                )}
               </section>
             )}
           </div>

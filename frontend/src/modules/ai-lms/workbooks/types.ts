@@ -77,12 +77,14 @@ export interface WorkbookContent {
   outcomes: string[];
   estimated_minutes: number;
   sections: WorkbookSection[];
+  needs_replan?: boolean;
 }
 
 export interface WorkbookDetail extends WorkbookSummary {
   class_slug: string;
   class_name: string;
   content: WorkbookContent | null;
+  content_revision: string;
   /** Only sent to someone who may edit the workbook. */
   source_text?: string;
   instructions?: string;
@@ -123,6 +125,7 @@ export interface ProgressView {
   /** What the next save must quote; 0 before the first save. */
   version: number;
   template_version: number;
+  content_revision: string;
   summary: ProgressSummary;
   started_at: string | null;
   last_accessed_at: string | null;

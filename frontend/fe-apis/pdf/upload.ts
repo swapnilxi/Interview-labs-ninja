@@ -11,8 +11,9 @@ import {
   processDocumentChunks,
 } from '@/modules/swipe-pdf-reader/utils/pdfProcessor';
 import { getSQLiteDatabase } from '../_shared/db';
+import { ensurePdfTables } from './schema';
 
-export async function handleUploadPdf(request: Request): Promise<NextResponse> {
+export async function handleUploadPdf(request: Request, userId: number): Promise<NextResponse> {
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
@@ -21,14 +22,8 @@ export async function handleUploadPdf(request: Request): Promise<NextResponse> {
       return NextResponse.json({ detail: 'No file uploaded.' }, { status: 400 });
     }
 
-    if (
-      !file.name.toLowerCase().endsWith('.pdf') &&
-      file.type !== 'application/pdf'
-    ) {
-      return NextResponse.json(
-        { detail: 'Only PDF files are supported.' },
-        { status: 400 }
-      );
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      return NextResponse.json({ detail: 'Only PDF files are supported.' }, { status: 400 });
     }
 
     const MAX_BYTES = 25 * 1024 * 1024;
@@ -57,36 +52,13 @@ export async function handleUploadPdf(request: Request): Promise<NextResponse> {
     if (res) {
       const { db } = res;
       try {
-        // Ensure tables exist (idempotent)
-        db.prepare(
-          `CREATE TABLE IF NOT EXISTS pdf_documents (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            file_path TEXT,
-            total_pages INTEGER DEFAULT 1,
-            total_chunks INTEGER DEFAULT 0,
-            extracted_text TEXT,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-          )`
-        ).run();
-
-        db.prepare(
-          `CREATE TABLE IF NOT EXISTS pdf_chunks (
-            id TEXT PRIMARY KEY,
-            document_id TEXT NOT NULL,
-            chunk_index INTEGER NOT NULL,
-            page_number INTEGER DEFAULT 1,
-            title TEXT NOT NULL,
-            content TEXT NOT NULL
-          )`
-        ).run();
+        ensurePdfTables(db);
 
         // Upsert document row
         db.prepare(
           `INSERT OR REPLACE INTO pdf_documents
-            (id, name, total_pages, total_chunks, extracted_text, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
+            (id, name, total_pages, total_chunks, extracted_text, created_at, updated_at, format, owner_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pdf', ?)`
         ).run(
           docId,
           file.name,
@@ -94,7 +66,8 @@ export async function handleUploadPdf(request: Request): Promise<NextResponse> {
           processedDoc.totalChunks,
           processedDoc.extractedText || '',
           nowIso,
-          nowIso
+          nowIso,
+          userId
         );
 
         // Insert chunks
@@ -116,8 +89,7 @@ export async function handleUploadPdf(request: Request): Promise<NextResponse> {
       syncStatus: 'synced',
     });
   } catch (error) {
-    const msg =
-      error instanceof Error ? error.message : 'Failed to process PDF upload.';
+    const msg = error instanceof Error ? error.message : 'Failed to process PDF upload.';
     return NextResponse.json({ detail: msg }, { status: 500 });
   }
 }

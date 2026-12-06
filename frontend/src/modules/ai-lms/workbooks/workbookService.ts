@@ -1,4 +1,5 @@
-import { apiJson } from '@/lib/http/apiClient';
+import { apiFetch, parseApiError } from '@/lib/http/apiClient';
+import { LmsRequestError } from '../services/lmsService';
 import { defaultAIRequestFields } from '@/lib/services/settingsService';
 import type {
   LearnerRow,
@@ -8,6 +9,14 @@ import type {
   WorkbookSummary,
   WorkbookUpdate,
 } from './types';
+
+async function apiJson<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await apiFetch(path, options);
+  if (!response.ok) {
+    throw new LmsRequestError(await parseApiError(response), response.status, {});
+  }
+  return response.json() as Promise<T>;
+}
 
 /** The workbook endpoints (`/api/lms/...`, the same paths in fastapi and nextjs-api mode). */
 export const workbookService = {
@@ -61,11 +70,12 @@ export const workbookService = {
     workbookId: string,
     version: number,
     state: unknown,
+    contentRevision: string | undefined,
     keepalive = false
   ): Promise<ProgressView> {
     return apiJson<ProgressView>(`/api/lms/workbooks/${encodeURIComponent(workbookId)}/progress`, {
       method: 'PUT',
-      body: JSON.stringify({ version, state }),
+      body: JSON.stringify({ version, state, content_revision: contentRevision }),
       keepalive,
     });
   },

@@ -2996,7 +2996,7 @@ def generate_workbook_outline(
         raise _workbook_http_error(err)
     parsed = _run_workbook_ai(job["prompt"], job["max_tokens"], payload)
     try:
-        return workbooks.save_outline(workbook_id, user["id"], is_editor, parsed)
+        return workbooks.save_outline(workbook_id, user["id"], is_editor, parsed, job["template_version"])
     except workbooks.WorkbookError as err:
         raise _workbook_http_error(err)
 
@@ -3013,7 +3013,7 @@ def generate_workbook_section(
     parsed = _run_workbook_ai(job["prompt"], job["max_tokens"], payload)
     try:
         return workbooks.save_section(
-            workbook_id, section_id, user["id"], is_editor, job["template_version"], parsed
+            workbook_id, section_id, user["id"], is_editor, job["template_version"], parsed, job["section_revision"]
         )
     except workbooks.WorkbookError as err:
         raise _workbook_http_error(err)

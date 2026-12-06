@@ -8,8 +8,8 @@ export default function SaveIndicator({ progress }: { progress: WorkbookProgress
     return (
       <span className="wb-save wb-save-problem" role="alert">
         <Icon name="ExclamationTriangleIcon" size={14} />
-        Changed elsewhere.
-        <button type="button" className="wb-link" onClick={() => progress.reload()}>
+        {saveError || 'Your answers changed elsewhere.'}
+        <button type="button" className="wb-link" onClick={() => window.location.reload()}>
           Reload
         </button>
       </span>

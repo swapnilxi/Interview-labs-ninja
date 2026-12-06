@@ -440,7 +440,7 @@ export default function Sidebar({
 
             {renderRailLink('/swipe-learn', 'Square3Stack3DIcon', 'pink', 'SwipeLearn', isActivePath('/swipe-learn'), 'SwipeLearn · Feed', 'bg-primary')}
 
-            {renderRailLink('/swipe-pdf-reader', 'DocumentTextIcon', 'red', 'Swipe PDF Reader', isActivePath('/swipe-pdf-reader'), 'Swipe PDF Reader · New', 'bg-emerald-500')}
+            {renderRailLink('/swipe-reader', 'DocumentTextIcon', 'red', 'Swipe Reader', isActivePath('/swipe-reader'), 'Swipe Reader · PDF and HTML', 'bg-emerald-500')}
 
             {renderRailGroup('labs', LABS_HOME.path, 'BeakerIcon', 'green', 'Labs', LAB_LINKS, isLabRoute, (path) => pathname === path, LAB_RAIL_DIVIDERS)}
 
@@ -622,27 +622,6 @@ export default function Sidebar({
 
         {/* Drawer Links Navigation */}
         <nav className="app-drawer-nav scrollbar-clean">
-          {LEARNING_NAV.map(({ label, links }) => (
-            <section key={label} className="drawer-group" aria-label={label}>
-              <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">{label}</p>
-              {links.map((link) => {
-                const [path, query = ''] = link.path.split('?');
-                const target = new URLSearchParams(query);
-                const active = pathname === path && (
-                  path === '/journey'
-                    ? (locationParams.get('tab') ?? '') === (target.get('tab') ?? '') && (locationParams.get('mode') ?? '') === (target.get('mode') ?? '')
-                    : [...target.entries()].every(([key, value]) => locationParams.get(key) === value)
-                );
-                return (
-                  <Link key={link.path} href={link.path} onClick={onClose} aria-current={active ? 'page' : undefined} className={drawerRowClass(active)}>
-                    <NavTile icon={link.icon} tint={link.tint} soft={!active} />
-                    <span>{link.label}</span>
-                  </Link>
-                );
-              })}
-            </section>
-          ))}
-          <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">More workspaces</p>
           {/* Phones: the account card leads, as in iOS Settings (the md+ footer below holds the same actions). */}
           <section className="drawer-group md:hidden" aria-label="Account">
             {isGuest ? (
@@ -729,6 +708,20 @@ export default function Sidebar({
             </Link>
           </section>
 
+          <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">Apps</p>
+
+          <section className="drawer-group" aria-label="My Journey">
+            <Link
+              href="/journey"
+              onClick={onClose}
+              aria-current={pathname === '/journey' && !locationParams.get('tab') ? 'page' : undefined}
+              className={drawerRowClass(pathname === '/journey' && !locationParams.get('tab'))}
+            >
+              <NavTile icon="MapIcon" tint="indigo" />
+              <span className="min-w-0 flex-1 truncate">My Journey</span>
+            </Link>
+          </section>
+
           <section className="drawer-group" aria-label="Daily Session">
             <button
               type="button"
@@ -778,13 +771,13 @@ export default function Sidebar({
               <span className="drawer-badge">Feed</span>
             </Link>
             <Link
-              href="/swipe-pdf-reader"
+              href="/swipe-reader"
               onClick={onClose}
-              aria-current={isActivePath('/swipe-pdf-reader') ? 'page' : undefined}
-              className={drawerRowClass(isActivePath('/swipe-pdf-reader'))}
+              aria-current={isActivePath('/swipe-reader') ? 'page' : undefined}
+              className={drawerRowClass(isActivePath('/swipe-reader'))}
             >
               <NavTile icon="DocumentTextIcon" tint="red" />
-              <span className="min-w-0 flex-1 truncate">Swipe PDF Reader</span>
+              <span className="min-w-0 flex-1 truncate">Swipe Reader</span>
               <span className="drawer-badge drawer-badge-new">New</span>
             </Link>
             <Link
@@ -919,6 +912,34 @@ export default function Sidebar({
               </Link>
             </section>
           )}
+
+          {LEARNING_NAV.map(({ label, links }) => (
+            <section key={label} className="drawer-group" aria-label={label}>
+              <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">{label}</p>
+              {links.map((link) => {
+                const [path, query = ''] = link.path.split('?');
+                const target = new URLSearchParams(query);
+                const active =
+                  pathname === path &&
+                  (path === '/journey'
+                    ? (locationParams.get('tab') ?? '') === (target.get('tab') ?? '') &&
+                      (locationParams.get('mode') ?? '') === (target.get('mode') ?? '')
+                    : [...target.entries()].every(([key, value]) => locationParams.get(key) === value));
+                return (
+                  <Link
+                    key={link.path}
+                    href={link.path}
+                    onClick={onClose}
+                    aria-current={active ? 'page' : undefined}
+                    className={drawerRowClass(active)}
+                  >
+                    <NavTile icon={link.icon} tint={link.tint} soft={!active} />
+                    <span>{link.label}</span>
+                  </Link>
+                );
+              })}
+            </section>
+          ))}
 
           {/* Phones: Log out sits on its own at the end, away from everyday rows. */}
           {!isGuest && (

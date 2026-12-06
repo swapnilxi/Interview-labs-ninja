@@ -380,7 +380,7 @@ export async function extractPdfTextWithPages(file: File): Promise<ExtractionRes
 export function processDocumentChunks(
   docId: string,
   docTitle: string,
-  sourceType: 'pdf' | 'paste',
+  sourceType: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt',
   pageTexts: { pageNumber: number; text: string }[]
 ): PdfDocument {
   const chunks: DocumentChunk[] = [];
@@ -542,4 +542,28 @@ function createChunkObject(params: {
     keyTakeaway: `Key point from chunk ${params.chunkIndex}`,
     highlightTerms: uniqueTerms,
   };
+}
+
+/**
+ * Open a PDF for drawing its pages (the Read view), with the same engine and character maps as extraction but with
+ * fonts on. Returns pdf.js's own document object (typed loosely: the reader only uses getPage / render / text).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function openPdfForRendering(data: ArrayBuffer): Promise<any> {
+  const lib = await loadPdfJs();
+  const cmaps = await areCMapsAvailable();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (lib as any).getDocument({
+    data: new Uint8Array(data),
+    isEvalSupported: false,
+    cMapUrl: cmaps ? CMAPS_URL : undefined,
+    cMapPacked: cmaps,
+    verbosity: 0,
+  }).promise;
+}
+
+/** pdf.js itself, for its TextLayer (selectable text over a drawn page). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function loadPdfJsLib(): Promise<any> {
+  return loadPdfJs();
 }

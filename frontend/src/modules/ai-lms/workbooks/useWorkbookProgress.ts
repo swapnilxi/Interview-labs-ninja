@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { emptyState, readState, withDone, type ProgressState } from './progress';
 import { workbookService } from './workbookService';
+import { LmsRequestError } from '../services/lmsService';
 import type { WorkbookContent } from './types';
 
 export type SaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict';
@@ -19,7 +20,8 @@ const KEEPALIVE_MAX = 60_000;
 export function useWorkbookProgress(
   workbookId: string,
   content: WorkbookContent | null | undefined,
-  enabled: boolean
+  enabled: boolean,
+  contentRevision: string | undefined
 ) {
   const [state, setState] = useState<ProgressState | null>(null);
   const [status, setStatus] = useState<SaveStatus>('idle');
@@ -32,6 +34,7 @@ export function useWorkbookProgress(
   const contentRef = useRef(content);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
+  const resetting = useRef(false);
   const dirty = useRef(false);
   const conflict = useRef(false);
   contentRef.current = content;
@@ -62,7 +65,7 @@ export function useWorkbookProgress(
         clearTimeout(timer.current);
         timer.current = null;
       }
-      if (!dirty.current || conflict.current || !stateRef.current) return;
+      if (!dirty.current || conflict.current || resetting.current || !stateRef.current) return;
       if (inFlight.current) return; // the running save picks the change up when it finishes
       inFlight.current = true;
       dirty.current = false;
@@ -74,6 +77,7 @@ export function useWorkbookProgress(
           workbookId,
           versionRef.current,
           snapshot,
+          contentRevision,
           keepalive && body.length < KEEPALIVE_MAX
         );
         versionRef.current = view.version;
@@ -82,7 +86,7 @@ export function useWorkbookProgress(
         setStatus(dirty.current ? 'pending' : 'saved');
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Not saved.';
-        if (/changed in another tab/.test(message)) {
+        if (err instanceof LmsRequestError && err.status === 409) {
           conflict.current = true;
           setStatus('conflict');
         } else {
@@ -90,6 +94,7 @@ export function useWorkbookProgress(
           setStatus('error');
         }
         setSaveError(message);
+        return;
       } finally {
         inFlight.current = false;
       }
@@ -97,7 +102,7 @@ export function useWorkbookProgress(
         timer.current = setTimeout(() => flush(), SAVE_DELAY_MS);
       }
     },
-    [workbookId]
+    [workbookId, contentRevision]
   );
 
   /**
@@ -107,7 +112,7 @@ export function useWorkbookProgress(
    */
   const update = useCallback(
     (change: (prev: ProgressState) => ProgressState, options?: { quiet?: boolean }) => {
-      if (conflict.current) return;
+      if (conflict.current || resetting.current) return;
       const next = withDone(change(stateRef.current ?? emptyState()), contentRef.current);
       stateRef.current = next;
       setState(next);
@@ -134,10 +139,16 @@ export function useWorkbookProgress(
 
   /** Delete this learner's own progress (the caller confirms first). */
   const reset = useCallback(async () => {
+    if (inFlight.current || resetting.current) throw new Error('Wait for your answers to finish saving, then try again.');
     if (timer.current) clearTimeout(timer.current);
+    resetting.current = true;
+    try {
+      await workbookService.resetProgress(workbookId);
+    } finally {
+      resetting.current = false;
+    }
     dirty.current = false;
-    const view = await workbookService.resetProgress(workbookId);
-    versionRef.current = view.version;
+    versionRef.current = 0;
     conflict.current = false;
     const next = withDone(emptyState(), contentRef.current);
     stateRef.current = next;

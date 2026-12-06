@@ -172,8 +172,8 @@ async function dbClear(storeName: PdfStoreName): Promise<void> {
 export interface StoredDocument {
   id: string;
   name: string;
-  type: 'pdf' | 'paste';
-  sourceType: 'pdf' | 'paste';
+  type: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
+  sourceType: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
   source: 'cloud' | 'local';
   syncStatus: 'local-only' | 'synced' | 'cached';
   totalPages?: number;
@@ -214,7 +214,7 @@ export interface StoredBookmark {
   chunkTitle: string;
   chunkContent: string;
   docTitle: string;
-  sourceType: 'pdf' | 'paste';
+  sourceType: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
   createdAt: string;
   savedAt: string;     // alias for createdAt
 }
@@ -234,8 +234,8 @@ export interface StoredProgress {
 export interface ReaderDocMeta {
   id: string;
   name: string;
-  type: 'pdf' | 'paste';
-  sourceType: 'pdf' | 'paste';
+  type: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
+  sourceType: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
   source: 'cloud' | 'local';
   syncStatus: 'local-only' | 'synced' | 'cached';
   totalPages?: number;
@@ -262,8 +262,8 @@ export async function saveDocument(
   doc: {
     id: string;
     name: string;
-    type?: 'pdf' | 'paste';
-    sourceType: 'pdf' | 'paste';
+    type?: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
+    sourceType: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
     totalPages?: number;
     totalChunks: number;
     extractedText: string;
@@ -323,9 +323,10 @@ export async function touchLastOpened(id: string): Promise<void> {
 }
 
 export async function getDocument(id: string): Promise<{
-  id: string; name: string; type?: 'pdf' | 'paste'; sourceType: 'pdf' | 'paste';
+  id: string; name: string; type?: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt'; sourceType: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
   totalPages?: number; totalChunks: number; extractedText: string;
   createdAt: string; updatedAt?: string; lastOpenedAt?: string;
+  source?: 'cloud' | 'local';
   chunks: StoredChunk[];
 } | null> {
   if (!isIdbAvailable()) return null;
@@ -333,7 +334,7 @@ export async function getDocument(id: string): Promise<{
     const stored = await dbGet<StoredDocument>('documents', id);
     if (!stored) return null;
     const chunks = await getChunks(id);
-    const docType = (stored.type || stored.sourceType) as 'pdf' | 'paste';
+    const docType = (stored.type || stored.sourceType) as 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
     return {
       id: stored.id,
       name: stored.name,
@@ -344,6 +345,7 @@ export async function getDocument(id: string): Promise<{
       createdAt: stored.createdAt,
       updatedAt: stored.updatedAt,
       lastOpenedAt: stored.lastOpenedAt,
+      source: stored.source,
       extractedText: stored.extractedText,
       chunks,
     };
@@ -458,7 +460,7 @@ export async function saveBookmark(bm: {
   chunkTitle: string;
   chunkContent: string;
   docTitle?: string;
-  sourceType?: 'pdf' | 'paste';
+  sourceType?: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
   createdAt?: string;
   savedAt?: string;
 }): Promise<StoredBookmark> {
@@ -753,7 +755,7 @@ export async function migrateFromLegacySources(): Promise<void> {
           chunkTitle: (bm.chunkTitle as string) || 'Untitled Chunk',
           chunkContent: (bm.chunkContent as string) || '',
           docTitle: (bm.docTitle as string) || 'Document',
-          sourceType: (bm.sourceType as 'pdf' | 'paste') || 'pdf',
+          sourceType: (bm.sourceType as 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt') || 'pdf',
         });
       }
       localStorage.removeItem('swipe-reader:bookmarks');

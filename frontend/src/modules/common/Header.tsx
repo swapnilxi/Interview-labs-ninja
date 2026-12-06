@@ -32,6 +32,11 @@ interface NavigationItem {
 
 const navigationItems: NavigationItem[] = [
   {
+    label: 'My Journey',
+    path: '/journey',
+    icon: 'MapIcon',
+  },
+  {
     label: 'Daily Session',
     path: '/daily-session',
     icon: 'AcademicCapIcon',
@@ -375,7 +380,16 @@ export default function Header() {
             <AuthStatus />
           </div>
 
-          <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex items-center gap-1.5 sm:gap-2 lg:hidden">
+            <Link
+              href="/journey"
+              className={`app-nav-link !px-2.5 !py-1.5 text-xs ${isActivePath('/journey') ? 'app-nav-link-active' : ''}`}
+              aria-label="My Journey"
+            >
+              <Icon name="MapIcon" size={16} variant={isActivePath('/journey') ? 'solid' : 'outline'} />
+              <span className="hidden sm:inline">My Journey</span>
+              <span className="sm:hidden">Journey</span>
+            </Link>
             <button
               type="button"
               onClick={toggleTheme}
