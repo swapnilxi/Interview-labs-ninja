@@ -13,7 +13,10 @@ import { processDocumentChunks } from './pdfProcessor';
 
 export const MAX_HTML_BYTES = 10 * 1024 * 1024;
 
-/** Elements whose content is never reading material. */
+/**
+ * Elements whose content is never reading material. Not `form`: old CMS and ASP.NET pages wrap the whole page in one,
+ * so dropping it dropped the article (its controls are dropped one by one below).
+ */
 const DROP_SELECTOR = [
   'script',
   'style',
@@ -25,7 +28,6 @@ const DROP_SELECTOR = [
   'object',
   'embed',
   'nav',
-  'form',
   'button',
   'select',
   'input',
@@ -90,14 +92,39 @@ export interface ParsedHtml {
   sections: HtmlSection[];
 }
 
+/** Second pass when the first finds no text: only what can never be read (a page that hides its text until a
+ *  script shows it still has the text in [hidden] / aria-hidden elements). */
+const MINIMAL_DROP_SELECTOR = 'script,style,noscript,template';
+
 const clean = (s: string) => s.replace(/[\s\u00a0]+/g, ' ').trim();
+
+/**
+ * The element to read: <main> or <article> when it holds the page's text (at least a fifth of it), else <body>.
+ * An empty <main> (a layout shell, or a page whose article sits beside it) must not hide the whole page.
+ */
+function readingRoot(dom: Document): Element | null {
+  const body = dom.body;
+  if (!body) return null;
+  const total = clean(body.textContent || '').length;
+  for (const sel of ['main', 'article']) {
+    const el = dom.querySelector(sel);
+    if (el && total > 0 && clean(el.textContent || '').length >= total * 0.2) return el;
+  }
+  return body;
+}
 
 /** Splits a page into heading-led sections of plain-text paragraphs. */
 export function parseHtmlSections(html: string): ParsedHtml {
-  const dom = new DOMParser().parseFromString(html, 'text/html');
-  dom.querySelectorAll(DROP_SELECTOR).forEach((el) => el.remove());
+  const strict = parseWith(html, DROP_SELECTOR);
+  if (strict.sections.length > 0) return strict;
+  return parseWith(html, MINIMAL_DROP_SELECTOR);
+}
 
-  const root = dom.querySelector('main') || dom.querySelector('article') || dom.body;
+function parseWith(html: string, dropSelector: string): ParsedHtml {
+  const dom = new DOMParser().parseFromString(html, 'text/html');
+  dom.querySelectorAll(dropSelector).forEach((el) => el.remove());
+
+  const root = readingRoot(dom);
   const sections: HtmlSection[] = [{ paragraphs: [] }];
   let inline = '';
 

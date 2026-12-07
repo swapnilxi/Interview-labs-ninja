@@ -9,6 +9,32 @@ import { normalizeFormat } from '../../utils/formats';
 import PdfPages from './PdfPages';
 import SandboxedHtml from './SandboxedHtml';
 
+/** Raw HTML in Markdown (README-style `<p align="center">`, `<details>`, `<br>`) is never rendered as HTML, and showing
+ *  it as literal tags read as noise: keep the text inside the tags and drop the tags (what the swipe cards do too). */
+type MdNode = { type: string; value?: string; children?: MdNode[] };
+function remarkHtmlAsText() {
+  const strip = (v: string) =>
+    v
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .trim();
+  const walk = (node: MdNode, root: boolean) => {
+    if (!node.children) return;
+    node.children = node.children.flatMap((child): MdNode[] => {
+      if (child.type !== 'html') {
+        walk(child, false);
+        return [child];
+      }
+      const text = strip(child.value || '');
+      if (!text) return [];
+      const leaf: MdNode = { type: 'text', value: text };
+      return [root ? { type: 'paragraph', children: [leaf] } : leaf];
+    });
+  };
+  return (tree: MdNode) => walk(tree, true);
+}
+
 /**
  * The Read view: the document as it was written, not its source.
  *   pdf → its real pages; docx / html → the page in a sandboxed frame; md → rendered Markdown (raw HTML ignored);
@@ -90,7 +116,7 @@ export default function RenderedView({
       ) : (
         <article className="rd-prose mx-auto max-w-[70ch]">
           <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
+            remarkPlugins={[remarkGfm, remarkHtmlAsText]}
             components={{
               a: ({ node: _node, ...props }) => (
                 <a {...props} target="_blank" rel="noopener noreferrer" />

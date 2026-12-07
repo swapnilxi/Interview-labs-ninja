@@ -67,9 +67,8 @@ export default function OnDemandSection({
     <div className="reading-card overflow-hidden rounded-xl p-0 transition-smooth group/section">
       {/* ── Header ── (flat: a hairline under it once there is content, no band and no gradient) */}
       <div
-        className={`flex items-center justify-between gap-x-4 gap-y-2 px-[1.25rem] sm:px-[1.5rem] max-sm:flex-wrap py-[1rem] transition-colors ${
-          isGenerated && !collapsed ? 'border-b' : ''
-        }`}
+        className={`flex items-center justify-between gap-x-4 gap-y-2 px-[1.25rem] sm:px-[1.5rem] max-sm:flex-wrap py-[1rem] transition-colors ${isGenerated && !collapsed ? 'border-b' : ''
+          }`}
       >
         <div className="flex items-center gap-3.5 min-w-0">
           {/* Icon + title */}
@@ -115,11 +114,10 @@ export default function OnDemandSection({
               onClick={onOpenPromptSettings}
               title="Edit section prompt, add-ons & context"
               aria-label="Edit section prompt and configuration"
-              className={`todo-focus relative p-1.5 rounded-lg transition-all ${
-                customised
-                  ? 'lab-tint lab-ink hover:mix-bg-primary/[0.18]'
-                  : 'text-muted-foreground opacity-60 group-hover/section:opacity-100 focus-visible:opacity-100 hover:text-foreground hover:mix-bg-foreground/[0.06]'
-              }`}
+              className={`todo-focus relative p-1.5 rounded-lg transition-all ${customised
+                ? 'lab-tint lab-ink hover:mix-bg-primary/[0.18]'
+                : 'text-muted-foreground opacity-60 group-hover/section:opacity-100 focus-visible:opacity-100 hover:text-foreground hover:mix-bg-foreground/[0.06]'
+                }`}
             >
               <Icon name="AdjustmentsHorizontalIcon" size={15} />
               {customised && (
@@ -134,11 +132,10 @@ export default function OnDemandSection({
               title="Add context"
               aria-label="Add context to this section"
               aria-expanded={contextOpen}
-              className={`todo-focus relative p-1.5 rounded-lg transition-all ${
-                contextOpen || savedContext
-                  ? 'lab-tint lab-ink'
-                  : 'text-muted-foreground opacity-60 group-hover/section:opacity-100 focus-visible:opacity-100 hover:text-foreground hover:mix-bg-foreground/[0.06]'
-              }`}
+              className={`todo-focus relative p-1.5 rounded-lg transition-all ${contextOpen || savedContext
+                ? 'lab-tint lab-ink'
+                : 'text-muted-foreground opacity-60 group-hover/section:opacity-100 focus-visible:opacity-100 hover:text-foreground hover:mix-bg-foreground/[0.06]'
+                }`}
             >
               <Icon name="PencilIcon" size={14} />
               {savedContext && (

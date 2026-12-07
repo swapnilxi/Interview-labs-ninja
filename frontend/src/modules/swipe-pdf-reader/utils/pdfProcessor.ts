@@ -150,6 +150,22 @@ function normalizeWhitespace(input: string): string {
     .trim();
 }
 
+/** The same for text that was written, not laid out (HTML, Word, Markdown, text, notes): keeps each line's leading
+ *  indentation, so code blocks and indented lists read as written on the cards. */
+function normalizeWrittenWhitespace(input: string): string {
+  return input
+    .split('\u0000')
+    .join('')
+    .replace(/\u00AD|\u200B|\u200C|\u200D|\uFEFF/g, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, '    ')
+    .replace(/(\S)[^\S\n]+/g, '$1 ')
+    .replace(/[^\S\n]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\s*\n/, '')
+    .trimEnd();
+}
+
 /**
  * Rebuild a page's text from pdf.js text items.
  *
@@ -392,12 +408,13 @@ export function processDocumentChunks(
     const pageText =
       sourceType === 'pdf'
         ? mergeWrappedLines(normalizeWhitespace(pageItem.text))
-        : normalizeWhitespace(pageItem.text);
+        : normalizeWrittenWhitespace(pageItem.text);
     if (!pageText) continue;
 
     const rawParagraphs = pageText
-      .split(/\n\s*\n+/)
-      .map((p) => p.trim())
+      .split(/\n[^\S\n]*\n+/)
+      .map((p) => p.replace(/^\n+|\s+$/g, ''))
+      .filter((p) => p.trim())
       .filter(Boolean);
 
     const paragraphs: string[] = [];
@@ -539,7 +556,7 @@ function createChunkObject(params: {
     pageNumber: params.pageNumber,
     title,
     content: cleanContent,
-    keyTakeaway: `Key point from chunk ${params.chunkIndex}`,
+    // No keyTakeaway: a made-up one ("Key point from chunk 3") read as content on every card.
     highlightTerms: uniqueTerms,
   };
 }

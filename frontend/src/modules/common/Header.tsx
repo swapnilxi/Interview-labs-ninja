@@ -308,8 +308,8 @@ export default function Header() {
   return (
     <>
       <header className={`app-header transition-[left] duration-200 ${sidebarMode === 'icon-only' ? 'md:left-[calc(60px+var(--safe-left))]' : 'left-0'}`}>
-        <nav className="h-[60px] px-4 sm:px-[1.5rem] xl:px-8 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-3">
+        <nav className="h-[60px] px-3 sm:px-[1.5rem] xl:px-8 flex items-center justify-between gap-1.5 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             {/* Mobile hamburger (left of logo) — complements the bottom tab bar's More button. */}
             <button
               type="button"
@@ -338,11 +338,11 @@ export default function Header() {
 
             <Link
               href="/journey"
-              className="flex items-center gap-2.5 transition-smooth hover:opacity-85 active:opacity-70"
+              className="flex shrink-0 items-center gap-2 transition-smooth hover:opacity-85 active:opacity-70 sm:gap-2.5"
               aria-label="Lab-Ninja home"
             >
               <BrandMark size={30} className="md:h-[34px] md:w-[34px]" />
-              <span className="font-heading whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em] text-foreground md:text-xl">
+              <span className="font-heading hidden whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em] text-foreground min-[360px]:inline md:text-xl">
                 Lab-Ninja
               </span>
             </Link>
@@ -390,15 +390,15 @@ export default function Header() {
             <AuthStatus />
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 lg:hidden">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
             <Link
               href="/journey"
-              className={`app-nav-link !px-2.5 !py-1.5 text-xs ${isActivePath('/journey') ? 'app-nav-link-active' : ''}`}
+              className={`app-nav-link shrink-0 !px-2.5 !py-1.5 text-xs ${isActivePath('/journey') ? 'app-nav-link-active' : ''}`}
               aria-label="My Journey"
             >
               <Icon name="MapIcon" size={16} variant={isActivePath('/journey') ? 'solid' : 'outline'} />
+              {/* Phones: icon only, so the bar fits a 320 px screen next to the menu button. */}
               <span className="hidden sm:inline">My Journey</span>
-              <span className="sm:hidden">Journey</span>
             </Link>
             <button
               type="button"

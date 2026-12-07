@@ -55,11 +55,16 @@ function mdInline(line: string): string {
 export function parseMarkdownSections(md: string): { title?: string; sections: HtmlSection[] } {
   const sections: HtmlSection[] = [{ paragraphs: [] }];
   let paragraph: string[] = [];
+  let paragraphIsTable = false;
   let fence: string[] | null = null;
   const flush = () => {
-    const text = paragraph.join(' ').replace(/\s+/g, ' ').trim();
-    if (text) sections[sections.length - 1].paragraphs.push(text);
+    // A table keeps one row per line; prose lines join into one paragraph.
+    const text = paragraphIsTable
+      ? paragraph.map((r) => r.replace(/\s+/g, ' ').trim()).join('\n')
+      : paragraph.join(' ').replace(/\s+/g, ' ').trim();
+    if (text.trim()) sections[sections.length - 1].paragraphs.push(text);
     paragraph = [];
+    paragraphIsTable = false;
   };
   for (const raw of md.replace(/\r\n?/g, '\n').split('\n')) {
     if (fence) {
@@ -94,6 +99,9 @@ export function parseMarkdownSections(md: string): { title?: string; sections: H
       flush();
       continue;
     }
+    const isTableRow = /^\s*\|.*\|\s*$/.test(raw);
+    if (paragraph.length && isTableRow !== paragraphIsTable) flush();
+    paragraphIsTable = isTableRow;
     const line = raw.replace(/^\s*>\s?/, '').replace(/^\s*\|(.*)\|\s*$/, (_m, cells) =>
       cells
         .split('|')
@@ -126,7 +134,7 @@ async function importPdf(
         `Reading page ${page} of ${total}…`
       )
     );
-    const doc = processDocumentChunks(newId('pdf'), file.name, 'pdf', result.pageTexts);
+    const doc = processDocumentChunks(newId('pdf'), stripExt(file.name), 'pdf', result.pageTexts);
     return { doc, blob: file, format: 'pdf' };
   } catch (err) {
     if (err instanceof PdfExtractionError) {
@@ -162,13 +170,53 @@ async function importDocx(
     );
   }
   onProgress?.(80, 'Making cards…');
-  const doc = processHtmlDocument(newId('docx'), html, stripExt(file.name), 'docx');
+  let doc: PdfDocument;
+  try {
+    doc = processHtmlDocument(newId('docx'), html, stripExt(file.name), 'docx');
+  } catch {
+    throw new ImportFileError('No readable text was found in this Word file.');
+  }
   return { doc, blob: new Blob([html], { type: 'text/html' }), format: 'docx' };
 }
 
+/**
+ * A saved page's bytes as text, in the page's own encoding: a byte-order mark, else a <meta charset> (or http-equiv
+ * Content-Type) in its first 4 KB, else UTF-8, and windows-1252 when the bytes are not valid UTF-8 (pages saved by
+ * older tools). `file.text()` always assumed UTF-8, so "Café" in a windows-1252 page read as "Caf\uFFFD".
+ */
+export function decodeHtmlBytes(bytes: Uint8Array): string {
+  const decode = (label: string, fatal = false) => new TextDecoder(label, { fatal }).decode(bytes);
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return decode('utf-8');
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return decode('utf-16le');
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return decode('utf-16be');
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+  const declared = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(head)?.[1]?.toLowerCase();
+  if (declared && !/^utf-?8$/.test(declared)) {
+    try {
+      return decode(declared);
+    } catch {
+      /* an unknown label: fall through */
+    }
+  }
+  try {
+    return decode('utf-8', true);
+  } catch {
+    return decode('windows-1252');
+  }
+}
+
 async function importHtml(file: File): Promise<ImportedFile> {
-  const html = await file.text();
-  const doc = processHtmlDocument(newId('html'), html, stripExt(file.name), 'html');
+  const html = decodeHtmlBytes(new Uint8Array(await file.arrayBuffer()));
+  let doc: PdfDocument;
+  try {
+    doc = processHtmlDocument(newId('html'), html, stripExt(file.name), 'html');
+  } catch {
+    throw new ImportFileError(
+      /<script[\s>]/i.test(html)
+        ? 'This page has no text of its own: a script builds it in the browser. Open it in your browser and save it with Print > Save as PDF, then open that PDF.'
+        : 'No readable text was found in this page.'
+    );
+  }
   return { doc, blob: new Blob([html], { type: 'text/html' }), format: 'html' };
 }
 
@@ -179,7 +227,13 @@ export function markdownDocument(id: string, md: string, fallbackTitle: string):
 
 async function importMd(file: File): Promise<ImportedFile> {
   const md = await file.text();
-  const doc = markdownDocument(newId('md'), md, stripExt(file.name));
+  if (!md.trim()) throw new ImportFileError('This file is empty.');
+  let doc: PdfDocument;
+  try {
+    doc = markdownDocument(newId('md'), md, stripExt(file.name));
+  } catch {
+    throw new ImportFileError('No readable text was found in this file.');
+  }
   return { doc, blob: new Blob([md], { type: 'text/markdown' }), format: 'md' };
 }
 
@@ -196,7 +250,7 @@ export function textDocument(
 async function importTxt(file: File): Promise<ImportedFile> {
   const text = await file.text();
   if (!text.trim()) throw new ImportFileError('This file is empty.');
-  const doc = textDocument(newId('txt'), text, file.name, 'txt');
+  const doc = textDocument(newId('txt'), text, stripExt(file.name), 'txt');
   return { doc, blob: new Blob([text], { type: 'text/plain' }), format: 'txt' };
 }
 

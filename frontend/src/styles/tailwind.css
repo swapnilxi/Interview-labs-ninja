@@ -537,7 +537,8 @@
     white-space: nowrap;
   }
 
-  @media (max-width: 1535px) {
+  /* Desktop row only (lg+): below lg the phone/tablet Journey link is icon-only on phones and needs its icon. */
+  @media (min-width: 1024px) and (max-width: 1535px) {
     .app-header nav > div > a.app-nav-link > svg {
       display: none;
     }

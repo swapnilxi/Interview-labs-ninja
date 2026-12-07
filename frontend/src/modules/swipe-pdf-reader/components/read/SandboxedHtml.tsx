@@ -41,7 +41,9 @@ function docxStyles(): string {
     blockquote { border-left: 3px solid ${border}; padding-left: 1em; color: ${muted}; }`;
 }
 
-function wrap(html: string, kind: 'html' | 'docx'): string {
+function wrap(source: string, kind: 'html' | 'docx'): string {
+  // Scripts never run here (sandbox + CSP); removing them also spares the console one "Blocked script" error each.
+  const html = source.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '');
   const head =
     `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank">` +

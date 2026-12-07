@@ -63,7 +63,8 @@ export default function PdfChunkCardItem({
         </div>
 
         {/* Key Takeaway Box */}
-        {chunk.keyTakeaway && (
+        {/* Documents imported before 2026-12-07 carry a placeholder ("Key point from chunk 3"): not a takeaway. */}
+        {chunk.keyTakeaway && !/^Key point from chunk \d+$/.test(chunk.keyTakeaway) && (
           <div className="p-3.5 rounded-2xl mix-bg-muted/50 border mix-border-border/80 mt-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold lab-ink mb-1">
               <Icon name="LightBulbIcon" size={14} />

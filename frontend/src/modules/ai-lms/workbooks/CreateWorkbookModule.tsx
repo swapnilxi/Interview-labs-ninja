@@ -20,6 +20,14 @@ interface SourceFile {
   words: number;
 }
 
+interface FailedFile {
+  key: number;
+  file: File;
+  name: string;
+  reason: string;
+  canRetry: boolean;
+}
+
 const countWords = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
 
 /** Why a file can't be read, before it is sent anywhere; null when it may be uploaded. */
@@ -50,7 +58,8 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
   const [pasted, setPasted] = useState('');
   const [visibility, setVisibility] = useState<WorkbookVisibility>('private');
   const [uploading, setUploading] = useState<Array<{ key: number; name: string }>>([]);
-  const [fileErrors, setFileErrors] = useState<string[]>([]);
+  const [failedFiles, setFailedFiles] = useState<FailedFile[]>([]);
+  const [allowPartialSave, setAllowPartialSave] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,32 +91,31 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
   const sourceChars = Array.from(sourceText).length;
   const sourceWords = countWords(sourceText);
   const overLimit = sourceChars > WORKBOOK_LIMITS.source;
+  const dirty =
+    Boolean(title.trim() || description.trim() || instructions.trim() || pasted.trim()) ||
+    files.length > 0 ||
+    uploading.length > 0;
 
-  const addFiles = async (list: FileList | File[]) => {
-    const picked = Array.from(list);
-    const problems: string[] = [];
-    const accepted = picked.filter((file) => {
-      const why = refuseFile(file);
-      if (why) problems.push(why);
-      return !why;
-    });
-    setFileErrors(problems);
-    if (!title.trim() && accepted[0])
-      setTitle(
-        accepted[0].name
-          .replace(/\.[^.]+$/, '')
-          .replace(/[_-]+/g, ' ')
-          .slice(0, WORKBOOK_LIMITS.title)
-      );
-    const queue = accepted.map((file) => ({ file, key: nextUploadKey.current++ }));
-    setUploading((current) => [...current, ...queue.map(({ key, file }) => ({ key, name: file.name }))]);
-    for (const { file, key } of queue) {
-      try {
-        const result = await lmsService.uploadSourceFile(file);
-        const text = (result.text || '').trim();
-        if (!text)
-          throw new Error(`${file.name}: no text could be read. A scanned PDF needs OCR first.`);
-        setFiles((current) => [
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (submitting.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+
+  const uploadOne = async (file: File, key: number) => {
+    setUploading((current) => [...current, { key, name: file.name }]);
+    try {
+      const result = await lmsService.uploadSourceFile(file);
+      const text = (result.text || '').trim();
+      if (!text)
+        throw new Error(`${file.name}: no text could be read. A scanned PDF needs OCR first.`);
+      setFiles((current) =>
+        [
           ...current,
           {
             key,
@@ -115,17 +123,60 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
             text,
             words: countWords(text),
           },
-        ].sort((first, second) => first.key - second.key));
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Upload failed.';
-        setFileErrors((current) => [
-          ...current,
-          message.startsWith(file.name) ? message : `${file.name}: ${message}`,
-        ]);
-      } finally {
-        setUploading((current) => current.filter((upload) => upload.key !== key));
+        ].sort((first, second) => first.key - second.key)
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Upload failed.';
+      const reason = message.startsWith(file.name) ? message : `${file.name}: ${message}`;
+      setFailedFiles((current) =>
+        [...current.filter((f) => f.key !== key), { key, file, name: file.name, reason, canRetry: true }].sort(
+          (a, b) => a.key - b.key
+        )
+      );
+      setAllowPartialSave(false);
+    } finally {
+      setUploading((current) => current.filter((upload) => upload.key !== key));
+    }
+  };
+
+  const addFiles = async (list: FileList | File[]) => {
+    const picked = Array.from(list);
+    const rejected: FailedFile[] = [];
+    const queue: Array<{ file: File; key: number }> = [];
+
+    for (const file of picked) {
+      const key = nextUploadKey.current++;
+      const why = refuseFile(file);
+      if (why) {
+        rejected.push({ key, file, name: file.name, reason: why, canRetry: false });
+      } else {
+        queue.push({ file, key });
       }
     }
+
+    if (rejected.length > 0) {
+      setFailedFiles((current) => [...current, ...rejected].sort((a, b) => a.key - b.key));
+      setAllowPartialSave(false);
+    }
+    if (!title.trim() && queue[0])
+      setTitle(
+        queue[0].file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[_-]+/g, ' ')
+          .slice(0, WORKBOOK_LIMITS.title)
+      );
+    for (const { file, key } of queue) {
+      await uploadOne(file, key);
+    }
+  };
+
+  const retryFailed = async (item: FailedFile) => {
+    setFailedFiles((current) => current.filter((f) => f.key !== item.key));
+    await uploadOne(item.file, item.key);
+  };
+
+  const dismissFailed = (key: number) => {
+    setFailedFiles((current) => current.filter((f) => f.key !== key));
   };
 
   const onDrop = (event: DragEvent<HTMLLabelElement>) => {
@@ -139,6 +190,7 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
     sourceText.length > 0 &&
     !overLimit &&
     uploading.length === 0 &&
+    (failedFiles.length === 0 || allowPartialSave) &&
     !saving;
 
   const submit = async (event: FormEvent) => {
@@ -364,12 +416,52 @@ export default function CreateWorkbookModule({ classSlug }: { classSlug: string 
             </p>
           )}
 
-          {fileErrors.length > 0 && (
-            <ul className="space-y-1 text-sm text-destructive" role="alert">
-              {fileErrors.map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-            </ul>
+          {failedFiles.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-3" role="alert">
+              <p className="text-xs font-semibold text-destructive">
+                {failedFiles.length} {failedFiles.length === 1 ? 'file' : 'files'} failed to read and will be left out unless retried or removed:
+              </p>
+              <ul className="space-y-1.5">
+                {failedFiles.map((item) => (
+                  <li
+                    key={item.key}
+                    className="flex flex-wrap items-center justify-between gap-2 text-xs text-destructive"
+                  >
+                    <span className="min-w-0 flex-1 break-words">{item.reason}</span>
+                    <div className="flex items-center gap-1.5">
+                      {item.canRetry && (
+                        <button
+                          type="button"
+                          className="wb-btn wb-btn-sm"
+                          onClick={() => void retryFailed(item)}
+                        >
+                          Retry
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="wb-btn wb-btn-sm"
+                        onClick={() => dismissFailed(item.key)}
+                        aria-label={`Remove ${item.name}`}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {sourceText.length > 0 && (
+                <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs font-medium text-foreground">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-primary"
+                    checked={allowPartialSave}
+                    onChange={(e) => setAllowPartialSave(e.target.checked)}
+                  />
+                  <span>Save draft anyway without these failed files</span>
+                </label>
+              )}
+            </div>
           )}
 
           <p

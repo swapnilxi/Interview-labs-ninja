@@ -1560,6 +1560,9 @@ async function handleSearchImpl(req: NextRequest): Promise<NextResponse> {
 // Upload Source Document
 // ─────────────────────────────────────────────────────────────────────────────
 
+const MAX_SOURCE_UPLOAD_BYTES = 25 * 1024 * 1024;
+const ALLOWED_SOURCE_EXTENSIONS = new Set(['.pdf', '.txt', '.md', '.json', '.csv', '.docx']);
+
 async function handleUploadSourceImpl(req: Request): Promise<NextResponse> {
   try {
     const auth = requireUserId(req);
@@ -1569,9 +1572,33 @@ async function handleUploadSourceImpl(req: Request): Promise<NextResponse> {
     if (!file) {
       return NextResponse.json({ detail: 'No file uploaded' }, { status: 400 });
     }
+    if (!file.name) {
+      return NextResponse.json({ detail: 'No filename provided.' }, { status: 400 });
+    }
+
+    const fname = file.name.toLowerCase();
+    const dot = fname.lastIndexOf('.');
+    const ext = dot >= 0 ? fname.slice(dot) : '';
+    if (!ALLOWED_SOURCE_EXTENSIONS.has(ext)) {
+      return NextResponse.json(
+        {
+          detail: `Unsupported file type '${ext}'. Please upload a .pdf, .txt, .md, or .docx file.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (file.size === 0) {
+      return NextResponse.json({ detail: 'Uploaded file is empty.' }, { status: 400 });
+    }
+    if (file.size > MAX_SOURCE_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { detail: 'File is larger than 25 MB. Split it, or paste the chapters you need.' },
+        { status: 413 }
+      );
+    }
 
     let text = '';
-    const fname = file.name.toLowerCase();
 
     if (fname.endsWith('.pdf') || file.type === 'application/pdf') {
       try {

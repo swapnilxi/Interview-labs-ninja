@@ -1699,6 +1699,10 @@ async def search_endpoint(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
 # Source File Upload Extraction
 # ─────────────────────────────────────────────────────────────────────────────
 
+MAX_SOURCE_UPLOAD_BYTES = 25 * 1024 * 1024
+ALLOWED_SOURCE_EXTENSIONS = {".pdf", ".txt", ".md", ".json", ".csv", ".docx"}
+
+
 @router.post("/upload-source")
 async def upload_source_file(file: UploadFile = File(...)) -> Dict[str, Any]:
     """Extract clean text content from an uploaded document (PDF, TXT, MD, DOCX)."""
@@ -1706,7 +1710,24 @@ async def upload_source_file(file: UploadFile = File(...)) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="No filename provided.")
 
     ext = os.path.splitext(file.filename)[1].lower()
-    file_bytes = await file.read()
+    if ext not in ALLOWED_SOURCE_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type '{ext}'. Please upload a .pdf, .txt, .md, or .docx file.",
+        )
+
+    if file.size is not None and file.size > MAX_SOURCE_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="File is larger than 25 MB. Split it, or paste the chapters you need.",
+        )
+
+    file_bytes = await file.read(MAX_SOURCE_UPLOAD_BYTES + 1)
+    if len(file_bytes) > MAX_SOURCE_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="File is larger than 25 MB. Split it, or paste the chapters you need.",
+        )
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 

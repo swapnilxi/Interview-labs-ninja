@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { toast } from '@/lib/ui/toast';
+import ConfirmHost from '@/components/ui/ConfirmHost';
 import type { PdfDocument } from './types';
 import DocumentScreen from './components/DocumentScreen';
 import ReaderLibrary, { type StorageChoice } from './components/library/ReaderLibrary';
@@ -24,7 +25,17 @@ import { readerCloudService } from './utils/readerAiService';
  *   ?doc=<id>[&mode=…]          one document: read (default) | swipe (&card=) | workbook (&wb=, &chapter=)
  * Files are read on this device (any format); "Cloud" also keeps a copy in the caller's cloud library.
  */
+/** The app's own confirm dialog (Remove a document, a workbook…); without it `confirmDialog` falls back to the browser's. */
 export default function SwipePdfReaderModule() {
+  return (
+    <>
+      <SwipeReaderScreens />
+      <ConfirmHost />
+    </>
+  );
+}
+
+function SwipeReaderScreens() {
   const { get, update } = useUrlState();
   const docId = get('doc');
   const adding = get('add') === 'paste';

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { confirmDialog } from '@/lib/ui/confirm';
@@ -17,6 +17,7 @@ import {
 import type { LibraryItem } from '../../utils/library';
 import * as readerDb from '../../utils/readerDb';
 import { readerCloudService } from '../../utils/readerAiService';
+import { forgetThumb, getThumb, type Thumb } from '../../utils/thumbnails';
 import LocalFolder from './LocalFolder';
 
 export type StorageChoice = 'device' | 'cloud';
@@ -137,6 +138,7 @@ export default function ReaderLibrary({
       if (item.inCloud && !item.id.startsWith('demo-'))
         await readerCloudService.deleteDocument(item.id);
       if (item.onDevice) await readerDb.deleteDocument(item.id);
+      await forgetThumb(item.id);
       onRefresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not remove it.');
@@ -400,6 +402,49 @@ function RemoveButton({ onRemove, name }: { onRemove: () => void; name: string }
   );
 }
 
+/** A document's cover (first PDF page, or its opening text as a small page), made on demand for files on this device. */
+function useThumb(item: LibraryItem): Thumb | null {
+  const [thumb, setThumb] = useState<Thumb | null>(null);
+  useEffect(() => {
+    if (!item.onDevice) return;
+    let cancelled = false;
+    getThumb(item.id).then((t) => !cancelled && setThumb(t));
+    return () => {
+      cancelled = true;
+    };
+  }, [item.id, item.onDevice]);
+  return thumb;
+}
+
+function Cover({ item, thumb }: { item: LibraryItem; thumb: Thumb | null }) {
+  const meta = FORMAT_META[item.format];
+  if (thumb?.kind === 'image') {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- a local data URL, nothing for next/image to optimise
+      <img src={thumb.data} alt="" className="h-full w-full object-cover object-top" />
+    );
+  }
+  if (thumb?.kind === 'text') {
+    return (
+      <span className="block h-full overflow-hidden bg-white px-3 pt-10 text-left text-neutral-800 [mask-image:linear-gradient(to_bottom,#000_70%,transparent)] dark:bg-neutral-900 dark:text-neutral-200">
+        {thumb.heading && (
+          <span className="mb-1.5 block text-[10px] font-semibold leading-tight">
+            {thumb.heading}
+          </span>
+        )}
+        <span className="block whitespace-pre-line break-words text-[8px] leading-[1.45] opacity-80">
+          {thumb.text}
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className={`flex h-full items-center justify-center ${meta.tone}`}>
+      <Icon name={meta.icon} size={30} />
+    </span>
+  );
+}
+
 function GridItem({
   item,
   onOpen,
@@ -410,38 +455,35 @@ function GridItem({
   onRemove: () => void;
 }) {
   const meta = FORMAT_META[item.format];
+  const thumb = useThumb(item);
   return (
     <div className="group relative flex h-full flex-col">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex aspect-[3/4] w-full flex-col justify-between overflow-hidden rounded-2xl border bg-card p-3 text-left shadow-sm transition-shadow hover:shadow-md"
-      >
-        <span
-          className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.tone}`}
-        >
-          <Icon name={meta.icon} size={12} />
-          {meta.label}
-        </span>
-        <span className="line-clamp-5 break-words text-[15px] font-semibold leading-snug text-foreground">
-          {item.name}
-        </span>
-        <span className="space-y-1.5">
+      <button type="button" onClick={onOpen} className="flex w-full flex-col gap-2 text-left">
+        <span className="relative block aspect-[3/4] w-full overflow-hidden rounded-2xl border bg-card shadow-sm transition-shadow group-hover:shadow-md">
+          <Cover item={item} thumb={thumb} />
+          <span className="absolute left-2 top-2 rounded-full bg-card shadow-sm">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.tone}`}
+            >
+              <Icon name={meta.icon} size={12} />
+              {meta.label}
+            </span>
+          </span>
           {item.progress !== undefined && (
-            <span className="block h-1 overflow-hidden rounded-full bg-muted">
-              <span
-                className="block h-full rounded-full bg-primary"
-                style={{ width: `${item.progress}%` }}
-              />
+            <span className="absolute inset-x-0 bottom-0 block h-1 bg-muted">
+              <span className="block h-full bg-primary" style={{ width: `${item.progress}%` }} />
             </span>
           )}
-          <span className="flex items-center justify-between text-[11px] text-muted-foreground">
-            <Where item={item} />
-            {item.progress !== undefined && <span>{item.progress}%</span>}
-          </span>
+        </span>
+        <span className="line-clamp-3 break-words text-sm font-semibold leading-snug text-foreground">
+          {item.name}
+        </span>
+        <span className="-mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+          <Where item={item} />
+          {item.progress !== undefined && <span>{item.progress}%</span>}
         </span>
       </button>
-      <div className="absolute right-1.5 top-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+      <div className="absolute right-1.5 top-1.5 rounded-full bg-card shadow-sm opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
         <RemoveButton onRemove={onRemove} name={item.name} />
       </div>
     </div>
