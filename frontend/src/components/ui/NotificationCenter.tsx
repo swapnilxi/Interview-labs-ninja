@@ -7,8 +7,10 @@ import Modal from '@/components/ui/Modal';
 import VoiceCapture from '@/modules/ai-todo/capture/VoiceCapture';
 import {
   enableNativeReminders,
+  getDailyPracticeOverlayStatus,
   getNativeReminderStatus,
   isNativeApp,
+  openDailyPracticeOverlaySettings,
   sendDailyPracticeNativeTest,
   sendNativeTestNotification,
   syncDailyPracticeAlarms,
@@ -144,9 +146,24 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
   const [native, setNative] = useState(false);
   const [practiceBusy, setPracticeBusy] = useState(false);
   const [practiceStatus, setPracticeStatus] = useState('');
+  const [overlayStatus, setOverlayStatus] = useState<{ supported: boolean; allowed: boolean } | null>(null);
   useEffect(() => {
     setPermission(browserPermission());
     setNative(isNativeApp());
+    if (!isNativeApp()) return;
+    let live = true;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      void getDailyPracticeOverlayStatus().then((status) => { if (live) setOverlayStatus(status); });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
 
   const setPracticePhone = async (enabled: boolean) => {
@@ -165,7 +182,7 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
         }
         const current = getPrefs();
         if (!current.dailyReminder) return;
-        await syncDailyPracticeAlarms(dailyReminderHour(current.dailyReminderHour));
+        await syncDailyPracticeAlarms(dailyReminderHour(current.dailyReminderHour), Boolean(current.dailyReminderOverlay));
         if (!getPrefs().dailyReminder) {
           await syncDailyPracticeAlarms(null);
           return;
@@ -184,7 +201,7 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
     if (practiceBusy) return;
     setPracticeBusy(true);
     try {
-      const sent = await sendDailyPracticeNativeTest();
+      const sent = await sendDailyPracticeNativeTest(5, Boolean(prefs.dailyReminderOverlay));
       setPracticeStatus(sent ? 'Test scheduled for 5 seconds from now.' : 'Allow LabNinja notifications in Android Settings, then try again.');
     } catch {
       setPracticeStatus('Could not schedule the test notification.');
@@ -200,6 +217,25 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
       else if (status && !status.exactAlarms) setPracticeStatus('Android may delay delivery unless exact alarms are allowed.');
     });
   }, [native, prefs.dailyReminderAndroid]);
+
+  const setPracticeStyle = async (overlay: boolean) => {
+    if (practiceBusy) return;
+    setPracticeBusy(true);
+    setPracticeStatus('');
+    const previous = Boolean(getPrefs().dailyReminderOverlay);
+    setPrefs({ dailyReminderOverlay: overlay });
+    try {
+      const current = getPrefs();
+      if (current.dailyReminder && current.dailyReminderAndroid) {
+        await syncDailyPracticeAlarms(dailyReminderHour(current.dailyReminderHour), overlay);
+      }
+    } catch {
+      setPrefs({ dailyReminderOverlay: previous });
+      setPracticeStatus('Could not update the reminder style. Try again.');
+    } finally {
+      setPracticeBusy(false);
+    }
+  };
 
   const toggleBrowser = async (next: boolean) => {
     if (!next) return setPrefs({ browser: false });
@@ -242,10 +278,30 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
             onChange={(enabled) => void setPracticePhone(enabled)}
             disabled={practiceBusy}
           />
+          {prefs.dailyReminderAndroid && overlayStatus?.supported && (
+            <>
+              <Switch
+                label="Large overlay"
+                hint="Show a dismissible Labs Ninja card over the unlocked screen. Otherwise use a standard notification."
+                checked={Boolean(prefs.dailyReminderOverlay)}
+                onChange={(enabled) => void setPracticeStyle(enabled)}
+                disabled={practiceBusy}
+              />
+              {prefs.dailyReminderOverlay && !overlayStatus.allowed && (
+                <button type="button" className="min-h-11 rounded-lg px-2 text-sm font-semibold text-primary focus-ring"
+                  onClick={() => void openDailyPracticeOverlaySettings().catch(() => setPracticeStatus('In Android Settings, open Special app access → Appear on top → LabNinja.'))}>
+                  Allow Labs Ninja to appear on top
+                </button>
+              )}
+            </>
+          )}
+          {prefs.dailyReminderAndroid && !overlayStatus?.supported && (
+            <p className="text-xs text-muted-foreground">Large overlay requires the updated LabNinja Android app.</p>
+          )}
           {prefs.dailyReminderAndroid && (
             <button type="button" disabled={practiceBusy} onClick={() => void testPracticePhone()}
               className="min-h-11 rounded-lg px-2 text-sm font-semibold text-primary focus-ring">
-              Test Daily Practice notification
+              {prefs.dailyReminderOverlay && overlayStatus?.allowed ? 'Test Daily Practice overlay' : 'Test Daily Practice notification'}
             </button>
           )}
           {practiceStatus && <p className="pb-2 text-xs text-muted-foreground" role="status">{practiceStatus}</p>}

@@ -56,6 +56,8 @@ export interface NotificationPrefs {
   dailyReminder: boolean;
   /** Separately opt in to background Android Daily Practice alerts on this device. */
   dailyReminderAndroid?: boolean;
+  /** Large overlay is off unless deliberately chosen in the Android app. */
+  dailyReminderOverlay?: boolean;
   /** Local hour (0-23) for the Daily Practice reminder. */
   dailyReminderHour: number;
   todoDue: boolean;
@@ -72,6 +74,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   browser: false,
   dailyReminder: true,
   dailyReminderAndroid: false,
+  dailyReminderOverlay: false,
   dailyReminderHour: 9,
   todoDue: true,
   todoReminders: true,

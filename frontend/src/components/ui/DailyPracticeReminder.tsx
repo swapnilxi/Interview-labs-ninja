@@ -110,19 +110,19 @@ export default function DailyPracticeReminder() {
     let syncing = false;
     let requested: string | undefined;
     let stopped = false;
-    let wanted: { hour: number | null; key: string } | undefined;
-    const reconcile = async (hour: number | null, key: string) => {
-      wanted = { hour, key };
+    let wanted: { hour: number | null; key: string; overlay: boolean } | undefined;
+    const reconcile = async (hour: number | null, key: string, overlay: boolean) => {
+      wanted = { hour, key, overlay };
       if (syncing || key === requested || stopped) return;
       syncing = true;
       try {
-        await syncDailyPracticeAlarms(hour);
+        await syncDailyPracticeAlarms(hour, overlay);
         requested = key;
       } catch {
         // Retry on resume or the next timer; don't interrupt the user on another page.
       } finally {
         syncing = false;
-        if (wanted.key !== key) void reconcile(wanted.hour, wanted.key);
+        if (wanted.key !== key) void reconcile(wanted.hour, wanted.key, wanted.overlay);
       }
     };
     const check = () => {
@@ -134,9 +134,11 @@ export default function DailyPracticeReminder() {
       const device = native && Boolean(token && prefs.dailyReminder && prefs.dailyReminderAndroid);
       if (native) {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const overlay = device && Boolean(prefs.dailyReminderOverlay);
         void reconcile(
           device ? hour : null,
-          device ? [date, hour, tz, now.getTimezoneOffset()].join('|') : 'off'
+          device ? [date, hour, tz, now.getTimezoneOffset(), overlay].join('|') : 'off',
+          overlay
         );
       }
 
