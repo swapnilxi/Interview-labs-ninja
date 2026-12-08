@@ -70,7 +70,7 @@ export default function WikiIndex({
         <LabProgressSummary lab="dsa" topicIds={topics.map((t) => t.id)} noun="questions" />
       </WikiHero>
 
-      {/* ── View switch: by pattern / by week (same screen, so `replace`) ── */}
+      {/* ── View switch: by pattern / My Plan (same screen, so `replace`) ── */}
       <div
         role="group"
         aria-label="Wiki view"
@@ -87,7 +87,7 @@ export default function WikiIndex({
             className="todo-segment"
           >
             <Icon name={v === 'week' ? 'CalendarDaysIcon' : 'Squares2X2Icon'} size={14} />
-            {v === 'week' ? 'By week' : 'By pattern'}
+            {v === 'week' ? 'My Plan' : 'By pattern'}
           </button>
         ))}
       </div>

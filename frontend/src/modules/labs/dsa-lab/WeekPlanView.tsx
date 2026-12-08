@@ -4,17 +4,18 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import Icon from '@/components/ui/AppIcon';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { toast } from '@/lib/ui/toast';
-import { DoneMark } from '@/modules/labs/common/LabProgressUi';
-import { useLabProgress } from '@/modules/labs/common/useLabProgress';
+import { useLabProgress, type LabProgressApi } from '@/modules/labs/common/useLabProgress';
 import { sendDsaPlanNativeTest, syncDsaPlanNotification } from '@/lib/reminders/nativeReminders';
 import AutoOrganizerWizard from './AutoOrganizerWizard';
 import PlanProfileMenu from './PlanProfileMenu';
+import AddQuestionDialog from './plan/AddQuestionDialog';
 import type { DSATopic } from './types';
 import { DifficultyTag, LcTag } from './ui';
 import { useSettledSelect } from './useSettledSelect';
 import type { WeekPlanApi } from './useWeekPlan';
 import {
   WEEK_CAP,
+  MAX_WEEKS,
   blockCount,
   blockLabel,
   blockWeeks,
@@ -53,6 +54,8 @@ const WEEK_SCROLL_MARGIN = 'scroll-mt-[7.5rem] md:scroll-mt-[4.5rem]';
 /** Content-pane widths (px) at which the sticky toolbar sheds its button labels, then its plan menu. */
 const TOOLBAR_LABELS_MIN = 640;
 const TOOLBAR_MENU_MIN = 480;
+const CHECKLIST_FILTERS = { all: 'All', remaining: 'To do', done: 'Done' } as const;
+type ChecklistFilter = keyof typeof CHECKLIST_FILTERS;
 
 /** "Week 3 (5/7)" options for every week (a full week can't be picked unless it is the question's own), then "Not in a week". */
 function WeekSelect({
@@ -85,7 +88,7 @@ function WeekSelect({
           </option>
         );
       })}
-      <option value={0}>Not in a week</option>
+      <option value={0}>{week === null ? 'Not in a week' : 'Remove from plan'}</option>
     </select>
   );
 }
@@ -100,6 +103,7 @@ function QuestionRow({
   onOpen,
   onMove,
   onSkipDay,
+  progress,
 }: {
   topic: DSATopic;
   week: number | null;
@@ -109,15 +113,32 @@ function QuestionRow({
   onOpen: (id: string) => void;
   onMove: (topic: DSATopic, week: number | null, from: HTMLElement) => void;
   onSkipDay?: (dateKey: string) => void;
+  progress?: LabProgressApi;
 }) {
+  const checked = progress?.isDone(topic.id) ?? false;
+  const pending = progress?.isPending(topic.id) ?? false;
+  const saveError = progress?.errorFor(topic.id);
   const isToday = !!scheduledDate && scheduledDate === todayKey;
   return (
     <li className="todo-row flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 py-2.5">
-      <div className="min-w-0 flex-1 basis-[11rem]">
+      {progress && (
+        <label className="todo-focus -ml-1 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:mix-bg-foreground/[0.06] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+          <input
+            type="checkbox"
+            aria-label={`Complete ${topic.name}`}
+            aria-busy={pending}
+            checked={checked}
+            disabled={!progress.loaded || progress.loadFailed || pending}
+            onChange={() => void progress.toggle(topic.id)}
+            className="h-[18px] w-[18px] cursor-pointer accent-primary disabled:cursor-default"
+          />
+        </label>
+      )}
+      <div className="min-w-0 flex-1 basis-[9.5rem]">
         <button
           type="button"
           onClick={() => onOpen(topic.id)}
-          className="todo-focus dsa-heading block max-w-full break-words rounded text-left text-sm font-medium leading-snug text-foreground transition-colors hover:lab-ink"
+          className={`todo-focus dsa-heading block max-w-full break-words rounded text-left text-sm font-medium leading-snug transition-colors hover:lab-ink ${checked ? 'text-muted-foreground line-through' : 'text-foreground'}`}
         >
           {topic.name}
         </button>
@@ -151,9 +172,9 @@ function QuestionRow({
           </button>
         )}
         <DifficultyTag difficulty={topic.difficulty} />
-        <DoneMark lab="dsa" topicId={topic.id} />
         <WeekSelect topic={topic} week={week} counts={counts} onMove={onMove} />
       </div>
+      {saveError && <p role="alert" className="basis-full px-2 text-xs text-error">{saveError}</p>}
     </li>
   );
 }
@@ -231,8 +252,8 @@ function PlanActions({
   const showMenu = !compact || paneWidth === 0 || paneWidth >= TOOLBAR_MENU_MIN;
   return (
     <div className={`flex items-center gap-2 ${compact ? 'ml-auto flex-shrink-0' : 'flex-wrap'}`}>
-      <div className={showMenu ? undefined : 'hidden'}>
-        <PlanProfileMenu weekPlan={weekPlan} compact suspended={hidden} />
+      <div className={showMenu ? 'flex flex-wrap items-center gap-2' : 'hidden'}>
+        <PlanProfileMenu weekPlan={weekPlan} compact suspended={hidden} showNewButton={!compact} />
       </div>
       <JumpSelect weeks={weeks} sprint={sprintWeeks} counts={counts} onJump={onJump} />
       <button
@@ -266,12 +287,16 @@ function WeekCard({
   count,
   counts,
   doneCount,
+  filter,
+  progress,
   canFill,
   questionDates,
   todayKey,
   onOpen,
   onMove,
   onFill,
+  onAdd,
+  canEdit,
   onOrganize,
   onSkipDay,
 }: {
@@ -281,15 +306,28 @@ function WeekCard({
   count: number;
   counts: number[];
   doneCount: number;
+  filter: ChecklistFilter;
+  progress: LabProgressApi;
   canFill: boolean;
   questionDates?: Map<string, string>;
   todayKey?: string;
   onOpen: (id: string) => void;
   onMove: (topic: DSATopic, week: number | null, from: HTMLElement) => void;
   onFill: (week: number) => void;
+  onAdd: (week: number) => void;
+  canEdit: boolean;
   onOrganize: () => void;
   onSkipDay?: (dateKey: string) => void;
 }) {
+  const visibleQuestions =
+    filter === 'all'
+      ? questions
+      : questions.filter((question) => {
+          const done = progress.isDone(question.id);
+          // Keep the row visible until the server confirms the change, in case it rolls back.
+          const confirmed = progress.isPending(question.id) ? !done : done;
+          return confirmed === (filter === 'done');
+        });
   const full = count >= WEEK_CAP; // a full week is the goal, so it gets no warning colour
   const focus = label || weekTheme(questions.map((q) => q.category));
   const firstDate = questions.length ? questionDates?.get(questions[0].id) : undefined;
@@ -338,9 +376,9 @@ function WeekCard({
               style={{ width: `${Math.min(100, (count / WEEK_CAP) * 100)}%` }}
             />
           </div>
-          {doneCount > 0 && (
-            <span className="flex-shrink-0 text-xs font-medium tabular-nums text-success">
-              {doneCount} done
+          {questions.length > 0 && (
+            <span className="flex-shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+              {doneCount}/{questions.length} complete
             </span>
           )}
         </div>
@@ -370,9 +408,13 @@ function WeekCard({
             )}
           </div>
         </div>
+      ) : visibleQuestions.length === 0 ? (
+        <p className="px-4 pb-4 text-sm text-muted-foreground">
+          {filter === 'done' ? 'No completed questions yet.' : 'All questions in this week are complete.'}
+        </p>
       ) : (
         <ul className="px-1.5 pb-1.5">
-          {questions.map((t) => (
+          {visibleQuestions.map((t) => (
             <QuestionRow
               key={t.id}
               topic={t}
@@ -383,9 +425,24 @@ function WeekCard({
               onOpen={onOpen}
               onMove={onMove}
               onSkipDay={onSkipDay}
+              progress={progress}
             />
           ))}
         </ul>
+      )}
+      {!full && (
+        <div className="px-4 pb-3">
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => onAdd(week)}
+            aria-label={`Add questions to Week ${week}`}
+            className="todo-btn todo-btn-quiet h-8"
+          >
+            <Icon name="PlusIcon" size={14} />
+            Add questions
+          </button>
+        </div>
       )}
     </section>
   );
@@ -410,7 +467,10 @@ export default function WeekPlanView({
 }) {
   const { update } = useUrlState();
   const progress = useLabProgress('dsa');
+  const [filter, setFilter] = useState<ChecklistFilter>('all');
+  const visibleFilter = progress.loaded && !progress.loadFailed ? filter : 'all';
   const [poolOpen, setPoolOpen] = useState(false);
+  const [addWeek, setAddWeek] = useState<number | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [barShown, setBarShown] = useState(false);
   const [paneWidth, setPaneWidth] = useState(0);
@@ -505,12 +565,13 @@ export default function WeekPlanView({
       .map((id) => byId.get(id))
       .filter((t): t is DSATopic => !!t)
   );
+  const canEdit = weekPlan.loaded && !weekPlan.loadError && !weekPlan.switching;
   const plannedIds = lists.flat().map((t) => t.id);
   const doneTotal = progress.countDone(plannedIds);
   const pool = weekPlan.queue.map((id) => byId.get(id)).filter((t): t is DSATopic => !!t);
   const poolGroups = patternGroups(pool);
   const planName =
-    weekPlan.activeProfile?.name ?? (weekPlan.isCustom ? 'Your plan' : 'Suggested plan');
+    weekPlan.activeProfile?.name ?? (weekPlan.isCustom ? 'My plan' : 'Suggested plan');
 
   // The sticky toolbar shows once the header (and its buttons) has scrolled out of the lab's content pane.
   useEffect(() => {
@@ -573,7 +634,7 @@ export default function WeekPlanView({
     const version = weekPlan.getVersion();
     let id = -1;
     id = toast.success(
-      week ? `${t.name} moved to Week ${week}.` : `${t.name} is no longer in a week.`,
+      week ? `${t.name} moved to Week ${week}.` : `${t.name} removed from this plan.`,
       {
         action: {
           label: 'Undo',
@@ -600,6 +661,18 @@ export default function WeekPlanView({
     );
   };
 
+  const addQuestion = (topic: DSATopic): string | null => {
+    if (!canEdit || addWeek === null) return 'Wait for the plan to finish loading.';
+    if (weekPlan.weekOf(topic.id) !== null) return 'This question is already in your plan.';
+    return weekPlan.move(topic.id, addWeek);
+  };
+
+  const addAnotherWeek = () => {
+    const message = weekPlan.addWeek();
+    if (message) toast.error(message);
+    else requestAnimationFrame(() => jumpTo(plan.weeks + 1));
+  };
+
   const actions = {
     weekPlan,
     counts,
@@ -621,10 +694,10 @@ export default function WeekPlanView({
         >
           <div className="flex items-center gap-2 px-5 py-2 sm:px-8">
             <p
-              title={`Week plan · ${planName}`}
+              title={`My Plan · ${planName}`}
               className={`min-w-0 flex-1 truncate text-[13px] font-medium mix-text-foreground/[0.74] ${paneWidth > 0 && paneWidth < TOOLBAR_MENU_MIN ? 'hidden' : ''}`}
             >
-              <span className="font-semibold text-foreground">Week plan</span> · {planName}
+              <span className="font-semibold text-foreground">My Plan</span> · {planName}
             </p>
             <PlanActions {...actions} compact hidden={!barShown} paneWidth={paneWidth} />
           </div>
@@ -640,7 +713,7 @@ export default function WeekPlanView({
           <div className="min-w-0 flex-1 basis-[15rem]">
             <div className="flex flex-wrap items-baseline gap-x-2.5">
               <h2 className="text-lg font-semibold leading-snug tracking-tight text-foreground">
-                Week-by-week plan
+                My Plan
               </h2>
               {/* Visual only: a live region here would speak "Saving…" after every edit, on top of the toast that says what moved. */}
               <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
@@ -663,6 +736,33 @@ export default function WeekPlanView({
             )}
           </div>
           <PlanActions {...actions} />
+        </div>
+
+        <div className="mt-4 space-y-2 border-t pt-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-foreground">
+              {progress.loaded && !progress.loadFailed
+                ? `${doneTotal} of ${plannedIds.length} questions complete`
+                : progress.loadFailed ? 'Could not load your checklist progress.' : 'Loading checklist progress…'}
+            </p>
+            <div role="group" aria-label="Filter checklist" className="todo-segmented todo-segmented-quiet">
+              {(Object.keys(CHECKLIST_FILTERS) as ChecklistFilter[]).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={visibleFilter === value}
+                  disabled={!progress.loaded || progress.loadFailed}
+                  onClick={() => setFilter(value)}
+                  className="todo-segment"
+                >
+                  {CHECKLIST_FILTERS[value]}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Tick a question here or in the DSA Lab. Completion follows the question across your plans.
+          </p>
         </div>
 
         {/* Plan schedule: start date, daily reminder time, test notification, and skipped-days reset */}
@@ -812,12 +912,16 @@ export default function WeekPlanView({
                       count={counts[w - 1] ?? 0}
                       counts={counts}
                       doneCount={progress.countDone(lists[w - 1].map((t) => t.id))}
+                      filter={visibleFilter}
+                      progress={progress}
                       canFill={lists[w - 1].length === 0 && pool.length > 0}
                       questionDates={questionDates}
                       todayKey={todayKey}
                       onOpen={onOpen}
                       onMove={moveTo}
                       onFill={fill}
+                      onAdd={setAddWeek}
+                      canEdit={canEdit}
                       onOrganize={() => openOrganizer(barShown ? 'toolbar' : 'header')}
                       onSkipDay={handleSkipDay}
                     />
@@ -826,6 +930,16 @@ export default function WeekPlanView({
               </section>
             );
           })}
+
+          <button
+            type="button"
+            onClick={addAnotherWeek}
+            disabled={!canEdit || plan.weeks >= MAX_WEEKS}
+            className="todo-btn todo-btn-secondary"
+          >
+            <Icon name="PlusIcon" size={14} />
+            Add week
+          </button>
 
           {/* Questions in no week, grouped by pattern in learning order */}
           {pool.length > 0 && (
@@ -890,6 +1004,17 @@ export default function WeekPlanView({
             </section>
           )}
         </div>
+      )}
+
+      {addWeek !== null && (
+        <AddQuestionDialog
+          week={addWeek}
+          count={counts[addWeek - 1] ?? 0}
+          plan={plan}
+          topics={topics}
+          onAdd={addQuestion}
+          onClose={() => setAddWeek(null)}
+        />
       )}
 
       <AutoOrganizerWizard
