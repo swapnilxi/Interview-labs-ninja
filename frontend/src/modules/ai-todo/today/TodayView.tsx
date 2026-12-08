@@ -18,6 +18,7 @@ import VoiceCapture, { PRIORITY_META } from '../capture/VoiceCapture';
 import ReminderPicker from '../reminders/ReminderPicker';
 import { NotificationNudge } from '../reminders/ReminderStatusCard';
 import TaskDetailModal from '../tasks/TaskDetailModal';
+import { selectAgenda, type AgendaGroupId, type AgendaScope } from './todayAgenda';
 
 /**
  * Today: the home of the To-Do — say or type a task, and see what needs you now. Tasks are grouped by when they are
@@ -29,7 +30,7 @@ interface TodayViewProps {
   model: 'ollama' | 'gemini';
 }
 
-type GroupId = 'pinned' | 'overdue' | 'today' | 'tomorrow' | 'upcoming' | 'anytime';
+type GroupId = AgendaGroupId;
 
 const GROUPS: { id: GroupId; label: string; icon: FlatIconName; empty?: string }[] = [
   // Pinned tasks stay on top whatever their date, highest priority first.
@@ -84,6 +85,10 @@ export default function TodayView({ model }: TodayViewProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showAllAnytime, setShowAllAnytime] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  const [scope, setScope] = useState<AgendaScope>('all');
+  const [query, setQuery] = useState('');
+  const [movingOverdue, setMovingOverdue] = useState(false);
+  const bulkInFlight = useRef(false);
   const [now, setNow] = useState(() => new Date());
   const [detailId, setDetailId] = useState<number | null>(null);
   const [justAdded, setJustAdded] = useState<Set<number>>(new Set());
@@ -199,6 +204,12 @@ export default function TodayView({ model }: TodayViewProps) {
     });
   }, [tasks, now]);
 
+  const agenda = useMemo(
+    () => selectAgenda(groups, doneToday, scope, query, byId),
+    [groups, doneToday, scope, query, byId],
+  );
+  const showCompleted = agenda.searching || showDone;
+
   // Counted over every open task, pinned ones included (they are still due when they are due).
   const dueByToday = (tasks ?? []).filter((t) => {
     const day = isOpen(t) ? dayOf(t) : null;
@@ -241,19 +252,42 @@ export default function TodayView({ model }: TodayViewProps) {
   };
 
   const rescheduleOverdue = async () => {
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    let movedCount = 0;
-    for (const t of groups.overdue) {
-      const patch: Record<string, string | null> = { due_date: ymd(today) };
-      if (t.remind_at) {
-        const r = new Date(t.remind_at);
-        const moved = new Date(today.getFullYear(), today.getMonth(), today.getDate(), r.getHours(), r.getMinutes());
-        patch.remind_at = (moved > now ? moved : new Date(now.getTime() + 60 * 60_000)).toISOString();
+    const pending = groups.overdue;
+    if (!pending.length || bulkInFlight.current) return;
+    bulkInFlight.current = true;
+    setMovingOverdue(true);
+    try {
+      const count = pending.length;
+      if (!(await confirmDialog({
+        title: `Move ${count} overdue task${count === 1 ? '' : 's'} to today?`,
+        message: 'Due dates and existing reminders for these tasks will move to today.',
+        confirmLabel: `Move ${count} task${count === 1 ? '' : 's'}`,
+      }))) return;
+
+      const at = new Date();
+      const today = new Date(at.getFullYear(), at.getMonth(), at.getDate());
+      let movedCount = 0;
+      for (const task of pending) {
+        const patch: Record<string, string | null> = { due_date: ymd(today) };
+        if (task.remind_at) {
+          const reminder = new Date(task.remind_at);
+          if (!Number.isNaN(reminder.getTime())) {
+            const moved = new Date(today.getFullYear(), today.getMonth(), today.getDate(), reminder.getHours(), reminder.getMinutes());
+            // A past time is moved a little forward, but never pushed to tomorrow by this action.
+            const latest = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
+            patch.remind_at = (moved > at ? moved : new Date(Math.min(at.getTime() + 60 * 60_000, latest.getTime()))).toISOString();
+          }
+        }
+        const saved = await todoService.updateTask(task.id, patch);
+        if (!saved) break;
+        movedCount += 1;
+        setTasks((list) => list?.map((t) => (t.id === task.id ? { ...t, ...saved } : t)) ?? list);
       }
-      if (await todoService.updateTask(t.id, patch)) movedCount += 1;
-      else break; // Do not keep submitting after a database/connectivity failure.
+      if (movedCount) toast.success(`Moved ${movedCount} of ${count} task${count === 1 ? '' : 's'} to today`);
+    } finally {
+      bulkInFlight.current = false;
+      setMovingOverdue(false);
     }
-    if (movedCount) toast.success(`Moved ${movedCount} task${movedCount === 1 ? '' : 's'} to today`);
   };
 
   const remove = async (task: Task) => {
@@ -270,17 +304,10 @@ export default function TodayView({ model }: TodayViewProps) {
   };
 
   const moveToRoutine = async (task: Task, group: RoutineGroup) => {
-    const subtasks = task.children?.length ?? 0;
-    if (
-      subtasks > 0 &&
-      !(await confirmDialog({
-        title: `Move “${task.title}” to ${group.name}?`,
-        message: `A routine item has no subtasks, so its ${subtasks} subtask${subtasks === 1 ? '' : 's'} will be deleted.`,
-        confirmLabel: 'Move',
-        tone: 'danger',
-      }))
-    )
+    if (tasks?.some((candidate) => candidate.parent_id === task.id) || task.children?.length) {
+      toast.info('Tasks with subtasks cannot be moved to a routine. Copy the task title into the routine instead.');
       return;
+    }
     try {
       await routineService.moveTaskIn(task.id, group.id);
       setTasks((list) => list?.filter((t) => t.id !== task.id && t.parent_id !== task.id) ?? list);
@@ -295,14 +322,20 @@ export default function TodayView({ model }: TodayViewProps) {
 
   const onAdded = (created: Task[]) => {
     if (created.length) {
+      // Keep a successful capture discoverable even if the old view was filtered.
+      setQuery('');
+      const today = ymd(now);
+      if (created.some((task) => {
+        const day = dayOf(task);
+        return !task.pinned && (day === null || day > today);
+      })) setScope('all');
+      if (created.some((task) => !task.pinned && !dayOf(task))) setShowAllAnytime(true);
       const ids = new Set(created.map((t) => t.id));
       setJustAdded(ids);
       setTasks((list) => [...(list ?? []).filter((task) => !ids.has(task.id)), ...created]);
     }
     void load();
   };
-
-  const totalOpen = (Object.keys(groups) as GroupId[]).reduce((n, g) => n + groups[g].length, 0);
 
   return (
     <div className="today-layout">
@@ -337,27 +370,84 @@ export default function TodayView({ model }: TodayViewProps) {
           </div>
         )}
 
+        {tasks !== null && (
+          <div className="mt-5 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Agenda view" className="inline-flex gap-1 rounded-lg border border-border p-1">
+                {([
+                  ['all', 'Full agenda'],
+                  ['focus', 'Focus today'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={scope === value}
+                    onClick={() => { setScope(value); setQuery(''); }}
+                    className={`todo-btn todo-btn-ghost h-8 px-2.5 ${scope === value ? '!bg-muted !text-foreground font-semibold' : ''}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex min-w-[12rem] flex-1 items-center gap-2 rounded-lg border border-border px-2.5">
+                <Icon name="MagnifyingGlassIcon" size={16} className="shrink-0 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === 'Escape' && query) setQuery(''); }}
+                  aria-label="Find a task in the agenda"
+                  placeholder="Find a task"
+                  className="todo-focus min-w-0 flex-1 rounded bg-transparent py-2 text-sm text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+            </div>
+            {agenda.searching ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                {agenda.matchCount} matching task{agenda.matchCount === 1 ? '' : 's'} across all agenda sections
+              </p>
+            ) : scope === 'focus' && (
+              <p role="status" className="text-xs text-muted-foreground">
+                Pinned, overdue, and due today.
+                {agenda.hiddenCount > 0 && (
+                  <button type="button" onClick={() => setScope('all')} className="todo-focus ml-2 rounded underline underline-offset-2">
+                    Show {agenda.hiddenCount} later or unscheduled
+                  </button>
+                )}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="mt-[1.75rem] flex flex-col gap-[1.5rem]">
           {tasks === null ? (
             loadError ? <TodayRoutine now={now} /> : <AgendaSkeleton />
-          ) : totalOpen === 0 ? (
+          ) : agenda.openCount === 0 ? (
             <>
-              <TodayRoutine now={now} />
-              <div className="agenda-empty">
-                <FlatIcon name="ok" size={44} />
-                <p className="font-heading mt-3 text-base font-semibold text-foreground">You’re all clear</p>
-                <p className="mt-1 max-w-[22rem] text-sm text-muted-foreground">
-                  Tap the mic and say what’s on your mind — “remind me to pay rent on Friday at 10” — and it lands here with its reminder.
-                </p>
-              </div>
+              {!agenda.searching && <TodayRoutine now={now} />}
+              {(!agenda.searching || agenda.matchCount === 0) && (
+                <div className="agenda-empty">
+                  <FlatIcon name="ok" size={44} />
+                  <p className="font-heading mt-3 text-base font-semibold text-foreground">
+                    {agenda.searching ? 'No matching tasks' : scope === 'focus' ? 'Nothing in focus today' : 'You’re all clear'}
+                  </p>
+                  <p className="mt-1 max-w-[22rem] text-sm text-muted-foreground">
+                    {agenda.searching
+                      ? 'Try a different word or clear the search.'
+                      : scope === 'focus' && agenda.hiddenCount > 0
+                        ? 'Your later and unscheduled tasks are still in Full agenda.'
+                        : 'Type or say a task above to add it to your agenda.'}
+                  </p>
+                </div>
+              )}
             </>
           ) : (
             GROUPS.map((group) => {
-              const all = groups[group.id];
+              const all = agenda.rows[group.id];
               // Today's routine sits right under the pinned tasks (or first, when nothing is pinned).
-              const routine = group.id === 'pinned' ? <TodayRoutine key="routine" now={now} /> : null;
+              const routine = group.id === 'pinned' && !agenda.searching ? <TodayRoutine key="routine" now={now} /> : null;
               if (!all.length) return routine;
-              const list = group.id === 'anytime' && !showAllAnytime ? all.slice(0, ANYTIME_LIMIT) : all;
+              const list = group.id === 'anytime' && !showAllAnytime && !agenda.searching ? all.slice(0, ANYTIME_LIMIT) : all;
               const section = (
                 <section key={group.id} aria-labelledby={`agenda-${group.id}`} className="agenda-group" data-group={group.id}>
                   <header className="agenda-head">
@@ -366,10 +456,10 @@ export default function TodayView({ model }: TodayViewProps) {
                       {group.label}
                     </h3>
                     <span className="agenda-count">{all.length}</span>
-                    {group.id === 'overdue' && (
-                      <button type="button" onClick={() => void rescheduleOverdue()} className="todo-btn todo-btn-ghost ml-auto h-8 px-2.5">
+                    {group.id === 'overdue' && !agenda.searching && (
+                      <button type="button" onClick={() => void rescheduleOverdue()} disabled={movingOverdue} className="todo-btn todo-btn-ghost ml-auto h-8 px-2.5">
                         <Icon name="ArrowUturnRightIcon" size={14} />
-                        Move all to today
+                        {movingOverdue ? 'Moving…' : 'Move all to today'}
                       </button>
                     )}
                   </header>
@@ -392,7 +482,7 @@ export default function TodayView({ model }: TodayViewProps) {
                       />
                     ))}
                   </ul>
-                  {group.id === 'anytime' && all.length > ANYTIME_LIMIT && (
+                  {group.id === 'anytime' && !agenda.searching && all.length > ANYTIME_LIMIT && (
                     <button type="button" onClick={() => setShowAllAnytime((v) => !v)} className="todo-btn todo-btn-ghost mt-1 h-9 px-2.5">
                       {showAllAnytime ? 'Show fewer' : `Show all ${all.length}`}
                     </button>
@@ -410,24 +500,30 @@ export default function TodayView({ model }: TodayViewProps) {
             })
           )}
 
-          {doneToday.length > 0 && (
+          {agenda.finished.length > 0 && (
             <section aria-labelledby="agenda-done" className="agenda-group">
-              <button
-                type="button"
-                onClick={() => setShowDone((v) => !v)}
-                aria-expanded={showDone}
-                className="agenda-head todo-focus w-full rounded-lg text-left"
-              >
-                <FlatIcon name="done" size={18} quiet className="text-muted-foreground" />
-                <h3 id="agenda-done" className="agenda-title">
-                  Completed today
-                </h3>
-                <span className="agenda-count">{doneToday.length}</span>
-                <Icon name="ChevronDownIcon" size={14} className={`ml-auto text-muted-foreground transition-transform ${showDone ? 'rotate-180' : ''}`} />
-              </button>
-              {showDone && (
+              {agenda.searching ? (
+                <header className="agenda-head">
+                  <FlatIcon name="done" size={18} quiet className="text-muted-foreground" />
+                  <h3 id="agenda-done" className="agenda-title">Completed today</h3>
+                  <span className="agenda-count">{agenda.finished.length}</span>
+                </header>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowDone((v) => !v)}
+                  aria-expanded={showDone}
+                  className="agenda-head todo-focus w-full rounded-lg text-left"
+                >
+                  <FlatIcon name="done" size={18} quiet className="text-muted-foreground" />
+                  <h3 id="agenda-done" className="agenda-title">Completed today</h3>
+                  <span className="agenda-count">{agenda.finished.length}</span>
+                  <Icon name="ChevronDownIcon" size={14} className={`ml-auto text-muted-foreground transition-transform ${showDone ? 'rotate-180' : ''}`} />
+                </button>
+              )}
+              {showCompleted && (
                 <ul className="agenda-list">
-                  {doneToday.map((task) => (
+                  {agenda.finished.map((task) => (
                     <AgendaRow
                       key={task.id}
                       task={task}
