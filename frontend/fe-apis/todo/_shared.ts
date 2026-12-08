@@ -5,6 +5,7 @@
  * DB access, auth, AI calls and HTTP errors. Every todo/pareto handler builds on this.
  */
 
+import { statSync } from 'node:fs';
 import { getSQLiteDatabase, getUserFromAuthHeader, getDbPath } from '../_shared/db';
 import { callAIText, extractJsonItems, extractJsonObject, type AISettingsPayload } from '../ai';
 import { resolveModel } from '../ai';
@@ -69,7 +70,7 @@ function wrap(raw: any): TodoDb {
 
 let current: TodoDb | null = null;
 let inTransaction = false;
-let schemaReady = false;
+let schemaFile = '';
 
 /**
  * Run fn against lab_ninja.sqlite3. Re-entrant: db functions that call other db
@@ -86,9 +87,13 @@ export function withTodoDb<T>(fn: (db: TodoDb) => T): T {
   raw.exec('PRAGMA foreign_keys = ON');
   current = wrap(raw);
   try {
-    if (!schemaReady) {
+    // Snapshots replace the database atomically. A process-local boolean would
+    // skip schema initialization on a replacement or a rolled-back migration.
+    const stat = statSync(res.filePath);
+    const identity = `${res.filePath}:${stat.dev}:${stat.ino}:${stat.birthtimeMs}`;
+    if (schemaFile !== identity) {
       ensureTodoSchema(current);
-      schemaReady = true;
+      schemaFile = identity;
     }
     return fn(current);
   } finally {

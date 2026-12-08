@@ -74,7 +74,13 @@ function serverTime(value: string): Date | null {
 export default function TodayView({ model }: TodayViewProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [tasks, applyTasksRead] = useState<Task[] | null>(null);
+  // A refresh may finish after a newer refresh or after a confirmed local edit.
+  const readVersion = useRef(0);
+  const setTasks = useCallback((update: Parameters<typeof applyTasksRead>[0]) => {
+    readVersion.current += 1;
+    applyTasksRead(update);
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showAllAnytime, setShowAllAnytime] = useState(false);
   const [showDone, setShowDone] = useState(false);
@@ -99,6 +105,7 @@ export default function TodayView({ model }: TodayViewProps) {
   }, []);
 
   const load = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
       const list = await todoService.fetchTaskTreeStrict().then((tree) => {
         const flat: Task[] = [];
@@ -106,11 +113,12 @@ export default function TodayView({ model }: TodayViewProps) {
         walk(tree);
         return flat;
       });
-      setTasks(list);
+      if (version !== readVersion.current) return;
+      applyTasksRead(list);
       setLoadError(null);
     } catch (err) {
+      if (version !== readVersion.current) return;
       setLoadError(err instanceof Error ? err.message : 'Couldn’t load your tasks.');
-      setTasks((prev) => prev ?? []);
     }
     setNow(new Date());
   }, []);
@@ -200,27 +208,26 @@ export default function TodayView({ model }: TodayViewProps) {
   const openToday = dueByToday.length;
 
   const setDone = async (task: Task, done: boolean, origin?: HTMLElement | null) => {
-    setTasks((list) => list?.map((t) => (t.id === task.id ? { ...t, status: done ? 'done' : 'backlog' } : t)) ?? list);
+    const saved = await todoService.updateTask(task.id, { status: done ? 'done' : 'backlog' });
+    if (!saved) return;
+    setTasks((list) => list?.map((t) => (t.id === task.id ? { ...t, ...saved } : t)) ?? list);
     if (done && origin) {
       const r = origin.getBoundingClientRect();
       triggerConfetti(r.left + r.width / 2, r.top + r.height / 2);
     }
-    const saved = await todoService.updateTask(task.id, { status: done ? 'done' : 'backlog' });
-    if (!saved) void load();
-    else if (done)
+    if (done)
       toast.success(`Done: ${task.title}`, {
         action: { label: 'Undo', onClick: () => void todoService.updateTask(task.id, { status: task.status }) },
       });
   };
 
   const setReminder = async (task: Task, iso: string | null) => {
-    setTasks((list) => list?.map((t) => (t.id === task.id ? { ...t, remind_at: iso } : t)) ?? list);
     const patch: Record<string, string | null> = { remind_at: iso };
     // A reminder on a day other than the due day moves the task to that day, so it shows where you expect it.
     if (iso && task.due_date && task.due_date.slice(0, 10) !== ymd(new Date(iso))) patch.due_date = ymd(new Date(iso));
     if (iso && !task.due_date) patch.due_date = ymd(new Date(iso));
     const saved = await todoService.updateTask(task.id, patch);
-    if (!saved) void load();
+    if (saved) setTasks((list) => list?.map((t) => (t.id === task.id ? { ...t, ...saved } : t)) ?? list);
   };
 
   const moveToTomorrow = async (task: Task) => {
@@ -235,6 +242,7 @@ export default function TodayView({ model }: TodayViewProps) {
 
   const rescheduleOverdue = async () => {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let movedCount = 0;
     for (const t of groups.overdue) {
       const patch: Record<string, string | null> = { due_date: ymd(today) };
       if (t.remind_at) {
@@ -242,23 +250,23 @@ export default function TodayView({ model }: TodayViewProps) {
         const moved = new Date(today.getFullYear(), today.getMonth(), today.getDate(), r.getHours(), r.getMinutes());
         patch.remind_at = (moved > now ? moved : new Date(now.getTime() + 60 * 60_000)).toISOString();
       }
-      await todoService.updateTask(t.id, patch);
+      if (await todoService.updateTask(t.id, patch)) movedCount += 1;
+      else break; // Do not keep submitting after a database/connectivity failure.
     }
-    toast.success(`Moved ${groups.overdue.length} task${groups.overdue.length === 1 ? '' : 's'} to today`);
+    if (movedCount) toast.success(`Moved ${movedCount} task${movedCount === 1 ? '' : 's'} to today`);
   };
 
   const remove = async (task: Task) => {
-    setTasks((list) => list?.filter((t) => t.id !== task.id) ?? list);
-    const ok = await todoService.deleteTask(task.id);
-    if (!ok) void load();
-    else toast.info(`Deleted “${task.title}”`);
+    if (!(await todoService.deleteTask(task.id))) return;
+    setTasks((list) => list?.filter((t) => t.id !== task.id && t.parent_id !== task.id) ?? list);
+    toast.info(`Deleted “${task.title}”`);
   };
 
   const setPinned = async (task: Task, pinned: boolean) => {
-    setTasks((list) => list?.map((t) => (t.id === task.id ? { ...t, pinned } : t)) ?? list);
     const saved = await todoService.updateTask(task.id, { pinned });
-    if (!saved) void load();
-    else if (pinned) toast.success(`Pinned: ${task.title}`);
+    if (!saved) return;
+    setTasks((list) => list?.map((t) => (t.id === task.id ? { ...t, ...saved } : t)) ?? list);
+    if (pinned) toast.success(`Pinned: ${task.title}`);
   };
 
   const moveToRoutine = async (task: Task, group: RoutineGroup) => {
@@ -273,9 +281,9 @@ export default function TodayView({ model }: TodayViewProps) {
       }))
     )
       return;
-    setTasks((list) => list?.filter((t) => t.id !== task.id && t.parent_id !== task.id) ?? list);
     try {
       await routineService.moveTaskIn(task.id, group.id);
+      setTasks((list) => list?.filter((t) => t.id !== task.id && t.parent_id !== task.id) ?? list);
       toast.success(`Moved to ${group.name}`, {
         action: { label: 'Open', onClick: () => router.push('/ai-todo?tab=routines') },
       });
@@ -286,7 +294,11 @@ export default function TodayView({ model }: TodayViewProps) {
   };
 
   const onAdded = (created: Task[]) => {
-    if (created.length) setJustAdded(new Set(created.map((t) => t.id)));
+    if (created.length) {
+      const ids = new Set(created.map((t) => t.id));
+      setJustAdded(ids);
+      setTasks((list) => [...(list ?? []).filter((task) => !ids.has(task.id)), ...created]);
+    }
     void load();
   };
 
@@ -327,7 +339,7 @@ export default function TodayView({ model }: TodayViewProps) {
 
         <div className="mt-[1.75rem] flex flex-col gap-[1.5rem]">
           {tasks === null ? (
-            <AgendaSkeleton />
+            loadError ? <TodayRoutine now={now} /> : <AgendaSkeleton />
           ) : totalOpen === 0 ? (
             <>
               <TodayRoutine now={now} />

@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import os from 'node:os';
 
 export interface SqliteDbResult {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,7 +59,7 @@ export function getWritablePath(dbName: string): string {
 
   // Vercel only: the deployed repo is read-only, so a writable /tmp copy of backend/data/<name>.sqlite3
   // is unavoidable there (it is re-seeded from Neon / the bundled file on every cold start).
-  const tmpPath = `/tmp/${dbName}.sqlite3`;
+  const tmpPath = path.join(os.tmpdir(), `${dbName}.sqlite3`);
   if (!fs.existsSync(tmpPath)) {
     const src = getBundledPath(dbName);
     if (src) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import TaskTree from './TaskTree';
 import EisenhowerMatrix, { MatrixItem } from '@/components/ui/EisenhowerMatrix';
 import WeeklyPlan from './WeeklyPlan';
@@ -78,8 +78,14 @@ export default function SmartTodo({ model }: SmartTodoProps) {
   };
 
   // Matrix specific state
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [tasks, applyTasksRead] = useState<Task[]>([]);
+  // A refresh may finish after a newer refresh or after a confirmed local edit.
+  const readVersion = useRef(0);
+  const setTasks = useCallback((update: Parameters<typeof applyTasksRead>[0]) => {
+    readVersion.current += 1;
+    applyTasksRead(update);
+  }, []);
+  const [matrixLoadError, setMatrixLoadError] = useState<string | null>(null);
   const [autoSortLoading, setAutoSortLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -97,18 +103,23 @@ export default function SmartTodo({ model }: SmartTodoProps) {
   const [treeRefreshSignal, setTreeRefreshSignal] = useState(0);
   const [analyzeLoading, setAnalyzeLoading] = useState(false);
 
-  const loadMatrixTasks = async () => {
-    setLoading(true);
-    const flatTasks = await todoService.fetchTasks();
-    setTasks(flatTasks.filter(t => t.status !== 'done'));
-    setLoading(false);
-  };
+  const loadMatrixTasks = useCallback(async () => {
+    const version = ++readVersion.current;
+    try {
+      const flatTasks = await todoService.fetchTasksStrict();
+      if (version !== readVersion.current) return;
+      applyTasksRead(flatTasks.filter(t => t.status !== 'done'));
+      setMatrixLoadError(null);
+    } catch (err) {
+      if (version === readVersion.current) setMatrixLoadError(err instanceof Error ? err.message : 'Couldn’t load your tasks.');
+    }
+  }, []);
 
   useEffect(() => {
     if (activeSubView === 'matrix') {
       loadMatrixTasks();
     }
-  }, [activeSubView]);
+  }, [activeSubView, loadMatrixTasks]);
 
   useEffect(() => () => {
     if (nlpAddedTimerRef.current) clearTimeout(nlpAddedTimerRef.current);
@@ -184,11 +195,8 @@ export default function SmartTodo({ model }: SmartTodoProps) {
 
   const handleQuadrantChange = async (itemId: string | number, newQuadrant: any) => {
     const id = typeof itemId === 'string' ? parseInt(itemId) : itemId;
-    const previous = tasks.find(t => t.id === id)?.eisenhower_quadrant ?? null;
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, eisenhower_quadrant: newQuadrant } : t));
     const updated = await todoService.updateTask(id, { eisenhower_quadrant: newQuadrant });
-    // Not saved (the service already toasted why): move the card back instead of leaving it where it isn't.
-    if (!updated) setTasks(prev => prev.map(t => t.id === id ? { ...t, eisenhower_quadrant: previous } : t));
+    if (updated) setTasks(prev => prev.map(t => t.id === id ? { ...t, ...updated } : t));
   };
 
   const handleAnalyze = async () => {
@@ -354,28 +362,36 @@ export default function SmartTodo({ model }: SmartTodoProps) {
         )}
 
         {activeSubView === 'matrix' && (
-          <EisenhowerMatrix
-            tone="calm"
-            items={matrixItems}
-            onQuadrantChange={handleQuadrantChange}
-            showAutoSort={true}
-            onAutoSort={handleAutoSort}
-            autoSortLoading={autoSortLoading}
-            itemRenderer={(item) => (
-              <div className="pointer-events-none">
-                <TaskNode
-                  variant="card"
-                  task={item}
-                  depth={1}
-                  model={model}
-                  onUpdate={() => {}}
-                  onDelete={() => {}}
-                  onChildrenGenerated={() => {}}
-                  onUndoAvailable={() => {}}
-                />
+          <>
+            {matrixLoadError && (
+              <div role="alert" className="todo-alert todo-alert-error">
+                <p className="flex-1">{matrixLoadError}</p>
+                <button type="button" onClick={() => void loadMatrixTasks()} className="todo-btn todo-btn-ghost">Retry</button>
               </div>
             )}
-          />
+            {(!matrixLoadError || tasks.length > 0) && <EisenhowerMatrix
+              tone="calm"
+              items={matrixItems}
+              onQuadrantChange={handleQuadrantChange}
+              showAutoSort={true}
+              onAutoSort={handleAutoSort}
+              autoSortLoading={autoSortLoading}
+              itemRenderer={(item) => (
+                <div className="pointer-events-none">
+                  <TaskNode
+                    variant="card"
+                    task={item}
+                    depth={1}
+                    model={model}
+                    onUpdate={() => {}}
+                    onDelete={() => {}}
+                    onChildrenGenerated={() => {}}
+                    onUndoAvailable={() => {}}
+                  />
+                </div>
+              )}
+            />}
+          </>
         )}
 
         {activeSubView === 'weekly' && <WeeklyPlan model={model} />}

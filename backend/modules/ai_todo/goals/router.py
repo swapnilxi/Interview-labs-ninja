@@ -26,6 +26,7 @@ from modules.common.ai import AISettings
 from ..shared.patch import patch_updates
 from .db import (
     LEVEL_ORDER,
+    InvalidGoalParent,
     create_goal_node,
     get_goal_tree,
     get_goal_node,
@@ -110,7 +111,10 @@ async def get_goal_tree_endpoint(user_id: int = Depends(get_current_user_id)) ->
 @router.patch("/goals/{goal_id}")
 async def update_goal_endpoint(goal_id: int, payload: GoalUpdate, user_id: int = Depends(get_current_user_id)) -> dict:
     updates = patch_updates(payload, GOAL_NULLABLE)
-    updated = update_goal_node(goal_id, user_id, **updates)
+    try:
+        updated = update_goal_node(goal_id, user_id, **updates)
+    except InvalidGoalParent as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail="Goal not found")
     return updated

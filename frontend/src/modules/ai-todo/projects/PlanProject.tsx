@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import BackButton from '@/components/ui/BackButton';
 import { useUrlState } from '@/lib/navigation/urlState';
@@ -134,6 +134,15 @@ function ProjectNodeMatrixCard({ node }: { node: ProjectNodeFlat }) {
   );
 }
 
+function LoadError({ message, retry }: { message: string; retry: () => Promise<void> }) {
+  return (
+    <div className="todo-alert todo-alert-error" role="alert">
+      <p className="flex-1">{message}</p>
+      <button type="button" onClick={() => void retry()} className="todo-btn todo-btn-ghost">Retry</button>
+    </div>
+  );
+}
+
 export default function PlanProject({ model }: PlanProjectProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -152,32 +161,57 @@ export default function PlanProject({ model }: PlanProjectProps) {
   };
 
   const [showGuide, setShowGuide] = useState(true);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, applyProjectRead] = useState<Project[]>([]);
+  const projectsVersion = useRef(0);
+  const nodesVersion = useRef(0);
   const [projectNodes, setProjectNodes] = useState<ProjectNodeFlat[]>([]);
   const [loading, setLoading] = useState(true);
   const [nodesLoading, setNodesLoading] = useState(false);
+  const [projectLoadError, setProjectLoadError] = useState<string | null>(null);
+  const [nodeLoadError, setNodeLoadError] = useState<string | null>(null);
   const [autoSortLoading, setAutoSortLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [analyzeLoading, setAnalyzeLoading] = useState(false);
 
-  const loadProjects = async () => {
-    setLoading(true);
-    const fetched = await projectService.fetchProjects();
-    setProjects(fetched);
+  const setProjects = useCallback((update: Parameters<typeof applyProjectRead>[0]) => {
+    projectsVersion.current += 1;
     setLoading(false);
-  };
+    applyProjectRead(update);
+  }, []);
 
-  const loadProjectNodes = async () => {
+  const loadProjects = useCallback(async () => {
+    const version = ++projectsVersion.current;
+    try {
+      const fetched = await projectService.fetchProjectsStrict();
+      if (version !== projectsVersion.current) return;
+      applyProjectRead(fetched);
+      setProjectLoadError(null);
+    } catch (err) {
+      if (version === projectsVersion.current) setProjectLoadError(err instanceof Error ? err.message : 'Couldn’t load your projects.');
+    } finally {
+      if (version === projectsVersion.current) setLoading(false);
+    }
+  }, []);
+
+  const loadProjectNodes = useCallback(async () => {
     setNodesLoading(true);
-    const nodes = await projectService.fetchFlatProjectNodes();
-    setProjectNodes(nodes);
-    setNodesLoading(false);
-  };
+    const version = ++nodesVersion.current;
+    try {
+      const fetched = await projectService.fetchFlatProjectNodesStrict();
+      if (version !== nodesVersion.current) return;
+      setProjectNodes(fetched);
+      setNodeLoadError(null);
+    } catch (err) {
+      if (version === nodesVersion.current) setNodeLoadError(err instanceof Error ? err.message : 'Couldn’t load project tasks.');
+    } finally {
+      if (version === nodesVersion.current) setNodesLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    loadProjects();
-  }, []);
+    void loadProjects();
+  }, [loadProjects]);
 
   const activeProject = projectId === null ? null : projects.find(p => p.id === projectId) ?? null;
 
@@ -186,7 +220,7 @@ export default function PlanProject({ model }: PlanProjectProps) {
     if (activeSubView === 'matrix') {
       loadProjectNodes();
     }
-  }, [activeSubView]);
+  }, [activeSubView, loadProjectNodes]);
 
   // Re-show guide when sub-view changes
   useEffect(() => {
@@ -195,14 +229,11 @@ export default function PlanProject({ model }: PlanProjectProps) {
 
   const handleNodeQuadrantChange = async (itemId: string | number, newQuadrant: any) => {
     const id = typeof itemId === 'string' ? parseInt(itemId) : itemId;
-    const previous = projectNodes.find(n => n.id === id)?.eisenhower_quadrant ?? null;
-    setProjectNodes(prev =>
-      prev.map(n => (n.id === id ? { ...n, eisenhower_quadrant: newQuadrant } : n))
-    );
     const updated = await projectService.updateProjectNode(id, { eisenhower_quadrant: newQuadrant });
-    // Not saved (the service already toasted why): move the card back.
-    if (!updated) {
-      setProjectNodes(prev => prev.map(n => (n.id === id ? { ...n, eisenhower_quadrant: previous } : n)));
+    if (updated) {
+      nodesVersion.current += 1;
+      setNodesLoading(false);
+      setProjectNodes(prev => prev.map(n => (n.id === id ? { ...n, ...updated } : n)));
     }
   };
 
@@ -257,6 +288,7 @@ export default function PlanProject({ model }: PlanProjectProps) {
         </div>
       );
     }
+    if (!activeProject && projectLoadError) return (<LoadError message={projectLoadError} retry={loadProjects} />);
     if (!activeProject) {
       return (
         <div className="todo-glass mx-auto mt-4 flex max-w-xl flex-col items-center gap-4 px-[2rem] py-[3rem] text-center">
@@ -364,6 +396,8 @@ export default function PlanProject({ model }: PlanProjectProps) {
         </div>
       )}
 
+      {projectLoadError && (<LoadError message={projectLoadError} retry={loadProjects} />)}
+
       {/* Content */}
       <div className="flex-1 min-h-0">
         {activeSubView === 'projects' && (
@@ -372,7 +406,7 @@ export default function PlanProject({ model }: PlanProjectProps) {
               <div className="h-full flex flex-col items-center justify-center text-muted-foreground space-y-3">
                 <span className="w-[1.5rem] h-[1.5rem] border-2 mix-border-primary/20 border-t-primary rounded-full animate-spin" />
               </div>
-            ) : projects.length === 0 ? (
+            ) : projectLoadError && projects.length === 0 ? null : projects.length === 0 ? (
               <div className="todo-glass todo-lit mx-auto mt-4 flex max-w-xl flex-col items-center gap-5 px-[2rem] py-[3rem] text-center text-muted-foreground">
                 <span className="todo-icon-chip h-[4rem] w-[4rem]">
                   <Icon name="FolderPlusIcon" size={30} />
@@ -398,12 +432,13 @@ export default function PlanProject({ model }: PlanProjectProps) {
 
         {activeSubView === 'matrix' && (
           <div className="h-full">
-            {nodesLoading ? (
+            {nodeLoadError && (<LoadError message={nodeLoadError} retry={loadProjectNodes} />)}
+            {nodesLoading && projectNodes.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-muted-foreground space-y-3">
                 <span className="w-[1.5rem] h-[1.5rem] border-2 mix-border-primary/20 border-t-primary rounded-full animate-spin" />
                 <span className="text-xs">Loading project tasks…</span>
               </div>
-            ) : projectNodes.length === 0 ? (
+            ) : nodeLoadError && projectNodes.length === 0 ? null : projectNodes.length === 0 ? (
               <div className="todo-glass mx-auto mt-4 flex max-w-xl flex-col items-center gap-4 px-[2rem] py-[3rem] text-center text-muted-foreground">
                 <span className="todo-icon-chip h-[3.5rem] w-[3.5rem]">
                   <Icon name="Squares2X2Icon" size={26} />
@@ -449,11 +484,11 @@ export default function PlanProject({ model }: PlanProjectProps) {
           </div>
         )}
 
-        {activeSubView === 'labs' && (
+        {activeSubView === 'labs' && (!projectLoadError || projects.length > 0) && (
           <LabPlanView projects={projects} onProjectCreated={(p) => setProjects((prev) => [p, ...prev.filter((x) => x.id !== p.id)])} />
         )}
 
-        {activeSubView === 'roadmap' && (
+        {activeSubView === 'roadmap' && (!projectLoadError || projects.length > 0) && (
           <div className="h-full">
             <ProjectRoadmap
               key={activeProject?.id ?? 'none'}
@@ -472,7 +507,7 @@ export default function PlanProject({ model }: PlanProjectProps) {
           onClose={() => setShowCreateModal(false)}
           onSuccess={(newProject) => {
             setShowCreateModal(false);
-            setProjects(prev => [newProject, ...prev]);
+            setProjects(prev => [newProject, ...prev.filter((project) => project.id !== newProject.id)]);
             loadProjects();
           }}
         />

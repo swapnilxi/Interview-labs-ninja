@@ -62,15 +62,19 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   }
 
   const baseUrl = resolveApiBaseUrl();
+  // The other backend can point at a different store. Never use it as a fallback
+  // for To-do/Pareto reads, or repeat a mutation whose outcome is unknown.
+  const todoStore = /^\/(?:api\/)?(?:todo|pareto)(?:[/?]|$)/.test(path);
+  const init: RequestInit = todoStore ? { ...options, headers, cache: 'no-store' } : { ...options, headers };
   try {
-    const res = await fetch(`${baseUrl}${path}`, { ...options, headers });
+    const res = await fetch(`${baseUrl}${path}`, init);
     if (res.status === 401 && isLoggedIn()) {
       clearToken();
     }
     return res;
   } catch (err) {
     // Fall back to Next.js FE API route if primary FastAPI request fails
-    if (baseUrl !== '') {
+    if (baseUrl !== '' && !todoStore) {
       let fallbackRes: Response | null = null;
       try {
         fallbackRes = await fetch(path, { ...options, headers });

@@ -59,14 +59,19 @@ export interface ProjectNodeFlat extends ProjectNode {
 }
 
 export const projectService = {
-  async fetchProjects(): Promise<Project[]> {
+  async fetchProjectsStrict(): Promise<Project[]> {
     if (!isLoggedIn()) return localProjectAdapter.fetchProjects();
+    const res = await todoFetch('/todo/projects');
+    if (!res.ok) throw new Error(await todoApiError(res));
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : data?.projects;
+    if (!Array.isArray(rows)) throw new Error('Couldn’t load projects: unexpected response.');
+    return rows;
+  },
+
+  async fetchProjects(): Promise<Project[]> {
     try {
-      const res = await apiFetch('/todo/projects');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      // Backend returns an array directly or wrapped in {projects:[...]}
-      return Array.isArray(data) ? data : (data.projects || []);
+      return await this.fetchProjectsStrict();
     } catch (err) {
       console.error('Failed to fetch projects', err);
       return [];
@@ -121,13 +126,19 @@ export const projectService = {
     }
   },
 
-  async fetchProjectTree(id: number): Promise<ProjectNode[]> {
+  async fetchProjectTreeStrict(id: number): Promise<ProjectNode[]> {
     if (!isLoggedIn()) return localProjectAdapter.fetchProjectTree(id);
+    const res = await todoFetch(`/todo/projects/${id}/tree`);
+    if (!res.ok) throw new Error(await todoApiError(res));
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : data?.tree;
+    if (!Array.isArray(rows)) throw new Error('Couldn’t load project items: unexpected response.');
+    return rows;
+  },
+
+  async fetchProjectTree(id: number): Promise<ProjectNode[]> {
     try {
-      const res = await apiFetch(`/todo/projects/${id}/tree`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      return Array.isArray(data) ? data : (data.tree || []);
+      return await this.fetchProjectTreeStrict(id);
     } catch (err) {
       console.error(`Failed to fetch tree for project ${id}`, err);
       return [];
@@ -210,12 +221,19 @@ export const projectService = {
     }
   },
 
-  async fetchFlatProjectNodes(): Promise<ProjectNodeFlat[]> {
+  async fetchFlatProjectNodesStrict(): Promise<ProjectNodeFlat[]> {
     if (!isLoggedIn()) return localProjectAdapter.fetchFlatProjectNodes();
+    const res = await todoFetch('/todo/project-nodes/all');
+    if (!res.ok) throw new Error(await todoApiError(res));
+    const data = await res.json();
+    const rows = data;
+    if (!Array.isArray(rows)) throw new Error('Couldn’t load project tasks: unexpected response.');
+    return rows;
+  },
+
+  async fetchFlatProjectNodes(): Promise<ProjectNodeFlat[]> {
     try {
-      const res = await apiFetch('/todo/project-nodes/all');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      return await this.fetchFlatProjectNodesStrict();
     } catch (err) {
       console.error('Failed to fetch flat project nodes', err);
       return [];

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import GoalTimelineBoard from './GoalTimelineBoard';
 import CreateGoalModal from './CreateGoalModal';
@@ -49,6 +49,8 @@ function getRelatedIds(id: number, byId: Map<number, GoalNode>): Set<number> {
 export default function Goals({ model }: GoalsProps) {
   const [tree, setTree] = useState<GoalNode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [aiError, setAiError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [busy, setBusy] = useState<Record<number, string | undefined>>({});
@@ -57,10 +59,17 @@ export default function Goals({ model }: GoalsProps) {
   const [editingGoal, setEditingGoal] = useState<GoalNode | null>(null);
 
   const loadTree = useCallback(async () => {
-    setLoading(true);
-    const fetched = await goalService.fetchGoalTree();
-    setTree(fetched);
-    setLoading(false);
+    const version = ++loadVersion.current;
+    try {
+      const fetched = await goalService.fetchGoalTreeStrict();
+      if (version !== loadVersion.current) return;
+      setTree(fetched);
+      setLoadError(null);
+    } catch (err) {
+      if (version === loadVersion.current) setLoadError(err instanceof Error ? err.message : 'Couldn’t load your goals.');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -175,6 +184,13 @@ export default function Goals({ model }: GoalsProps) {
         </div>
       )}
 
+      {loadError && (
+        <div className="todo-alert todo-alert-error" role="alert">
+          <p className="flex-1">{loadError}</p>
+          <button type="button" onClick={() => void loadTree()} className="todo-btn todo-btn-ghost">Retry</button>
+        </div>
+      )}
+
       {/* Board */}
       <div>
         {loading ? (
@@ -187,7 +203,7 @@ export default function Goals({ model }: GoalsProps) {
               </div>
             ))}
           </div>
-        ) : (
+        ) : loadError && tree.length === 0 ? null : (
           <GoalTimelineBoard
             allGoals={allGoals}
             byId={byId}

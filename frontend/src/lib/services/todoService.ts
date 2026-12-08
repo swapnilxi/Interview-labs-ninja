@@ -313,7 +313,16 @@ export const todoService = {
   },
 
   async fetchTasks(): Promise<Task[]> {
-    const tree = await this.fetchTaskTree();
+    try {
+      return await this.fetchTasksStrict();
+    } catch (error) {
+      console.error('Failed to fetch tasks:', error);
+      return [];
+    }
+  },
+
+  async fetchTasksStrict(): Promise<Task[]> {
+    const tree = await this.fetchTaskTreeStrict();
     const flat: Task[] = [];
     const walk = (nodes: Task[]) => {
       for (const n of nodes) {

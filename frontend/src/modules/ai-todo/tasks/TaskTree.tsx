@@ -50,7 +50,13 @@ function Spinner({ className = '' }: { className?: string }) {
 }
 
 export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutChange }: TaskTreeProps) {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, applyTasksRead] = useState<Task[]>([]);
+  // A refresh may finish after a newer refresh or after a confirmed local edit.
+  const readVersion = useRef(0);
+  const setTasks = useCallback((update: Parameters<typeof applyTasksRead>[0]) => {
+    readVersion.current += 1;
+    applyTasksRead(update);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -128,12 +134,15 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
   // ── Load tasks ──────────────────────────────────────────────────────────
 
   const loadTasks = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
+    const version = ++readVersion.current;
     if (!silent) setLoading(true);
     try {
-      setTasks(await todoService.fetchTaskTreeStrict());
+      const list = await todoService.fetchTaskTreeStrict();
+      if (version !== readVersion.current) return;
+      applyTasksRead(list);
       setLoadError(null);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Couldn't load your tasks.");
+      if (version === readVersion.current) setLoadError(err instanceof Error ? err.message : "Couldn't load your tasks.");
     } finally {
       setLoading(false);
     }
@@ -275,7 +284,7 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
   }, []);
 
   const handleTaskCreated = useCallback((task: Task) => {
-    setTasks(prev => [...prev, { ...task, children: [] }]);
+    setTasks(prev => prev.some((row) => row.id === task.id) ? prev : [...prev, { ...task, children: [] }]);
     setShowAddModal(false);
     // Came from the quick-add row's "More details" — that draft is now saved.
     if (addModalTitle) setQuickAddTitle('');
@@ -292,7 +301,7 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
     setQuickAddError(null);
     try {
       const task = await todoService.createTaskStrict({ title, parent_id: null });
-      setTasks(prev => [...prev, { ...task, children: [] }]);
+      setTasks(prev => prev.some((row) => row.id === task.id) ? prev : [...prev, { ...task, children: [] }]);
       setQuickAddTitle('');
       loadStats();
     } catch (err) {
@@ -737,7 +746,7 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
         )}
 
         {/* Task list */}
-        {!loading && !loadError && filteredTasks.length > 0 && (
+        {!loading && filteredTasks.length > 0 && (
           <div className="flex flex-col gap-3">
             {listGroups.map(group => (
               <div key={group.key} className="todo-group">

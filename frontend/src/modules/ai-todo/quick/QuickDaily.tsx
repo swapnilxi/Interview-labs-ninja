@@ -36,8 +36,15 @@ const VIEW_KEY = 'labninja.quick.view.v1';
 const ADD_TO_ORDER: QuickQuadrant[] = [UNSORTED, 'do_now', 'schedule', 'delegate', 'eliminate'];
 
 export default function QuickDaily({ model }: QuickDailyProps) {
-  const [tasks, setTasks] = useState<QuickTask[]>([]);
+  const [tasks, applyTasksRead] = useState<QuickTask[]>([]);
+  // A refresh may finish after a newer refresh or after a confirmed local edit.
+  const readVersion = useRef(0);
+  const setTasks = useCallback((update: Parameters<typeof applyTasksRead>[0]) => {
+    readVersion.current += 1;
+    applyTasksRead(update);
+  }, []);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
   const [autoSortLoading, setAutoSortLoading] = useState(false);
   const [top20Only, setTop20Only] = useState(false);
@@ -97,9 +104,17 @@ export default function QuickDaily({ model }: QuickDailyProps) {
   // typing in one of those dialogs used to make it vanish. Only the first load shows the spinner.
   const loadTasks = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!silent) setLoading(true);
-    const fetched = await quickTaskService.fetchTodayTasks();
-    setTasks(fetched);
-    setLoading(false);
+    const version = ++readVersion.current;
+    try {
+      const fetched = await quickTaskService.fetchTodayTasksStrict();
+      if (version !== readVersion.current) return;
+      applyTasksRead(fetched);
+      setLoadError(null);
+    } catch (err) {
+      if (version === readVersion.current) setLoadError(err instanceof Error ? err.message : 'Couldn’t load Quick Daily.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { loadTasks(); }, [loadTasks]);
@@ -120,7 +135,7 @@ export default function QuickDaily({ model }: QuickDailyProps) {
       time_estimate: addTimeEstimate || null,
     });
     if (newTask) {
-      setTasks(prev => [...prev, newTask]);
+      setTasks(prev => prev.some((task) => task.id === newTask.id) ? prev : [...prev, newTask]);
       setInputValue('');
       setAddDueDate('');
       setAddTimeEstimate('');
@@ -174,9 +189,8 @@ export default function QuickDaily({ model }: QuickDailyProps) {
   const handleQuadrantChange = async (itemId: string | number, newQuadrant: QuadrantType | null, newIndex?: number) => {
     const id = typeof itemId === 'string' ? parseInt(itemId) : itemId;
     const quadrant: QuickQuadrant = newQuadrant ?? UNSORTED;
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, quadrant } : t));
     const updated = await quickTaskService.updateTask(id, { quadrant, order_index: newIndex });
-    if (!updated) loadTasks({ silent: true });
+    if (updated) handleUpdateTask(id, updated);
   };
 
   // The quadrant chip on a card: the way to sort without dragging.
@@ -530,12 +544,18 @@ export default function QuickDaily({ model }: QuickDailyProps) {
         </div>
       </div>
 
+      {loadError && (
+        <div role="alert" className="todo-alert todo-alert-error mt-4">
+          <p className="flex-1">{loadError}</p>
+          <button type="button" onClick={() => void loadTasks({ silent: true })} className="todo-btn todo-btn-ghost">Retry</button>
+        </div>
+      )}
       {/* Main content: one view at a time, so each task is on screen (and in the DOM) once */}
       {loading ? (
         <div className="flex min-h-[200px] items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-2 mix-border-primary/30 border-t-primary" />
         </div>
-      ) : view === 'list' ? (
+      ) : loadError && tasks.length === 0 ? null : view === 'list' ? (
         activeTasks.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground">
             <FlatIcon name="ok" size={60} />

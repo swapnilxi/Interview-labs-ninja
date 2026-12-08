@@ -463,6 +463,8 @@ const NODE_TYPES = [
 export default function ProjectExplorer({ project, model }: ProjectExplorerProps) {
   const [nodes, setNodes] = useState<ProjectNode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [detailNode, setDetailNode] = useState<ProjectNode | null>(null);
@@ -476,21 +478,23 @@ export default function ProjectExplorer({ project, model }: ProjectExplorerProps
   const [addingRoot, setAddingRoot] = useState(false);
   const rootInputRef = useRef<HTMLInputElement>(null);
 
-  const loadTree = async () => {
-    setLoading(true);
-    const tree = await projectService.fetchProjectTree(project.id);
-    setNodes(tree);
-    setLoading(false);
-  };
-
-  // Reload without the loading state (after an edit), so the tree doesn't flash.
+  // Keep the visible tree mounted while refreshing after a save.
   const refreshTree = async () => {
-    const tree = await projectService.fetchProjectTree(project.id);
-    setNodes(tree);
+    const version = ++loadVersion.current;
+    try {
+      const fetched = await projectService.fetchProjectTreeStrict(project.id);
+      if (version !== loadVersion.current) return;
+      setNodes(fetched);
+      setLoadError(null);
+    } catch (err) {
+      if (version === loadVersion.current) setLoadError(err instanceof Error ? err.message : 'Couldn’t load this project.');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
   };
 
   useEffect(() => {
-    loadTree();
+    void refreshTree();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
 
@@ -719,6 +723,12 @@ export default function ProjectExplorer({ project, model }: ProjectExplorerProps
         className="relative border-t px-1.5 py-2 sm:px-2.5"
         style={{ borderColor: 'var(--color-separator)' }}
       >
+        {loadError && (
+          <div className="todo-alert todo-alert-error" role="alert">
+            <p className="flex-1">{loadError}</p>
+            <button type="button" onClick={() => void refreshTree()} className="todo-btn todo-btn-ghost">Retry</button>
+          </div>
+        )}
         {loading ? (
           <div
             className="flex flex-col items-center justify-center gap-3 py-[3rem] text-muted-foreground"
@@ -727,7 +737,7 @@ export default function ProjectExplorer({ project, model }: ProjectExplorerProps
             <span className="h-[1.5rem] w-[1.5rem] animate-spin rounded-full border-2 mix-border-primary/20 border-t-primary" />
             <span className="text-[13px]">Loading the project…</span>
           </div>
-        ) : nodes.length === 0 ? (
+        ) : loadError && nodes.length === 0 ? null : nodes.length === 0 ? (
           <div className="flex flex-col items-center gap-4 px-4 py-[3rem] text-center">
             <span className="todo-icon-chip h-[3.25rem] w-[3.25rem] rounded-[15px]">
               <Icon name="RectangleStackIcon" size={26} />
