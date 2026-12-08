@@ -42,7 +42,13 @@ const STARTERS: { name: string; days: number[] }[] = [
 
 export default function RoutinesView() {
   const router = useRouter();
-  const [groups, setGroups] = useState<RoutineGroup[] | null>(null);
+  const [groups, applyGroupsRead] = useState<RoutineGroup[] | null>(null);
+  // A refresh may finish after a newer refresh or after a confirmed local edit.
+  const readVersion = useRef(0);
+  const setGroups = useCallback((update: Parameters<typeof applyGroupsRead>[0]) => {
+    readVersion.current += 1;
+    applyGroupsRead(update);
+  }, []);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -50,12 +56,15 @@ export default function RoutinesView() {
   const [editorError, setEditorError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
-      setGroups(await routineService.list());
+      const list = await routineService.list();
+      if (version !== readVersion.current) return;
+      applyGroupsRead(list);
       setLoadError(null);
     } catch (err) {
+      if (version !== readVersion.current) return;
       setLoadError(err instanceof Error ? err.message : 'Couldn’t load your routines.');
-      setGroups((prev) => prev ?? []);
     }
     setNow(new Date());
   }, []);
@@ -81,7 +90,7 @@ export default function RoutinesView() {
   }, [groups, now]);
   const hasCustom = (groups ?? []).some((g) => g.kind === 'custom');
 
-  // ── Local edits (optimistic; a failed save reloads and says why) ──────────────────────────────────────────────
+  // ── Apply local edits only after the server confirms the save. ──────────────────────────────────────────────
   const patchItem = (id: number, fn: (item: RoutineItem) => RoutineItem) =>
     setGroups(
       (list) =>
@@ -100,45 +109,45 @@ export default function RoutinesView() {
     // A Dailies tick belongs to the day that started at 8 am (tickDay); every other group's to the calendar date.
     const group = (groups ?? []).find((g) => g.id === item.group_id);
     const today = group ? tickDay(group, new Date()) : ymd(new Date());
-    patchItem(item.id, (i) => ({ ...i, done_on: done ? today : null }));
     try {
       await routineService.updateItem(item.id, { done_on: done ? today : null });
+      patchItem(item.id, (i) => ({ ...i, done_on: done ? today : null }));
     } catch (err) {
       failed('save that tick', err);
     }
   };
 
   const rename = async (item: RoutineItem, title: string) => {
-    patchItem(item.id, (i) => ({ ...i, title }));
     try {
       await routineService.updateItem(item.id, { title });
+      patchItem(item.id, (i) => ({ ...i, title }));
     } catch (err) {
       failed('rename it', err);
     }
   };
 
   const setPriority = async (item: RoutineItem, priority: TaskPriority) => {
-    patchItem(item.id, (i) => ({ ...i, priority }));
     try {
       await routineService.updateItem(item.id, { priority });
+      patchItem(item.id, (i) => ({ ...i, priority }));
     } catch (err) {
       failed('change the priority', err);
     }
   };
 
   const moveToGroup = async (item: RoutineItem, target: RoutineGroup) => {
-    setGroups(
-      (list) =>
-        list?.map((g) =>
-          g.id === item.group_id
-            ? { ...g, items: g.items.filter((i) => i.id !== item.id) }
-            : g.id === target.id
-              ? { ...g, items: [...g.items, { ...item, group_id: target.id }] }
-              : g
-        ) ?? list
-    );
     try {
       await routineService.updateItem(item.id, { group_id: target.id });
+      setGroups(
+        (list) =>
+          list?.map((g) =>
+            g.id === item.group_id
+              ? { ...g, items: g.items.filter((i) => i.id !== item.id) }
+              : g.id === target.id
+                ? { ...g, items: [...g.items.filter((i) => i.id !== item.id), { ...item, group_id: target.id }] }
+                : g
+          ) ?? list
+      );
       toast.success(`Moved to ${target.name}`);
     } catch (err) {
       failed('move it', err);
@@ -146,9 +155,9 @@ export default function RoutinesView() {
   };
 
   const moveOut = async (item: RoutineItem, to: 'task' | 'quick') => {
-    dropItem(item.id);
     try {
       await routineService.moveOut(item.id, to, ymd(new Date()));
+      dropItem(item.id);
       toast.success(
         to === 'task'
           ? `“${item.title}” is in your To-Do for today`
@@ -166,9 +175,9 @@ export default function RoutinesView() {
   };
 
   const removeItem = async (item: RoutineItem) => {
-    dropItem(item.id);
     try {
       await routineService.deleteItem(item.id);
+      dropItem(item.id);
       toast.info(`Deleted “${item.title}”`);
     } catch (err) {
       failed('delete it', err);
@@ -180,7 +189,7 @@ export default function RoutinesView() {
       const item = await routineService.createItem(group.id, title);
       setGroups(
         (list) =>
-          list?.map((g) => (g.id === group.id ? { ...g, items: [...g.items, item] } : g)) ?? list
+          list?.map((g) => (g.id === group.id ? { ...g, items: [...g.items.filter((i) => i.id !== item.id), item] } : g)) ?? list
       );
       return true;
     } catch (err) {
@@ -191,11 +200,11 @@ export default function RoutinesView() {
 
   const setSwitchedOn = async (group: RoutineGroup, on: boolean) => {
     const activeOn = on ? ymd(new Date()) : null;
-    setGroups(
-      (list) => list?.map((g) => (g.id === group.id ? { ...g, active_on: activeOn } : g)) ?? list
-    );
     try {
       await routineService.updateGroup(group.id, { active_on: activeOn });
+      setGroups(
+        (list) => list?.map((g) => (g.id === group.id ? { ...g, active_on: activeOn } : g)) ?? list
+      );
       if (on) toast.success(`${group.name} is on for today`);
     } catch (err) {
       failed(on ? 'turn it on' : 'turn it off', err);
@@ -211,9 +220,9 @@ export default function RoutinesView() {
       tone: 'danger',
     });
     if (!ok) return;
-    setGroups((list) => list?.filter((g) => g.id !== group.id) ?? list);
     try {
       await routineService.deleteGroup(group.id);
+      setGroups((list) => list?.filter((g) => g.id !== group.id) ?? list);
       toast.info(`Deleted “${group.name}”`);
     } catch (err) {
       failed('delete the group', err);
@@ -230,7 +239,7 @@ export default function RoutinesView() {
           draft.name,
           draft.days.length ? draft.days : null
         );
-        setGroups((list) => [...(list ?? []), group]);
+        setGroups((list) => [...(list ?? []).filter((g) => g.id !== group.id), group]);
         toast.success(`${group.name} is ready. Add what you do on those days.`);
       } else {
         const isDailies = editor.group.kind === 'dailies';
@@ -314,12 +323,12 @@ export default function RoutinesView() {
         </div>
       )}
 
-      {groups === null ? (
+      {groups === null ? (!loadError && (
         <div className="rt-grid" aria-hidden>
           <div className="skeleton h-[12rem] rounded-[1.25rem]" />
           <div className="skeleton h-[12rem] rounded-[1.25rem]" />
         </div>
-      ) : (
+      )) : (
         <div className="flex flex-col gap-[1.75rem]">
           {onToday.length > 0 && (
             <section aria-labelledby="rt-today">

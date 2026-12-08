@@ -9,7 +9,7 @@
  * at any time horizon (main/yearly/quarterly/monthly/weekly/daily).
  */
 
-import { withTodoDb, parseJson, type Row } from '../_shared';
+import { HttpError, withTodoDb, parseJson, type Row } from '../_shared';
 import { pyJsonDumps } from '../py';
 
 /** Port of `LEVEL_ORDER` (coarsest → finest horizon). */
@@ -126,13 +126,28 @@ const GOAL_UPDATE_FIELDS = new Set([
 
 /** Port of `update_goal_node`. Keys outside the allow-list or with an `undefined` value are ignored. */
 export function updateGoalNode(goalId: number, userId: number, fields: Row): Row | null {
-  return withTodoDb((db) => {
+  return withTodoDb((db) => db.transaction(() => {
     const updates: Row = {};
     for (const [k, v] of Object.entries(fields || {})) {
       if (GOAL_UPDATE_FIELDS.has(k) && v !== undefined) updates[k] = v;
     }
     const keys = Object.keys(updates);
     if (!keys.length) return getGoalNode(goalId, userId);
+
+    if (!getGoalNode(goalId, userId)) return null;
+    if (updates.parent_id != null) {
+      const visited = new Set([goalId]);
+      let parentId: number | null = updates.parent_id;
+      while (parentId !== null) {
+        if (visited.has(parentId)) throw new HttpError(409, 'Choose a parent outside this goal’s own branch.');
+        visited.add(parentId);
+        const parent: { parent_id: number | null } | undefined = db.get(
+          'SELECT parent_id FROM goal_nodes WHERE id = ? AND user_id = ?', parentId, userId,
+        );
+        if (!parent) throw new HttpError(409, 'Choose an existing parent goal from your own goals.');
+        parentId = parent.parent_id;
+      }
+    }
 
     if (Array.isArray(updates.attachments)) updates.attachments = pyJsonDumps(updates.attachments);
 
@@ -142,7 +157,7 @@ export function updateGoalNode(goalId: number, userId: number, fields: Row): Row
       ...keys.map((k) => updates[k]), goalId, userId,
     );
     return getGoalNode(goalId, userId);
-  });
+  }));
 }
 
 /** Port of `delete_goal_node` (descendants go via ON DELETE CASCADE). */

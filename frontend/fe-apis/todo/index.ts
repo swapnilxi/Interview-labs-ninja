@@ -7,7 +7,7 @@
  * here, or the two backend modes silently diverge (see CLAUDE.md, "Dual deployment modes").
  */
 
-import { withNeonRead, withNeonSync } from '@/lib/server/neonSync';
+import { withDurableVercelSnapshot, withNeonRead, withNeonSync } from '@/lib/server/neonSync';
 import { compileRoutes, dispatch } from './router';
 import { routes as tasksCoreRoutes } from './tasks/handlersCore';
 import { routes as tasksPlanningRoutes } from './tasks/handlersPlanning';
@@ -54,11 +54,58 @@ const readPareto = withNeonRead(dispatchPareto);
 /** POSTs that only read (the Assistant chat): no Neon push afterwards. */
 const READ_ONLY_POSTS = new Set(['agent/chat']);
 
-export function handleTodo(req: Request, segments: string[]): Promise<Response> {
-  const readOnly = req.method === 'GET' || READ_ONLY_POSTS.has(segments.join('/'));
+function legacyTodo(req: Request, segments: string[]): Promise<Response> {
+  const route = segments.join('/');
+  // Listing Routines can create the initial Dailies group. Persist it before
+  // returning its ID, without a nested sync lock inside the handler.
+  const readOnly = (req.method === 'GET' && route !== 'routines') || READ_ONLY_POSTS.has(route);
   return readOnly ? readTodo(req, segments) : writeTodo(req, segments);
 }
 
-export function handlePareto(req: Request, segments: string[]): Promise<Response> {
+function legacyPareto(req: Request, segments: string[]): Promise<Response> {
   return req.method === 'GET' ? readPareto(req, segments) : writePareto(req, segments);
+}
+
+const durableTodo = withDurableVercelSnapshot(dispatchTodo, legacyTodo);
+const durablePareto = withDurableVercelSnapshot(dispatchPareto, legacyPareto);
+// These handlers can make external AI calls. Never repeat them automatically
+// after a snapshot race (even though the database edit hasn't committed).
+const durableTodoNoReplay = withDurableVercelSnapshot(dispatchTodo, legacyTodo, { retryConflicts: false });
+const durableScheduleRun = withDurableVercelSnapshot(dispatchTodo, legacyTodo, {
+  retryConflicts: false,
+  // The run handler records provider failures before returning this status.
+  isRecordedFailure: (result) => result.status === 502,
+});
+const durableParetoNoReplay = withDurableVercelSnapshot(dispatchPareto, legacyPareto, { retryConflicts: false });
+
+function authConfigured(): boolean {
+  if (!process.env.VERCEL) return true;
+  const secret = process.env.LABNINJA_JWT_SECRET?.trim();
+  return Boolean(secret && secret !== 'dev-secret-lab-ninja-key');
+}
+
+function missingAuthConfiguration(): Promise<Response> {
+  return Promise.resolve(Response.json(
+    { detail: 'To-do service is unavailable. Try again later.' },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } }
+  ));
+}
+
+export function handleTodo(req: Request, segments: string[]): Promise<Response> {
+  if (!authConfigured()) return missingAuthConfiguration();
+  // Ordinary CRUD may be replayed from an untouched request after a version
+  // conflict. Other POST/PUT/PATCH/DELETE routes can invoke AI or notifications:
+  // conservatively return a retryable failure instead of repeating side effects.
+  const route = segments.join('/');
+  if (req.method === 'POST' && /^schedules\/\d+\/run$/.test(route)) return durableScheduleRun(req, segments);
+  const replayable = req.method === 'GET' ||
+    /^routines(?:\/(?:groups|items)(?:\/\d+(?:\/(?:items|move-out))?)?)?$/.test(route) ||
+    /^quick-tasks(?:\/\d+(?:\/move-to-routine)?)?$/.test(route) ||
+    /^tasks(?:\/\d+(?:\/notes(?:\/\d+)?|\/move-to-routine)?)?$/.test(route);
+  return (replayable ? durableTodo : durableTodoNoReplay)(req, segments);
+}
+
+export function handlePareto(req: Request, segments: string[]): Promise<Response> {
+  if (!authConfigured()) return missingAuthConfiguration();
+  return (req.method === 'GET' ? durablePareto : durableParetoNoReplay)(req, segments);
 }

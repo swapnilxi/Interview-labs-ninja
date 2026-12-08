@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import FlatIcon from '@/components/ui/FlatIcon';
@@ -29,17 +29,25 @@ function readCollapsed(): boolean {
  * ticked off right here. Shows nothing until a group on today has an item; editing lives in the Routines tab.
  */
 export default function TodayRoutine({ now }: { now: Date }) {
-  const [groups, setGroups] = useState<RoutineGroup[] | null>(null);
+  const [groups, applyGroupsRead] = useState<RoutineGroup[] | null>(null);
+  // A refresh may finish after a newer refresh or after a confirmed local edit.
+  const readVersion = useRef(0);
+  const setGroups = useCallback((update: Parameters<typeof applyGroupsRead>[0]) => {
+    readVersion.current += 1;
+    applyGroupsRead(update);
+  }, []);
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => setCollapsed(readCollapsed()), []);
 
   const load = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
-      setGroups(await routineService.list());
+      const list = await routineService.list();
+      if (version === readVersion.current) applyGroupsRead(list);
     } catch {
       // Today still works without it; the Routines tab shows the error.
-      setGroups((prev) => prev ?? []);
+      // Keep the last known groups instead of reporting them as empty.
     }
   }, []);
 
@@ -89,12 +97,11 @@ export default function TodayRoutine({ now }: { now: Date }) {
             items: g.items.map((i) => (i.id === item.id ? { ...i, done_on: doneOn } : i)),
           })) ?? list
       );
-    patch(isDone ? today : null);
     try {
       await routineService.updateItem(item.id, { done_on: isDone ? today : null });
+      patch(isDone ? today : null);
     } catch (err) {
       reportFailure('save that tick', err);
-      patch(item.done_on);
     }
   };
 

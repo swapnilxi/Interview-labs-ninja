@@ -852,6 +852,115 @@ export function withNeonSync<A extends unknown[], R>(
   };
 }
 
+/**
+ * The Vercel To-do suite uses a strict policy: /tmp and the bundled Git database
+ * are not sources of truth. Confirm a shared snapshot before reading, and do not
+ * acknowledge database changes unless the compare-and-set commit succeeded.
+ * The local/FastAPI offline mode and other Vercel routes keep their existing
+ * policies. Older ephemeral outboxes are not silently overwritten or replayed here.
+ */
+export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
+  handler: (...args: A) => Promise<Response>,
+  localHandler: (...args: A) => Promise<Response>,
+  {
+    retryConflicts = true,
+    isRecordedFailure = () => false,
+  }: { retryConflicts?: boolean; isRecordedFailure?: (result: Response) => boolean } = {}
+): (...args: A) => Promise<Response> {
+  const dbName = 'lab_ninja';
+  const unconfirmed = (write = false) =>
+    Response.json(
+      {
+        detail: write
+          ? "Couldn't confirm the save. Refresh to check before retrying."
+          : "Couldn't load the current data. Try refreshing in a moment.",
+      },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    );
+
+  return async (...args: A) => {
+    if (!onVercel()) return localHandler(...args);
+    const store = remote();
+    const request = args[0];
+    const isWrite = request.method !== 'GET';
+    if (!store) return unconfirmed(isWrite);
+    const pristine = retryConflicts ? request.clone() : null;
+
+    writesInFlight += 1;
+    try {
+      return await serialized(async () => {
+        for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+          const state = loadState(dbName);
+          // Not ours to discard: an older worker/another feature may still have
+          // writes in this file. Never serve or promote them as a confirmed snapshot.
+          if (state.outbox.length) return unconfirmed(isWrite);
+          const version = await store.version(dbName);
+          if (version === null) return unconfirmed(isWrite); // never bootstrap from a bundled copy
+          let base = readLocal(dbName);
+          let baseVersion = version;
+          if (!base || state.held !== version || state.hash !== sha1(base)) {
+            const current = await store.fetch(dbName);
+            if (!current) return unconfirmed(isWrite);
+            base = current.data;
+            baseVersion = current.v;
+            writeFileAtomic(dbFile(dbName), base);
+          }
+
+          const baseHash = sha1(base);
+          const checkpoint = (held: string, hash: string) =>
+            saveState(dbName, {
+              ...loadState(dbName), held, hash, fp: fingerprint(dbName),
+              lastSyncAt: new Date().toISOString(), lastError: undefined,
+            });
+          checkpoint(baseVersion, baseHash);
+
+          let finished = false;
+          try {
+            const callArgs = (attempt === 1 || !pristine ? args : [pristine.clone(), ...args.slice(1)]) as A;
+            const result = await runHandler(() => handler(...callArgs));
+            result.headers.set('Cache-Control', 'no-store');
+            // Scheduler can return a provider error *after* recording the
+            // failed run. Only its explicitly opted-in response may commit.
+            if (!result.ok && !isRecordedFailure(result)) return result;
+            const updated = readLocal(dbName);
+            if (!updated) return unconfirmed(isWrite);
+            const updatedHash = sha1(updated);
+            if (updatedHash === baseHash) {
+              finished = true;
+              return result;
+            }
+
+            // No retry on transport exceptions: the remote commit may have
+            // succeeded even if its acknowledgement never arrived.
+            const committedVersion = await store.put(dbName, updated, baseVersion, 'todo-durable');
+            if (committedVersion !== null) {
+              finished = true;
+              checkpoint(committedVersion, updatedHash);
+              return result;
+            }
+          } finally {
+            if (!finished) {
+              const local = readLocal(dbName);
+              if (!local || sha1(local) !== baseHash) writeFileAtomic(dbFile(dbName), base);
+              checkpoint(baseVersion, baseHash);
+            }
+          }
+
+          if (!retryConflicts || attempt === MAX_WRITE_ATTEMPTS) return unconfirmed(isWrite);
+          await sleep(20 * attempt);
+        }
+        return unconfirmed(isWrite);
+      }, dbName);
+    } catch {
+      // Don't log request bodies, connection details, or stored data.
+      console.warn('[neonSync] To-do could not confirm the shared snapshot');
+      return unconfirmed(isWrite);
+    } finally {
+      writesInFlight -= 1;
+    }
+  };
+}
+
 /** Thrown by runSyncedWrite on a Vercel instance that never reached Neon (its file is the stale git copy). */
 export class SyncUnavailableError extends Error {
   constructor() {

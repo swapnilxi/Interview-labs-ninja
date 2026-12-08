@@ -12,15 +12,14 @@
  *   PATCH  /todo/routines/items/:item_id           edit, tick for a date (done_on), move to another group (group_id)
  *   DELETE /todo/routines/items/:item_id           delete an item
  *   POST   /todo/routines/items/:item_id/move-out  item -> a To-Do task (to='task', due_date?) or Quick Daily (to='quick')
- *   POST   /todo/tasks/:task_id/move-to-routine    To-Do task -> a group {group_id} (subtasks are deleted with it)
+ *   POST   /todo/tasks/:task_id/move-to-routine    To-Do task -> a group {group_id} (structured tasks are protected)
  *   POST   /todo/quick-tasks/:task_id/move-to-routine  Quick Daily task -> a group {group_id}
  */
 
-import { pushLocalWrite } from '@/lib/server/neonSync';
-import { HttpError, patchUpdates, type Row } from '../_shared';
+import { HttpError, patchUpdates, withTodoDb, type Row } from '../_shared';
 import type { TodoCtx, TodoRoute } from '../router';
-import { createQuickTask, deleteQuickTask, getQuickTask } from '../quick/db';
-import { createTask, deleteTask, getTask } from '../tasks/db';
+import { createQuickTask, deleteQuickTask, getQuickTask, updateQuickTask } from '../quick/db';
+import { createTask, deleteTask, getChildren, getTask, getTaskNotes } from '../tasks/db';
 import {
   countGroups,
   countItems,
@@ -28,7 +27,6 @@ import {
   createItem,
   deleteGroup,
   deleteItem,
-  ensureDailies,
   getGroup,
   getItem,
   listGroups,
@@ -187,11 +185,7 @@ function requireRoom(groupId: number, userId: number): void {
     throw new HttpError(400, `A group holds up to ${ITEMS_MAX} items.`);
 }
 
-/** Port of `_carried`: text taken over from a task when it moves in, trimmed and cut to the routine's limit. */
-function carried(value: unknown, limit: number): string | null {
-  const text = typeof value === 'string' ? value.trim() : '';
-  return Array.from(text).slice(0, limit).join('') || null;
-}
+const UNSAFE_MOVE = 'This task has details that a routine cannot preserve. Copy it to the routine instead of moving it.';
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
@@ -200,9 +194,7 @@ export const routes: TodoRoute[] = [
     method: 'GET',
     path: '/routines',
     handler: async (ctx) => {
-      // GETs skip the Neon push (index.ts), so a Dailies made on this read is pushed here, once, or a cold start on
-      // Vercel would lose it while the browser already holds its id.
-      if (ensureDailies(ctx.userId)) await pushLocalWrite();
+      // The route wrapper commits this initialization before returning the ID.
       return listGroups(ctx.userId);
     },
   },
@@ -308,23 +300,28 @@ export const routes: TodoRoute[] = [
     handler: async (ctx) => {
       const itemId = ctx.intParam('item_id');
       const body = await readBody(ctx, MOVE_OUT);
-      const item = requireItem(itemId, ctx.userId);
-      if (body.to === 'task') {
-        const dueDate = checkedDate(body.due_date, 'due_date');
-        const task = createTask(ctx.userId, item.title, {
-          priority: item.priority,
-          context: item.notes,
-          due_date: dueDate,
-        });
-        deleteItem(itemId, ctx.userId);
-        return { status: 'moved', task };
-      }
-      if (body.to === 'quick') {
-        const quickTask = createQuickTask(ctx.userId, item.title, { source: 'moved_from_routine' });
-        deleteItem(itemId, ctx.userId);
-        return { status: 'moved', quick_task: quickTask };
-      }
-      throw new HttpError(400, "Move it to 'task' or 'quick'.");
+      return withTodoDb((db) => db.transaction(() => {
+        const item = requireItem(itemId, ctx.userId);
+        if (body.to === 'task') {
+          const task = createTask(ctx.userId, item.title, {
+            priority: item.priority,
+            context: item.notes,
+            due_date: checkedDate(body.due_date, 'due_date'),
+          });
+          if (!deleteItem(itemId, ctx.userId)) throw new HttpError(409, 'Routine item changed; refresh and try again.');
+          return { status: 'moved', task };
+        }
+        if (body.to === 'quick') {
+          let quickTask = createQuickTask(ctx.userId, item.title, { source: 'moved_from_routine' });
+          if (item.notes) {
+            quickTask = updateQuickTask(quickTask.id, ctx.userId, { context: item.notes }) ?? quickTask;
+            if (quickTask.context !== item.notes) throw new HttpError(409, 'Could not preserve the routine notes.');
+          }
+          if (!deleteItem(itemId, ctx.userId)) throw new HttpError(409, 'Routine item changed; refresh and try again.');
+          return { status: 'moved', quick_task: quickTask };
+        }
+        throw new HttpError(400, "Move it to 'task' or 'quick'.");
+      }));
     },
   },
 
@@ -334,22 +331,24 @@ export const routes: TodoRoute[] = [
     handler: async (ctx) => {
       const taskId = ctx.intParam('task_id');
       const body = await readBody(ctx, MOVE_IN);
-      const task = getTask(taskId, ctx.userId);
-      if (!task) throw new HttpError(404, 'Task not found');
-      requireGroup(body.group_id, ctx.userId);
-      requireRoom(body.group_id, ctx.userId);
-      const priority = PRIORITIES.includes(task.priority) ? task.priority : 'p3';
-      const item = createItem(
-        ctx.userId,
-        body.group_id,
-        carried(task.title, TITLE_MAX) || 'Untitled',
-        {
-          priority,
-          notes: carried(task.context, NOTES_MAX),
+      return withTodoDb((db) => db.transaction(() => {
+        const task = getTask(taskId, ctx.userId);
+        if (!task) throw new HttpError(404, 'Task not found');
+        requireGroup(body.group_id, ctx.userId);
+        requireRoom(body.group_id, ctx.userId);
+        if (task.parent_id != null || task.remind_at || task.due_date || task.is_recurring ||
+          task.intention || task.definition_of_done || task.attachments?.length ||
+          task.time_estimate || getChildren(taskId, ctx.userId).length ||
+          getTaskNotes(taskId, ctx.userId).length) {
+          throw new HttpError(409, UNSAFE_MOVE);
         }
-      );
-      deleteTask(taskId, ctx.userId);
-      return { status: 'moved', item };
+        const priority = PRIORITIES.includes(task.priority) ? task.priority : 'p3';
+        const item = createItem(ctx.userId, body.group_id, checkedTitle(task.title), {
+          priority, notes: checkedNotes(task.context),
+        });
+        if (!deleteTask(taskId, ctx.userId)) throw new HttpError(409, 'Task changed; refresh and try again.');
+        return { status: 'moved', item };
+      }));
     },
   },
 
@@ -359,21 +358,20 @@ export const routes: TodoRoute[] = [
     handler: async (ctx) => {
       const taskId = ctx.intParam('task_id');
       const body = await readBody(ctx, MOVE_IN);
-      const quickTask = getQuickTask(taskId, ctx.userId);
-      if (!quickTask) throw new HttpError(404, 'Quick task not found');
-      requireGroup(body.group_id, ctx.userId);
-      requireRoom(body.group_id, ctx.userId);
-      const item = createItem(
-        ctx.userId,
-        body.group_id,
-        carried(quickTask.title, TITLE_MAX) || 'Untitled',
-        {
-          priority: 'p3',
-          notes: carried(quickTask.context, NOTES_MAX),
+      return withTodoDb((db) => db.transaction(() => {
+        const quickTask = getQuickTask(taskId, ctx.userId);
+        if (!quickTask) throw new HttpError(404, 'Quick task not found');
+        requireGroup(body.group_id, ctx.userId);
+        requireRoom(body.group_id, ctx.userId);
+        if (quickTask.due_date || quickTask.time_estimate || quickTask.is_exported) {
+          throw new HttpError(409, UNSAFE_MOVE);
         }
-      );
-      deleteQuickTask(taskId, ctx.userId);
-      return { status: 'moved', item };
+        const item = createItem(ctx.userId, body.group_id, checkedTitle(quickTask.title), {
+          priority: 'p3', notes: checkedNotes(quickTask.context),
+        });
+        if (!deleteQuickTask(taskId, ctx.userId)) throw new HttpError(409, 'Task changed; refresh and try again.');
+        return { status: 'moved', item };
+      }));
     },
   },
 ];

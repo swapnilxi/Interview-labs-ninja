@@ -187,8 +187,11 @@ export async function checkReminders(): Promise<void> {
     }
     let tasks: Task[];
     try {
-      tasks = await todoService.fetchTasks();
+      tasks = await todoService.fetchTasksStrict();
     } catch {
+      // An unreachable store is not an empty task list. Keep native alarms
+      // and try again rather than cancelling them on a failed refresh.
+      schedule(Date.now() + POLL_MS);
       return;
     }
     // Android app: hand every reminder to the OS as an exact alarm, so it fires with the app closed.

@@ -71,12 +71,16 @@ export interface BrainDumpResult {
 }
 
 export const quickTaskService = {
-  async fetchTodayTasks(): Promise<QuickTask[]> {
+  async fetchTodayTasksStrict(): Promise<QuickTask[]> {
     if (!isLoggedIn()) return localQuickTaskAdapter.fetchTodayTasks();
+    const res = await todoFetch('/todo/quick-tasks/today');
+    if (!res.ok) throw new Error(await todoApiError(res));
+    return await res.json();
+  },
+
+  async fetchTodayTasks(): Promise<QuickTask[]> {
     try {
-      const res = await apiFetch('/todo/quick-tasks/today');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
+      return await this.fetchTodayTasksStrict();
     } catch (err) {
       console.error('Failed to fetch quick tasks', err);
       return [];

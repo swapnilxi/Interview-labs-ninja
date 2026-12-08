@@ -74,13 +74,19 @@ export interface GoalUpdatePayload {
 }
 
 export const goalService = {
-  async fetchGoalTree(): Promise<GoalNode[]> {
+  async fetchGoalTreeStrict(): Promise<GoalNode[]> {
     if (!isLoggedIn()) return localGoalAdapter.fetchGoalTree();
+    const res = await todoFetch('/todo/goals/tree');
+    if (!res.ok) throw new Error(await todoApiError(res));
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : data?.tree;
+    if (!Array.isArray(rows)) throw new Error('Couldn’t load goals: unexpected response.');
+    return rows;
+  },
+
+  async fetchGoalTree(): Promise<GoalNode[]> {
     try {
-      const res = await apiFetch('/todo/goals/tree');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      return Array.isArray(data) ? data : (data.tree || []);
+      return await this.fetchGoalTreeStrict();
     } catch (err) {
       console.error('Failed to fetch goal tree', err);
       return [];
