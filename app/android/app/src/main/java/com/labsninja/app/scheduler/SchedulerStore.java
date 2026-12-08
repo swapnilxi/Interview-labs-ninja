@@ -33,6 +33,10 @@ public final class SchedulerStore {
         return key.startsWith(TASK_PREFIX);
     }
 
+    static boolean isPracticeKey(String key) {
+        return key.startsWith("practice:");
+    }
+
     private SchedulerStore() {}
 
     /** One upcoming occurrence of a schedule, as computed and handed over by the web code. */
@@ -62,6 +66,22 @@ public final class SchedulerStore {
             return "agent".equals(kind);
         }
 
+        boolean isPractice() {
+            return isPracticeKey(key) && ("practice".equals(kind) || "practice-overlay".equals(kind));
+        }
+
+        boolean wantsOverlay() {
+            return "practice-overlay".equals(kind);
+        }
+
+        static Job practice(String date, long at, String preview, boolean overlay, boolean test) {
+            return new Job(
+                test ? "practice:test" : "practice:" + date, 0, overlay ? "practice-overlay" : "practice",
+                at, date, test ? "LabNinja · Daily Practice (test)" : "LabNinja · Daily Practice", preview,
+                "/daily-session?daily-practice=" + date + "#daily-practice"
+            );
+        }
+
         /** A task reminder (kind "task"): shown like a scheduler reminder. */
         static Job task(long taskId, long at, String remindAt, String title, String href) {
             return new Job(TASK_PREFIX + taskId + "@" + remindAt, taskId, "task", at, remindAt, title, "Reminder · due now", href);
@@ -73,7 +93,7 @@ public final class SchedulerStore {
             String key = str(o, "key");
             String kind = str(o, "kind");
             long at = o.optLong("at", 0);
-            if (key == null || key.isEmpty() || at <= 0 || !("reminder".equals(kind) || "agent".equals(kind) || "task".equals(kind))) {
+            if (key == null || key.isEmpty() || at <= 0 || !("reminder".equals(kind) || "agent".equals(kind) || "task".equals(kind) || "practice".equals(kind) || "practice-overlay".equals(kind))) {
                 return null;
             }
             // Only in-app paths: MainActivity appends href to the page origin, so anything else could leave the site.

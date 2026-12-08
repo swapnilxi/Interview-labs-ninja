@@ -60,6 +60,8 @@
          if that plugin is ever removed (the manifest merger folds duplicates into one). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional Daily Practice overlay. Off by default; only Android Settings can grant this special access. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Android 13+: exact alarms for a reminders app, granted at install and never switched off behind the user's
          back (SCHEDULE_EXACT_ALARM is denied by default on 14+, which made reminders minutes late). Fine outside Play. -->

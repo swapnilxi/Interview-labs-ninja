@@ -93,12 +93,12 @@ final class SchedulerAlarms {
         Map<String, Job> group = new java.util.LinkedHashMap<>();
         List<Job> others = new ArrayList<>();
         for (Job job : stored.values()) {
-            if (SchedulerStore.isTaskKey(job.key) == tasks) group.put(job.key, job);
+            if (!SchedulerStore.isPracticeKey(job.key) && SchedulerStore.isTaskKey(job.key) == tasks) group.put(job.key, job);
             else others.add(job);
         }
         List<Job> mine = new ArrayList<>();
         for (Job job : wanted) {
-            if (SchedulerStore.isTaskKey(job.key) == tasks) mine.add(job);
+            if (!SchedulerStore.isPracticeKey(job.key) && SchedulerStore.isTaskKey(job.key) == tasks) mine.add(job);
         }
         List<Job> all = new ArrayList<>(others);
         all.addAll(reconcile(ctx, group, mine, keepLate));
@@ -126,7 +126,15 @@ final class SchedulerAlarms {
         synchronized (SchedulerStore.LOCK) {
             Map<String, Job> stored = SchedulerStore.jobs(ctx);
             if (stored.isEmpty()) return;
-            SchedulerStore.saveJobs(ctx, reconcile(ctx, stored, stored.values(), !afterBoot));
+            Map<String, Job> practice = new java.util.LinkedHashMap<>();
+            stored.values().removeIf(job -> {
+                if (!job.isPractice()) return false;
+                practice.put(job.key, job);
+                return true;
+            });
+            List<Job> keep = reconcile(ctx, stored, stored.values(), !afterBoot);
+            keep.addAll(reconcile(ctx, practice, practice.values(), !afterBoot));
+            SchedulerStore.saveJobs(ctx, keep);
         }
     }
 
@@ -138,7 +146,8 @@ final class SchedulerAlarms {
                 try {
                     // An alarm clock, not setExactAndAllowWhileIdle: Doze and most makers' battery savers hold
                     // allow-while-idle alarms back (at most one per app every several minutes), never an alarm clock.
-                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(job.at, openApp(ctx)), pi);
+                    if (job.isPractice()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, job.at, pi);
+                    else am.setAlarmClock(new AlarmManager.AlarmClockInfo(job.at, openApp(ctx)), pi);
                     return true;
                 } catch (SecurityException revoked) {
                     /* the grant was withdrawn after the check: fall back to an inexact alarm */

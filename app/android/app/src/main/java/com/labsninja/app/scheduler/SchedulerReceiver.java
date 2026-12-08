@@ -38,6 +38,10 @@ public class SchedulerReceiver extends BroadcastReceiver {
         Job job = SchedulerStore.take(app, key);
         if (job == null) return; // dropped by a newer sync, or cleared
 
+        if (job.isPractice()) {
+            DailyPracticeOverlay.deliver(app, job);
+            return;
+        }
         if (!job.isAgent()) {
             SchedulerNotifier.show(app, job.key, job.title, job.body, job.href);
             return;

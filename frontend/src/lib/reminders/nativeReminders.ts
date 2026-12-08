@@ -42,8 +42,18 @@ interface NativeTaskPlugin {
     jobs: TaskJob[];
   }): Promise<{ scheduled: number; exact: boolean }>;
   status(): Promise<{ version?: number; exact: boolean; unrestricted?: boolean }>;
+  practiceOverlayStatus(): Promise<{ supported: boolean; allowed: boolean }>;
+  openPracticeOverlaySettings(): Promise<void>;
+  syncPractice(options: { overlay: boolean; jobs: PracticeJob[] }): Promise<void>;
+  testPractice(options: PracticeJob & { overlay: boolean }): Promise<void>;
   batteryStatus(): Promise<{ unrestricted: boolean }>;
   requestBatteryExemption(): Promise<{ unrestricted: boolean }>;
+}
+
+interface PracticeJob {
+  date: string;
+  body: string;
+  at: number;
 }
 
 const NativeTasks = registerPlugin<NativeTaskPlugin>('LabNinjaScheduler');
@@ -427,6 +437,28 @@ const PRACTICE_ID_BASE = 1_910_000_000;
 const PRACTICE_TEST_ID = PRACTICE_ID_BASE + 10_000;
 const PRACTICE_CHANNEL = 'daily-practice';
 let practiceChain: Promise<unknown> = Promise.resolve();
+let practiceBridge: Promise<boolean> | undefined;
+
+function hasNativePracticeBridge(): Promise<boolean> {
+  practiceBridge ??= (async () => {
+    try {
+      if (!Capacitor.isPluginAvailable('LabNinjaScheduler')) return false;
+      return ((await NativeTasks.status()).version ?? 1) >= 3;
+    } catch {
+      return false;
+    }
+  })();
+  return practiceBridge;
+}
+
+export async function getDailyPracticeOverlayStatus() {
+  if (!isNativeApp() || !(await hasNativePracticeBridge())) return null;
+  return NativeTasks.practiceOverlayStatus().catch(() => null);
+}
+
+export async function openDailyPracticeOverlaySettings() {
+  await NativeTasks.openPracticeOverlaySettings();
+}
 
 function isPracticeId(id: number) {
   return id >= PRACTICE_ID_BASE && id <= PRACTICE_TEST_ID;
@@ -444,15 +476,27 @@ async function ensurePracticeChannel() {
 }
 
 /** Reconcile only practice alarms. Unlike browser push this needs no server or Firebase. */
-export function syncDailyPracticeAlarms(hour: number | null): Promise<void> {
+export function syncDailyPracticeAlarms(hour: number | null, overlay = false): Promise<void> {
   if (!isNativeApp()) return Promise.resolve();
   const run = practiceChain.then(async () => {
     if (hour !== null && (await LocalNotifications.checkPermissions()).display !== 'granted') hour = null;
+    const jobs = hour === null ? [] : upcomingDailyPractice(hour);
+    const pending = (await LocalNotifications.getPending()).notifications;
+    if (await hasNativePracticeBridge()) {
+      // Migrate only the old Daily Practice IDs. The upgraded APK owns this queue in both styles.
+      const legacy = pending.filter(({ id }) => isPracticeId(id)).map(({ id }) => ({ id }));
+      if (legacy.length) await LocalNotifications.cancel({ notifications: legacy });
+      await NativeTasks.syncPractice({
+        overlay,
+        jobs: jobs.map(({ at, date, body }) => ({ at: at.getTime(), date, body })),
+      });
+      return;
+    }
     const wanted = new Map<number, LocalNotificationSchema>();
     if (hour !== null) {
       ensureNativeReminderTapListener();
       const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
-      for (const entry of upcomingDailyPractice(hour)) {
+      for (const entry of jobs) {
         const id = PRACTICE_ID_BASE + ((parsePracticeDate(entry.date)! / 86_400_000) % 10_000);
         wanted.set(id, {
           id,
@@ -469,7 +513,6 @@ export function syncDailyPracticeAlarms(hour: number | null): Promise<void> {
       }
     }
 
-    const pending = (await LocalNotifications.getPending()).notifications;
     const stale = [];
     for (const pendingItem of pending) {
       if (!isPracticeId(pendingItem.id) || (hour !== null && pendingItem.id === PRACTICE_TEST_ID)) continue;
@@ -489,14 +532,18 @@ export function syncDailyPracticeAlarms(hour: number | null): Promise<void> {
   return run;
 }
 
-export async function sendDailyPracticeNativeTest(delaySeconds = 5): Promise<boolean> {
+export async function sendDailyPracticeNativeTest(delaySeconds = 5, overlay = false): Promise<boolean> {
   if (!isNativeApp() || (await LocalNotifications.checkPermissions()).display !== 'granted') return false;
-  ensureNativeReminderTapListener();
-  await ensurePracticeChannel();
-  const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
   const at = new Date(Date.now() + delaySeconds * 1000);
   const date = dailyPracticeDate(at);
   const card = dailyPracticeForDate(date)!;
+  if (await hasNativePracticeBridge()) {
+    await NativeTasks.testPractice({ at: at.getTime(), date, body: card.question, overlay });
+    return true;
+  }
+  ensureNativeReminderTapListener();
+  await ensurePracticeChannel();
+  const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
   await LocalNotifications.schedule({
     notifications: [{
       id: PRACTICE_TEST_ID,

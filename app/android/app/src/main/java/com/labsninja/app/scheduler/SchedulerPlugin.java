@@ -1,6 +1,9 @@
 package com.labsninja.app.scheduler;
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
 import androidx.core.app.NotificationManagerCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -53,7 +56,7 @@ public class SchedulerPlugin extends Plugin {
             SchedulerStore.save(ctx, config, keep);
             long now = System.currentTimeMillis();
             for (Job job : keep) {
-                if (job.at > now && !SchedulerStore.isTaskKey(job.key)) scheduled++;
+                if (job.at > now && !SchedulerStore.isTaskKey(job.key) && !job.isPractice()) scheduled++;
             }
         }
         JSObject result = new JSObject();
@@ -102,6 +105,112 @@ public class SchedulerPlugin extends Plugin {
         result.put("scheduled", scheduled);
         result.put("exact", SchedulerAlarms.exactAllowed(ctx));
         call.resolve(result);
+    }
+
+    /** Android Settings is the only place that can grant this special permission. */
+    @PluginMethod
+    public void practiceOverlayStatus(PluginCall call) {
+        JSObject status = new JSObject();
+        status.put("supported", DailyPracticeOverlay.supported());
+        status.put("allowed", DailyPracticeOverlay.permission(getContext()));
+        call.resolve(status);
+    }
+
+    @PluginMethod
+    public void openPracticeOverlaySettings(PluginCall call) {
+        if (!DailyPracticeOverlay.supported()) {
+            call.reject("Overlay is not supported on this Android version");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getContext().getPackageName())
+                ));
+                call.resolve();
+            } catch (RuntimeException e) {
+                call.reject("Could not open Android overlay settings", e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void syncPractice(PluginCall call) {
+        JSArray raw = call.getArray("jobs");
+        if (raw == null || raw.length() > 21) {
+            call.reject("Invalid Daily Practice schedule");
+            return;
+        }
+        boolean overlay = Boolean.TRUE.equals(call.getBoolean("overlay", false));
+        long now = System.currentTimeMillis();
+        Map<String, Job> incoming = new LinkedHashMap<>();
+        for (int i = 0; i < raw.length(); i++) {
+            Job job = practiceJob(raw.optJSONObject(i), overlay, false, now);
+            if (job == null) continue; // a due occurrence can pass while crossing the bridge
+            incoming.put(job.key, job);
+        }
+        Context ctx = getContext();
+        if (!incoming.isEmpty()) SchedulerNotifier.ensurePracticeChannel(ctx);
+        synchronized (SchedulerStore.LOCK) {
+            Map<String, Job> all = SchedulerStore.jobs(ctx);
+            Map<String, Job> old = new LinkedHashMap<>();
+            all.values().removeIf(job -> {
+                if (!job.isPractice()) return false;
+                old.put(job.key, job);
+                return true;
+            });
+            Job test = old.get("practice:test");
+            if (test != null && !incoming.isEmpty() && test.wantsOverlay() == overlay && test.at > now - 120_000) {
+                incoming.put(test.key, test);
+            }
+            List<Job> kept = SchedulerAlarms.reconcile(ctx, old, incoming.values(), true);
+            List<Job> merged = new java.util.ArrayList<>(all.values());
+            merged.addAll(kept);
+            SchedulerStore.saveJobs(ctx, merged);
+            if (kept.size() < incoming.size()) {
+                call.reject("Android could not queue every Daily Practice alert");
+                return;
+            }
+        }
+        if (!overlay || incoming.isEmpty()) DailyPracticeOverlay.dismiss();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void testPractice(PluginCall call) {
+        Job job = practiceJob(call.getData(), Boolean.TRUE.equals(call.getBoolean("overlay", false)), true, System.currentTimeMillis());
+        Context ctx = getContext();
+        if (job == null || !SchedulerNotifier.allowed(ctx)) {
+            call.reject("Daily Practice test notification is not available");
+            return;
+        }
+        SchedulerNotifier.ensurePracticeChannel(ctx);
+        synchronized (SchedulerStore.LOCK) {
+            Map<String, Job> all = SchedulerStore.jobs(ctx);
+            Job old = all.remove(job.key);
+            Map<String, Job> previous = old == null ? java.util.Collections.emptyMap()
+                : java.util.Collections.singletonMap(old.key, old);
+            List<Job> armed = SchedulerAlarms.reconcile(ctx, previous, java.util.Collections.singleton(job), false);
+            List<Job> merged = new java.util.ArrayList<>(all.values());
+            merged.addAll(armed);
+            SchedulerStore.saveJobs(ctx, merged);
+            if (armed.isEmpty()) {
+                call.reject("Android did not schedule the Daily Practice test");
+                return;
+            }
+        }
+        call.resolve();
+    }
+
+    /** Only a bounded, dated Daily Sessions card can be queued here; no arbitrary overlay links or actions. */
+    private static Job practiceJob(JSONObject json, boolean overlay, boolean test, long now) {
+        String date = SchedulerStore.str(json, "date");
+        String body = SchedulerStore.str(json, "body");
+        if (date == null || !date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || body == null
+            || body.trim().isEmpty() || body.length() > 280) return null;
+        long at = json.optLong("at", 0);
+        if (at <= now || at - now > (test ? 60_000L : 23 * 86_400_000L)) return null;
+        return Job.practice(date, at, body, overlay, test);
     }
 
     /** batteryStatus(): resolves { unrestricted } (true when battery optimisation is off for the app, or not a thing). */
@@ -159,8 +268,8 @@ public class SchedulerPlugin extends Plugin {
         result.put("exact", SchedulerAlarms.exactAllowed(ctx));
         result.put("notifications", NotificationManagerCompat.from(ctx).areNotificationsEnabled());
         result.put("pending", pending);
-        // 2 = this build takes task reminders (syncTasks) and has the battery methods.
-        result.put("version", 2);
+        // 3 = this build also exposes the isolated Daily Practice queue and overlay settings.
+        result.put("version", 3);
         result.put("unrestricted", batteryUnrestricted());
         call.resolve(result);
     }
@@ -174,6 +283,7 @@ public class SchedulerPlugin extends Plugin {
             SchedulerStore.clear(ctx);
         }
         SchedulerAlarms.cancelRefresh(ctx);
+        DailyPracticeOverlay.dismiss();
         call.resolve();
     }
 }

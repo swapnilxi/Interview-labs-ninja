@@ -19,6 +19,7 @@ public final class SchedulerNotifier {
 
     private static final String CHANNEL_ID = "scheduled-jobs";
     private static final String CHANNEL_NAME = "Scheduled jobs";
+    static final String PRACTICE_CHANNEL = "daily-practice";
 
     /** Our own tag keeps these ids apart from @capacitor/local-notifications', which posts untagged. */
     private static final String NOTIFICATION_TAG = "labninja-scheduler";
@@ -34,10 +35,27 @@ public final class SchedulerNotifier {
     private SchedulerNotifier() {}
 
     public static void show(Context ctx, String key, String title, String text, String href) {
+        show(ctx, key, title, text, href, false);
+    }
+
+    static void showPractice(Context ctx, SchedulerStore.Job job) {
+        show(ctx, job.key, job.title, job.body, job.href, true);
+    }
+
+    static void ensurePracticeChannel(Context ctx) {
+        NotificationManagerCompat.from(ctx).createNotificationChannel(
+            new NotificationChannelCompat.Builder(PRACTICE_CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName("Daily Practice").setDescription("One Labs Ninja interview question a day")
+                .setVibrationEnabled(true).build()
+        );
+    }
+
+    private static void show(Context ctx, String key, String title, String text, String href, boolean practice) {
         if (!allowed(ctx)) return;
         NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
         // No-op below Android 8 and when the channel exists (the user's own changes to it are kept).
-        manager.createNotificationChannel(
+        if (practice) ensurePracticeChannel(ctx);
+        else manager.createNotificationChannel(
             new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH).setName(CHANNEL_NAME).build()
         );
 
@@ -55,7 +73,7 @@ public final class SchedulerNotifier {
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
         );
 
-        Notification notification = new NotificationCompat.Builder(ctx, CHANNEL_ID)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, practice ? PRACTICE_CHANNEL : CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_icon) // the monochrome bell LocalNotifications uses (smallIcon in config)
             .setColor(ACCENT)
             .setContentTitle(title)
@@ -64,8 +82,10 @@ public final class SchedulerNotifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH) // heads-up below Android 8, where channels don't exist
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
-            .setContentIntent(contentIntent)
-            .build();
+            .setContentIntent(contentIntent);
+        if (practice) builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .addAction(0, "Practice", contentIntent);
+        Notification notification = builder.build();
         try {
             manager.notify(NOTIFICATION_TAG, id, notification);
         } catch (SecurityException e) {
@@ -74,7 +94,7 @@ public final class SchedulerNotifier {
     }
 
     /** Skip silently when the user hasn't allowed notifications (POST_NOTIFICATIONS on 13+, or the app switch). */
-    private static boolean allowed(Context ctx) {
+    static boolean allowed(Context ctx) {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

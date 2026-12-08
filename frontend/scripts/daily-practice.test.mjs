@@ -71,7 +71,7 @@ test('local reminder time stays the same across a daylight-saving change', () =>
   }
 });
 
-function mockNative() {
+function mockNative(version = 2) {
   let permission = 'granted';
   let tap;
   let lastDestination;
@@ -82,6 +82,22 @@ function mockNative() {
   ];
   const pending = new Map(unrelated.map((item) => [item.id, item]));
   const channels = new Map();
+  const practiceSync = [];
+  const practiceTest = [];
+  let permissionOpened = false;
+  const bridge = {
+    status: async () => ({ version }),
+    practiceOverlayStatus: async () => ({ supported: true, allowed: false }),
+    openPracticeOverlaySettings: async () => {
+      permissionOpened = true;
+    },
+    syncPractice: async (options) => {
+      practiceSync.push(options);
+    },
+    testPractice: async (options) => {
+      practiceTest.push(options);
+    },
+  };
   const plugin = {
     registerActionTypes: async () => {},
     addListener: async (_, cb) => {
@@ -105,8 +121,8 @@ function mockNative() {
         lastDestination = value;
       },
       '@capacitor/core': {
-        Capacitor: { isNativePlatform: () => true },
-        registerPlugin: () => ({}),
+        Capacitor: { isNativePlatform: () => true, isPluginAvailable: () => true },
+        registerPlugin: () => bridge,
       },
       '@capacitor/local-notifications': { LocalNotifications: plugin },
       '@/lib/auth/tokenStore': {},
@@ -119,6 +135,9 @@ function mockNative() {
     native,
     pending,
     channels,
+    practiceSync,
+    practiceTest,
+    permissionOpened: () => permissionOpened,
     scheduled: () => scheduled,
     setPermission: (p) => {
       permission = p;
@@ -162,4 +181,39 @@ test('denied Android permission neither schedules practice alerts nor touches un
   assert.equal(m.scheduled(), 0);
   assert.equal(await m.native.sendDailyPracticeNativeTest(), false);
   assert.deepEqual([...m.pending.keys()], [42, 1_900_000_001]);
+});
+
+test('upgraded Android migrates only practice IDs and uses one native queue for either style', async () => {
+  const m = mockNative(3);
+  m.pending.set(1_910_012_345, { id: 1_910_012_345 }); // unrelated reserved-range notification
+  m.pending.set(1_910_000_042, { id: 1_910_000_042 }); // old Daily Practice
+  await m.native.syncDailyPracticeAlarms(9, true);
+  assert.equal(m.scheduled(), 0);
+  assert.deepEqual([...m.pending.keys()], [42, 1_900_000_001, 1_910_012_345]);
+  assert.equal(m.practiceSync[0].overlay, true);
+  assert.equal(m.practiceSync[0].jobs.length, 21);
+  assert.equal(new Set(m.practiceSync[0].jobs.map((job) => job.date)).size, 21);
+  for (const job of m.practiceSync[0].jobs) {
+    assert.equal(job.body, dailyPracticeForDate(job.date).question);
+    assert.equal('answer' in job, false);
+  }
+  await m.native.syncDailyPracticeAlarms(9, false);
+  assert.equal(m.practiceSync[1].overlay, false);
+  assert.equal(m.practiceSync[1].jobs.length, 21);
+  await m.native.syncDailyPracticeAlarms(null);
+  assert.equal(m.practiceSync.at(-1).jobs.length, 0);
+});
+
+test('selecting overlay never launches permission settings until explicitly requested', async () => {
+  const old = mockNative();
+  assert.equal(await old.native.getDailyPracticeOverlayStatus(), null);
+  const m = mockNative(3);
+  assert.equal((await m.native.getDailyPracticeOverlayStatus()).allowed, false);
+  await m.native.syncDailyPracticeAlarms(9, true);
+  assert.equal(m.permissionOpened(), false);
+  assert.equal(await m.native.sendDailyPracticeNativeTest(5, true), true);
+  assert.equal(m.practiceTest[0].overlay, true);
+  assert.equal(m.permissionOpened(), false);
+  await m.native.openDailyPracticeOverlaySettings();
+  assert.equal(m.permissionOpened(), true);
 });
