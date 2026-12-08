@@ -3,6 +3,8 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
+import { DailyPracticeAnswer } from '@/components/ui/DailyPracticeReminder';
+import { dailyPracticeDate, dailyPracticeForDate } from '@/lib/reminders/dailyPractice';
 import { DailySessionRunner, PracticeMode, UnifiedPractice } from './practice';
 import DailySessionTabSwitcher, {
   DailySessionTab,
@@ -70,12 +72,29 @@ function DailySessionContent() {
   const searchParams = useSearchParams();
   const { stats } = useCompanionStats();
   const today = useToday();
+  const [practiceDate, setPracticeDate] = useState<string | null>(null);
+  useEffect(() => {
+    const refresh = () => setPracticeDate(dailyPracticeDate());
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
+  const linkedDate = searchParams.get('daily-practice');
+  const practiceCard = (linkedDate && dailyPracticeForDate(linkedDate)) ||
+    (practiceDate ? dailyPracticeForDate(practiceDate) : null);
 
   const rawTab = searchParams.get('tab');
   const tabParam = (rawTab === 'session' ? 'practice' : rawTab) as DailySessionTab | null;
   const hasSessionParam = searchParams.get('session') !== null;
   const hasRunOrDrillParam =
     searchParams.get('run') !== null || searchParams.get('practice') !== null;
+  const showWarmup = !hasSessionParam && !hasRunOrDrillParam;
 
   // The URL is the source of truth for the tab, so Back/Forward, a reload and a shared link all land on the
   // same one. A missing or unknown ?tab= is the default tab (Practice).
@@ -99,6 +118,11 @@ function DailySessionContent() {
     ((hasSessionParam && searchParams.get('q') !== null) || searchParams.get('run') !== null);
 
   const meta = TAB_HEADER[activeTab] || TAB_HEADER.practice;
+
+  useEffect(() => {
+    if (!linkedDate || !practiceCard || activeTab !== 'practice' || !showWarmup) return;
+    document.getElementById('daily-practice')?.scrollIntoView({ block: 'start' });
+  }, [linkedDate, practiceCard?.date, activeTab, showWarmup]);
 
   // Focus mode on a phone also hides the app's floating tab bar (daily-session.css, html.ds-focus), so the run's
   // own action bar sits on the bottom edge. Leaving the run, or the page, brings it back.
@@ -142,6 +166,20 @@ function DailySessionContent() {
       <main
         className={`mx-auto max-w-[1200px] px-4 sm:px-[2rem] ${focused ? 'pb-[2rem]' : 'pb-[2rem] pt-[1.25rem] sm:pb-[3rem] sm:pt-[1.75rem]'}`}
       >
+        {activeTab === 'practice' && showWarmup && practiceCard && (
+          <section id="daily-practice" aria-labelledby="daily-practice-title"
+            className="mb-5 scroll-mt-24 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
+            <div className="flex items-center gap-2">
+              <Icon name="AcademicCapIcon" size={20} />
+              <h2 id="daily-practice-title" className="text-sm font-bold">Daily Practice</h2>
+            </div>
+            <p className="mt-2 text-xs font-semibold text-muted-foreground">
+              {practiceCard.topic} · 1 question{linkedDate === practiceCard.date && practiceCard.date !== practiceDate ? ` · ${practiceCard.date}` : ''}
+            </p>
+            <p className="mb-3 mt-1 text-base font-semibold leading-snug">{practiceCard.question}</p>
+            <DailyPracticeAnswer key={practiceCard.date} answer={practiceCard.answer} id="daily-practice-answer" />
+          </section>
+        )}
         {/* Keyed by section, so switching sections fades the new one in instead of swapping it abruptly. */}
         <div key={activeTab} className={focused ? undefined : 'ds-fade'}>
           {activeTab === 'practice' &&

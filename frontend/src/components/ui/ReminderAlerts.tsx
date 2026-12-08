@@ -4,6 +4,7 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import FlatIcon from '@/components/ui/FlatIcon';
+import DailyPracticeReminder from '@/components/ui/DailyPracticeReminder';
 import { toast } from '@/lib/ui/toast';
 import { todoService } from '@/lib/services/todoService';
 import {
@@ -51,7 +52,6 @@ export default function ReminderAlerts() {
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!alerts.length && !scheduleAlerts.length && !dsaAlert) return null;
   return (
     <div className="rem-alerts" role="region" aria-label="Reminders">
       {alerts.map((alert) => (
@@ -61,6 +61,7 @@ export default function ReminderAlerts() {
         <ScheduleCard key={alert.key} alert={alert} />
       ))}
       {dsaAlert && <DsaPlanReminderCard alert={dsaAlert} />}
+      <DailyPracticeReminder />
     </div>
   );
 }

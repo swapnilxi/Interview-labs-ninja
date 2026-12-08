@@ -5,7 +5,15 @@ import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
 import VoiceCapture from '@/modules/ai-todo/capture/VoiceCapture';
-import { isNativeApp, sendNativeTestNotification } from '@/lib/reminders/nativeReminders';
+import {
+  enableNativeReminders,
+  getNativeReminderStatus,
+  isNativeApp,
+  sendDailyPracticeNativeTest,
+  sendNativeTestNotification,
+  syncDailyPracticeAlarms,
+} from '@/lib/reminders/nativeReminders';
+import { dailyReminderHour } from '@/lib/reminders/dailyPractice';
 import {
   browserPermission,
   clearNotifications,
@@ -96,11 +104,13 @@ function Switch({
   onChange,
   label,
   hint,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   label: string;
   hint?: string;
+  disabled?: boolean;
 }) {
   return (
     <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 py-1.5">
@@ -113,6 +123,7 @@ function Switch({
         role="switch"
         aria-checked={checked}
         aria-label={label}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative h-7 w-[3rem] shrink-0 rounded-full transition-colors focus-ring ${
           checked ? 'bg-primary' : 'mix-bg-muted-foreground/30'
@@ -130,7 +141,65 @@ function Switch({
 
 function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
   const [permission, setPermission] = useState<ReturnType<typeof browserPermission>>('default');
-  useEffect(() => setPermission(browserPermission()), []);
+  const [native, setNative] = useState(false);
+  const [practiceBusy, setPracticeBusy] = useState(false);
+  const [practiceStatus, setPracticeStatus] = useState('');
+  useEffect(() => {
+    setPermission(browserPermission());
+    setNative(isNativeApp());
+  }, []);
+
+  const setPracticePhone = async (enabled: boolean) => {
+    if (practiceBusy) return;
+    setPracticeBusy(true);
+    setPracticeStatus('');
+    try {
+      if (!enabled) {
+        setPrefs({ dailyReminderAndroid: false });
+        await syncDailyPracticeAlarms(null);
+      } else {
+        const status = await enableNativeReminders();
+        if (!status?.notifications) {
+          setPracticeStatus('Allow LabNinja notifications in Android Settings, then try again.');
+          return;
+        }
+        const current = getPrefs();
+        if (!current.dailyReminder) return;
+        await syncDailyPracticeAlarms(dailyReminderHour(current.dailyReminderHour));
+        if (!getPrefs().dailyReminder) {
+          await syncDailyPracticeAlarms(null);
+          return;
+        }
+        setPrefs({ dailyReminderAndroid: true });
+        setPracticeStatus(status.exactAlarms ? 'Daily Practice alerts scheduled on this phone.' : 'Scheduled. Android may delay delivery unless exact alarms are allowed.');
+      }
+    } catch {
+      setPracticeStatus(enabled ? 'Could not schedule Android alerts. Try again.' : 'Could not cancel the phone alerts yet. Open Labs Ninja again to retry.');
+    } finally {
+      setPracticeBusy(false);
+    }
+  };
+
+  const testPracticePhone = async () => {
+    if (practiceBusy) return;
+    setPracticeBusy(true);
+    try {
+      const sent = await sendDailyPracticeNativeTest();
+      setPracticeStatus(sent ? 'Test scheduled for 5 seconds from now.' : 'Allow LabNinja notifications in Android Settings, then try again.');
+    } catch {
+      setPracticeStatus('Could not schedule the test notification.');
+    } finally {
+      setPracticeBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!native || !prefs.dailyReminderAndroid) return;
+    void getNativeReminderStatus().then((status) => {
+      if (status && !status.notifications) setPracticeStatus('Android is blocking LabNinja notifications.');
+      else if (status && !status.exactAlarms) setPracticeStatus('Android may delay delivery unless exact alarms are allowed.');
+    });
+  }, [native, prefs.dailyReminderAndroid]);
 
   const toggleBrowser = async (next: boolean) => {
     if (!next) return setPrefs({ browser: false });
@@ -140,8 +209,8 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
   return (
     <div className="space-y-1 px-4 pb-4 sm:px-5">
       <Switch
-        label="Daily session reminder"
-        hint={`Nudge after ${prefs.dailyReminderHour}:00 if today's session isn't done`}
+        label="Daily Practice reminder"
+        hint="One interview question from Daily Sessions. The answer stays hidden."
         checked={prefs.dailyReminder}
         onChange={(v) => setPrefs({ dailyReminder: v })}
       />
@@ -152,7 +221,7 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
           </label>
           <select
             id="notif-hour"
-            value={prefs.dailyReminderHour}
+            value={dailyReminderHour(prefs.dailyReminderHour)}
             onChange={(e) => setPrefs({ dailyReminderHour: Number(e.target.value) })}
             className="h-10 rounded-lg border border-border bg-input px-3 text-sm text-foreground"
           >
@@ -162,6 +231,24 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
               </option>
             ))}
           </select>
+        </div>
+      )}
+      {prefs.dailyReminder && native && (
+        <div className="mb-2 rounded-xl border border-border px-3 py-1.5">
+          <Switch
+            label="Remind me when the Android app is closed"
+            hint="Uses the separate Daily Practice category. Open the app periodically to renew upcoming alerts."
+            checked={Boolean(prefs.dailyReminderAndroid)}
+            onChange={(enabled) => void setPracticePhone(enabled)}
+            disabled={practiceBusy}
+          />
+          {prefs.dailyReminderAndroid && (
+            <button type="button" disabled={practiceBusy} onClick={() => void testPracticePhone()}
+              className="min-h-11 rounded-lg px-2 text-sm font-semibold text-primary focus-ring">
+              Test Daily Practice notification
+            </button>
+          )}
+          {practiceStatus && <p className="pb-2 text-xs text-muted-foreground" role="status">{practiceStatus}</p>}
         </div>
       )}
       <Switch
