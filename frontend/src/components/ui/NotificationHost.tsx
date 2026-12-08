@@ -20,9 +20,8 @@ import { useLmsNotificationSync } from '@/modules/ai-lms/utils/useLmsNotificatio
 
 /**
  * Mounted once in the root layout: renders the toast host for every page and runs the
- * reminders (daily session, due tasks). Reminders are checked on load, every few minutes, and
- * whenever the tab comes back to the foreground — there is no server push, so nothing fires
- * while the app is closed. Each reminder fires at most once per day (dedupeKey).
+ * due-task summary and the in-app reminder stack. Daily Practice lives in ReminderAlerts and
+ * can also schedule a native Android notification when the user opts in.
  *
  * It also starts the per-task reminder scheduler (lib/reminders/reminderEngine.ts: each task's own
  * time, to the minute) and shows its in-app reminder cards (ReminderAlerts).
@@ -33,30 +32,6 @@ const CHECK_EVERY_MS = 5 * 60 * 1000;
 function localDate(d = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function checkDailySession() {
-  const prefs = getPrefs();
-  const today = localDate();
-  const key = `daily-session:${today}`;
-  if (!prefs.dailyReminder || hasNotification(key)) return;
-  if (new Date().getHours() < prefs.dailyReminderHour) return;
-  let startedToday = false;
-  try {
-    startedToday = localStorage.getItem('ninja_active_session_date') === today;
-  } catch {
-    /* treat as not started */
-  }
-  if (startedToday) return;
-  notify({
-    source: 'daily-session',
-    tone: 'info',
-    title: 'Your daily session is waiting',
-    body: '10 questions, about 20 minutes. Keep your streak going.',
-    href: '/daily-session',
-    dedupeKey: key,
-    toast: false,
-  });
 }
 
 async function checkTodoDue() {
@@ -130,7 +105,6 @@ export default function NotificationHost() {
   useEffect(() => {
     const run = () => {
       if (document.visibilityState !== 'visible') return;
-      checkDailySession();
       void checkTodoDue();
     };
     const first = setTimeout(run, 2500); // let the page settle before reading task data

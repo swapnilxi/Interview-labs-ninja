@@ -54,7 +54,9 @@ export interface NotificationPrefs {
   /** OS-level notifications while the tab is hidden (needs browser permission too). */
   browser: boolean;
   dailyReminder: boolean;
-  /** Local hour (0-23) after which an unfinished daily session triggers a reminder. */
+  /** Separately opt in to background Android Daily Practice alerts on this device. */
+  dailyReminderAndroid?: boolean;
+  /** Local hour (0-23) for the Daily Practice reminder. */
   dailyReminderHour: number;
   todoDue: boolean;
   /** A task's own reminder, at the exact time set on it (To-Do → Today, the voice capture, the task panel). */
@@ -69,6 +71,7 @@ const MAX_ITEMS = 50;
 export const DEFAULT_PREFS: NotificationPrefs = {
   browser: false,
   dailyReminder: true,
+  dailyReminderAndroid: false,
   dailyReminderHour: 9,
   todoDue: true,
   todoReminders: true,

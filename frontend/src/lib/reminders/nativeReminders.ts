@@ -17,6 +17,10 @@ import type { Task } from '@/lib/services/todoService';
 import { getToken } from '@/lib/auth/tokenStore';
 import { resolveApiBaseUrl } from '@/lib/http/apiClient';
 import { skipPlanDate } from '@/modules/labs/dsa-lab/weekSchedule';
+import {
+  dailyPracticeDate, dailyPracticeForDate, dailyPracticeHref, DAILY_PRACTICE_TITLE,
+  parsePracticeDate, upcomingDailyPractice,
+} from './dailyPractice';
 
 interface TaskJob {
   key: string;
@@ -98,9 +102,10 @@ async function ensureChannel() {
 /** Reserved notification ID for the daily DSA Week Plan reminder (kept separate from task IDs). */
 const DSA_PLAN_NOTIFICATION_ID = 1_900_000_001;
 const DSA_PLAN_ACTION_TYPE = 'DSA_PLAN_ACTIONS';
+const DAILY_PRACTICE_ACTION_TYPE = 'DAILY_PRACTICE_ACTIONS';
 
 /** Opens the task (or handles DSA plan Do today / Skip) when a reminder is tapped or an action button is pressed. */
-function ensureTapListener() {
+export function ensureNativeReminderTapListener() {
   if (tapListenerReady) return;
   tapListenerReady = true;
   void LocalNotifications.registerActionTypes({
@@ -111,6 +116,10 @@ function ensureTapListener() {
           { id: 'do_today', title: 'Do today' },
           { id: 'skip_day', title: 'Skip (+1 day)' },
         ],
+      },
+      {
+        id: DAILY_PRACTICE_ACTION_TYPE,
+        actions: [{ id: 'practice', title: 'Practice' }],
       },
     ],
   }).catch(() => {});
@@ -124,7 +133,7 @@ function ensureTapListener() {
       return;
     }
     const href = extra?.href;
-    if (href && href.startsWith('/')) window.location.assign(href);
+    if (href && /^\/(?![/\\])/.test(href)) window.location.assign(href);
   });
 }
 
@@ -243,7 +252,7 @@ async function doSync(tasks: Task[], enabled: boolean) {
     return;
   }
   if (!enabled) tasks = [];
-  ensureTapListener();
+  ensureNativeReminderTapListener();
   const perm = await LocalNotifications.checkPermissions();
   if (perm.display !== 'granted') return; // user hasn't allowed notifications yet (Settings -> enable)
   await ensureChannel();
@@ -308,7 +317,7 @@ export function syncNativeReminders(tasks: Task[], enabled = true): Promise<void
 export async function sendNativeTestNotification(delaySeconds = 5): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
-    ensureTapListener();
+    ensureNativeReminderTapListener();
     const status = await enableNativeReminders();
     if (!status?.notifications) return false;
     await ensureChannel();
@@ -345,7 +354,7 @@ export async function syncDsaPlanNotification(
 ): Promise<void> {
   if (!isNativeApp()) return;
   try {
-    ensureTapListener();
+    ensureNativeReminderTapListener();
     await LocalNotifications.cancel({ notifications: [{ id: DSA_PLAN_NOTIFICATION_ID }] });
     if (!entry || !entry.enabled || !entry.at || entry.at.getTime() <= Date.now() + 1000) return;
     const perm = await LocalNotifications.checkPermissions();
@@ -383,7 +392,7 @@ export async function sendDsaPlanNativeTest(entry: {
 }): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
-    ensureTapListener();
+    ensureNativeReminderTapListener();
     const status = await enableNativeReminders();
     if (!status?.notifications) return false;
     await ensureChannel();
@@ -410,4 +419,97 @@ export async function sendDsaPlanNativeTest(entry: {
     console.warn('DSA plan test notification failed:', err);
     return false;
   }
+}
+
+
+// LocalNotifications IDs 1,910,000,000–1,910,009,999 are reserved for Daily Practice.
+const PRACTICE_ID_BASE = 1_910_000_000;
+const PRACTICE_TEST_ID = PRACTICE_ID_BASE + 10_000;
+const PRACTICE_CHANNEL = 'daily-practice';
+let practiceChain: Promise<unknown> = Promise.resolve();
+
+function isPracticeId(id: number) {
+  return id >= PRACTICE_ID_BASE && id <= PRACTICE_TEST_ID;
+}
+
+async function ensurePracticeChannel() {
+  await LocalNotifications.createChannel({
+    id: PRACTICE_CHANNEL,
+    name: 'Daily Practice',
+    description: 'One Labs Ninja interview question a day',
+    importance: 4,
+    visibility: 0,
+    vibration: true,
+  });
+}
+
+/** Reconcile only practice alarms. Unlike browser push this needs no server or Firebase. */
+export function syncDailyPracticeAlarms(hour: number | null): Promise<void> {
+  if (!isNativeApp()) return Promise.resolve();
+  const run = practiceChain.then(async () => {
+    if (hour !== null && (await LocalNotifications.checkPermissions()).display !== 'granted') hour = null;
+    const wanted = new Map<number, LocalNotificationSchema>();
+    if (hour !== null) {
+      ensureNativeReminderTapListener();
+      const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
+      for (const entry of upcomingDailyPractice(hour)) {
+        const id = PRACTICE_ID_BASE + ((parsePracticeDate(entry.date)! / 86_400_000) % 10_000);
+        wanted.set(id, {
+          id,
+          title: DAILY_PRACTICE_TITLE,
+          body: entry.body,
+          largeBody: entry.body,
+          channelId: PRACTICE_CHANNEL,
+          actionTypeId: DAILY_PRACTICE_ACTION_TYPE,
+          isExactNotification: exact,
+          schedule: { at: entry.at, allowWhileIdle: true },
+          smallIcon: 'ic_stat_icon',
+          extra: { href: entry.href, practiceSignature: entry.at.toISOString() + '|' + exact + '|' + entry.body },
+        });
+      }
+    }
+
+    const pending = (await LocalNotifications.getPending()).notifications;
+    const stale = [];
+    for (const pendingItem of pending) {
+      if (!isPracticeId(pendingItem.id) || (hour !== null && pendingItem.id === PRACTICE_TEST_ID)) continue;
+      const match = wanted.get(pendingItem.id);
+      if (match && match.extra.practiceSignature === pendingItem.extra?.practiceSignature) {
+        wanted.delete(pendingItem.id);
+      } else {
+        stale.push({ id: pendingItem.id });
+      }
+    }
+    // Create/update the channel before changing existing alarms. The OS retains user channel preferences.
+    if (wanted.size) await ensurePracticeChannel();
+    if (stale.length) await LocalNotifications.cancel({ notifications: stale });
+    if (wanted.size) await LocalNotifications.schedule({ notifications: [...wanted.values()] });
+  });
+  practiceChain = run.catch(() => {});
+  return run;
+}
+
+export async function sendDailyPracticeNativeTest(delaySeconds = 5): Promise<boolean> {
+  if (!isNativeApp() || (await LocalNotifications.checkPermissions()).display !== 'granted') return false;
+  ensureNativeReminderTapListener();
+  await ensurePracticeChannel();
+  const exact = (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted';
+  const at = new Date(Date.now() + delaySeconds * 1000);
+  const date = dailyPracticeDate(at);
+  const card = dailyPracticeForDate(date)!;
+  await LocalNotifications.schedule({
+    notifications: [{
+      id: PRACTICE_TEST_ID,
+      title: DAILY_PRACTICE_TITLE + ' (test)',
+      body: card.question,
+      largeBody: card.question,
+      channelId: PRACTICE_CHANNEL,
+      actionTypeId: DAILY_PRACTICE_ACTION_TYPE,
+      isExactNotification: exact,
+      schedule: { at, allowWhileIdle: true },
+      smallIcon: 'ic_stat_icon',
+      extra: { href: dailyPracticeHref(date) },
+    }],
+  });
+  return true;
 }
