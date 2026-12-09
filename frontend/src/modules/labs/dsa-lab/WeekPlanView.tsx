@@ -580,6 +580,8 @@ export default function WeekPlanView({
   const canEdit = weekPlan.loaded && !weekPlan.loadError && !weekPlan.switching;
   const plannedIds = lists.flat().map((t) => t.id);
   const doneTotal = progress.countDone(plannedIds);
+  const progressReady = progress.loaded && !progress.loadFailed;
+  const completionPercent = plannedIds.length ? Math.min(100, Math.round(doneTotal / plannedIds.length * 100)) : 0;
   const pool = weekPlan.queue.map((id) => byId.get(id)).filter((t): t is DSATopic => !!t);
   const poolGroups = patternGroups(pool);
   const planName =
@@ -715,10 +717,10 @@ export default function WeekPlanView({
         </div>
       </div>
 
-      {/* Header: a glow-edge card (the signature wash belongs to the wiki hero) */}
+      {/* Plan overview, checklist navigation and optional schedule settings. */}
       <header
         ref={headerRef}
-        className="lab-edge lab-rim rounded-lg border bg-card p-[1.25rem] sm:p-[1.5rem]"
+        className="rounded-xl border border-border bg-card p-4 sm:p-6"
       >
         <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1 basis-[15rem]">
@@ -730,7 +732,7 @@ export default function WeekPlanView({
                 {weekPlan.switching ? 'Updating plans…' : weekPlan.saving ? 'Saving changes…' : ''}
               </span>
             </div>
-            <p className="mt-1 break-words text-base font-medium text-foreground">
+            <p className="mt-1 break-words text-xl font-semibold tracking-tight text-foreground">
               {!weekPlan.loaded
                 ? 'Loading your plan…'
                 : weekPlan.loadError && !weekPlan.activeProfile
@@ -755,47 +757,46 @@ export default function WeekPlanView({
           <PlanActions {...actions} />
         </div>
 
-        <div className="mt-4 space-y-2 border-t pt-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-medium text-foreground">
-              {progress.loaded && !progress.loadFailed
-                ? `${doneTotal} of ${plannedIds.length} questions complete`
-                : progress.loadFailed
-                  ? 'Could not load your checklist progress.'
-                  : 'Loading checklist progress…'}
-            </p>
+        <div className="mt-5 rounded-xl border border-border p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">Your progress</p>
+              <p className="mt-1 text-sm text-foreground">
+                {progressReady ? (
+                  <><span className="text-2xl font-semibold tabular-nums">{doneTotal}</span> of {plannedIds.length} questions complete</>
+                ) : progress.loadFailed ? 'Progress unavailable' : 'Loading checklist progress…'}
+              </p>
+            </div>
+            {progressReady && <span className="shrink-0 text-lg font-semibold tabular-nums lab-ink">{completionPercent}%</span>}
             {progress.loadFailed && (
-              <button
-                type="button"
-                onClick={progress.retry}
-                className="todo-btn todo-btn-secondary min-h-[44px]"
-              >
+              <button type="button" onClick={progress.retry} className="todo-btn todo-btn-secondary min-h-[44px]">
                 Retry progress
               </button>
             )}
-            <div
-              role="group"
-              aria-label="Filter checklist"
-              className="todo-segmented todo-segmented-quiet"
-            >
-              {(Object.keys(CHECKLIST_FILTERS) as ChecklistFilter[]).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={visibleFilter === value}
-                  disabled={!progress.loaded || progress.loadFailed}
-                  onClick={() => setFilter(value)}
-                  className="todo-segment min-h-[44px]"
-                >
-                  {CHECKLIST_FILTERS[value]}
-                </button>
-              ))}
-            </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Tick a question here or in the DSA Lab. Completion follows the question across your
-            plans.
-          </p>
+          {progressReady && (
+            <div role="progressbar" aria-label="Questions complete" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completionPercent} className="mt-3 h-2 overflow-hidden rounded-full mix-bg-foreground/[0.08]">
+              <div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${completionPercent}%` }} />
+            </div>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">Completion syncs across your DSA plans.</p>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div role="group" aria-label="Filter checklist" className="todo-segmented todo-segmented-quiet flex w-full sm:w-auto">
+            {(Object.keys(CHECKLIST_FILTERS) as ChecklistFilter[]).map((value) => (
+              <button key={value} type="button" aria-pressed={visibleFilter === value} disabled={!progressReady} onClick={() => setFilter(value)} className="todo-segment min-h-[44px] flex-1 whitespace-nowrap">
+                {CHECKLIST_FILTERS[value]}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <JumpSelect weeks={plan.weeks} sprint={plan.sprintWeeks} counts={counts} onJump={jumpTo} />
+            <button type="button" onClick={openWizard} className="todo-btn todo-btn-secondary min-h-[44px]">
+              <Icon name="SparklesIcon" size={16} />
+              Auto organize
+            </button>
+          </div>
         </div>
 
         <div className="mt-3 border-t pt-2">
@@ -804,30 +805,14 @@ export default function WeekPlanView({
             aria-expanded={toolsOpen}
             aria-controls="my-plan-tools"
             onClick={() => setToolsOpen((value) => !value)}
-            className="todo-btn todo-btn-quiet min-h-[44px]"
+            className="todo-btn todo-btn-quiet flex min-h-[44px] w-full justify-between"
           >
+            <span className="flex items-center gap-2"><Icon name="BellAlertIcon" size={16} /> Schedule &amp; reminders</span>
             <Icon name={toolsOpen ? 'ChevronUpIcon' : 'ChevronDownIcon'} size={16} />
-            More plan tools
           </button>
           <div id="my-plan-tools" hidden={!toolsOpen}>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <JumpSelect
-                weeks={plan.weeks}
-                sprint={plan.sprintWeeks}
-                counts={counts}
-                onJump={jumpTo}
-              />
-              <button
-                type="button"
-                onClick={openWizard}
-                className="todo-btn todo-btn-secondary min-h-[44px]"
-              >
-                <Icon name="SparklesIcon" size={16} />
-                Auto organize
-              </button>
-            </div>
             <p className="mt-3 text-xs text-muted-foreground">
-              Schedule and reminders on this device
+              Settings apply on this device only.
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <label className="flex items-center gap-2 font-medium text-muted-foreground">
@@ -838,15 +823,15 @@ export default function WeekPlanView({
                   onChange={(e) => {
                     if (e.target.value) updateSchedule({ ...schedule, startDate: e.target.value });
                   }}
-                  className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
+                  className="todo-input todo-input-quiet min-h-[44px] w-auto max-w-full px-2 text-sm text-foreground"
                 />
               </label>
-              <label className="flex cursor-pointer items-center gap-1.5 font-medium text-muted-foreground">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 font-medium text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={schedule.notifyEnabled}
                   onChange={(e) => updateSchedule({ ...schedule, notifyEnabled: e.target.checked })}
-                  className="h-3.5 w-3.5 rounded border-border accent-primary"
+                  className="h-5 w-5 rounded-full border-border accent-primary"
                 />
                 <span>Daily reminder</span>
               </label>
@@ -858,13 +843,13 @@ export default function WeekPlanView({
                   onChange={(e) => {
                     if (e.target.value) updateSchedule({ ...schedule, notifyTime: e.target.value });
                   }}
-                  className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
+                  className="todo-input todo-input-quiet min-h-[44px] w-auto max-w-full px-2 text-sm text-foreground"
                 />
               )}
               <button
                 type="button"
                 onClick={handleTestNotification}
-                className="todo-btn todo-btn-quiet h-7 px-2.5 text-xs"
+                className="todo-btn todo-btn-quiet min-h-[44px] px-2.5 text-xs"
                 title="Preview today's reminder notification with Do today / Skip (+1 day)"
               >
                 <Icon name="BellAlertIcon" size={13} />
@@ -897,14 +882,14 @@ export default function WeekPlanView({
       )}
 
       {weekPlan.error && (
-        <div role="alert" className="todo-alert todo-alert-error mt-4">
+        <div role="alert" className="todo-alert todo-alert-error mt-3 flex-wrap items-center">
           <Icon name="ExclamationTriangleIcon" size={16} className="mt-px flex-shrink-0" />
           <p className="min-w-0 flex-1">{weekPlan.error}</p>
           {weekPlan.loadError && (
             <button
               type="button"
               onClick={() => void weekPlan.retryLoad()}
-              className="todo-btn todo-btn-secondary -my-1 h-7 flex-shrink-0 px-2.5"
+              className="todo-btn todo-btn-secondary min-h-[44px] flex-shrink-0 px-3"
             >
               Try again
             </button>
