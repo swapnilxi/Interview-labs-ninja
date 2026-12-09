@@ -50,7 +50,7 @@ import {
 } from './plan/wizardStorage';
 
 /**
- * "Auto organize": a five-step questionnaire (timeline, you, patterns, style, review) that plans the
+ * "AI organize": a five-step questionnaire (timeline, you, patterns, style, review) that plans the
  * weeks with AI (POST /dsa/week-plan/auto through `weekPlan.autoOrganize`) or, without AI, with
  * `localOrganize`. An AI plan is saved straight away as a new, inactive plan profile so nothing is
  * lost; a quick plan is only kept if the learner saves it or uses it to replace the current plan.
@@ -416,7 +416,7 @@ export default function AutoOrganizerWizard({
         if (isMissingKeyError(message)) setAiSetup('missing');
         else setError(message);
         setBusy(false);
-      } else toast.error(`Auto organize failed: ${message}`);
+      } else toast.error(`AI organize failed: ${message}`);
       return;
     }
     if (attached(run)) {
@@ -1303,7 +1303,7 @@ export default function AutoOrganizerWizard({
               id={titleId}
               className="font-heading text-lg font-semibold leading-tight text-foreground"
             >
-              Auto organize
+              AI organize
             </h2>
             <p
               id={stepTextId}

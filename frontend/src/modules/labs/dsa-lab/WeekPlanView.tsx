@@ -132,7 +132,7 @@ function QuestionRow({
             onChange={() => void progress.toggle(topic.id)}
             className="peer sr-only"
           />
-          <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-muted-foreground text-transparent transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-disabled:opacity-50">
+          <span aria-hidden="true" className="flex h-[1.5rem] w-[1.5rem] items-center justify-center rounded-full border-2 border-muted-foreground text-transparent transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-disabled:opacity-50">
             <Icon name="CheckIcon" size={14} />
           </span>
         </label>
@@ -265,21 +265,21 @@ function PlanActions({
         <PlanProfileMenu weekPlan={weekPlan} compact suspended={hidden} showNewButton={!compact} />
       </div>
       {compact && <JumpSelect weeks={weeks} sprint={sprintWeeks} counts={counts} onJump={onJump} />}
-      <div className="flex shrink-0 items-center gap-2">
-      <button
-        type="button"
-        onClick={() => onOrganize(compact ? 'toolbar' : 'header')}
-        data-organize-trigger={compact ? 'toolbar' : 'header'}
-        className="todo-btn todo-btn-secondary min-h-[44px]"
-        title="Open the week organizer: drag questions between weeks, add and reorder weeks"
-      >
-        <Icon name="ViewColumnsIcon" size={14} />
-        <span className={compact && iconOnly ? 'sr-only' : undefined}>Organize</span>
-      </button>
-      <button type="button" onClick={onAIOrganize} className="todo-btn todo-btn-secondary min-h-[44px]" title="AI organize">
-        <Icon name="SparklesIcon" size={16} />
-        <span className={compact && iconOnly ? 'sr-only' : undefined}>AI organize</span>
-      </button>
+      <div className={`flex min-w-0 items-center gap-2 ${compact ? 'shrink-0' : 'flex-wrap'}`}>
+        <button
+          type="button"
+          onClick={() => onOrganize(compact ? 'toolbar' : 'header')}
+          data-organize-trigger={compact ? 'toolbar' : 'header'}
+          className="todo-btn todo-btn-secondary min-h-[44px]"
+          title="Open the week organizer: drag questions between weeks, add and reorder weeks"
+        >
+          <Icon name="ViewColumnsIcon" size={14} />
+          <span className={compact && iconOnly ? 'sr-only' : undefined}>Organize</span>
+        </button>
+        <button type="button" onClick={onAIOrganize} className="todo-btn todo-btn-secondary min-h-[44px]" title="AI organize">
+          <Icon name="SparklesIcon" size={16} />
+          <span className={compact && iconOnly ? 'sr-only' : undefined}>AI organize</span>
+        </button>
       </div>
     </div>
   );
@@ -729,7 +729,7 @@ export default function WeekPlanView({
       {/* Plan overview, checklist navigation and optional schedule settings. */}
       <header
         ref={headerRef}
-        className="rounded-xl border border-border bg-card p-4 sm:p-6"
+        className="rounded-xl border border-border bg-card p-4 sm:p-[1.5rem]"
       >
         <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1 basis-[15rem]">
