@@ -22,6 +22,7 @@ import {
 } from './ConfigContext';
 import type { AiDefaultState, KeyField } from './catalog';
 import ModelSection from './ModelSection';
+import SimpleAiSetup from './SimpleAiSetup';
 import KeysSection from './KeysSection';
 import AdvancedSection from './AdvancedSection';
 import MemorySection from './MemorySection';
@@ -36,7 +37,7 @@ import { SectionHeader } from './parts';
  */
 
 const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] = [
-  { id: 'model', label: 'AI model', short: 'Model', icon: 'SparklesIcon' },
+  { id: 'model', label: 'AI setup', short: 'AI setup', icon: 'SparklesIcon' },
   { id: 'keys', label: 'API keys', short: 'Keys', icon: 'KeyIcon' },
   { id: 'appearance', label: 'Appearance', short: 'Appearance', icon: 'SwatchIcon' },
   { id: 'prompts', label: 'Lab prompts', short: 'Prompts', icon: 'AdjustmentsHorizontalIcon' },
@@ -44,6 +45,8 @@ const SECTIONS: { id: SectionId; label: string; short: string; icon: string }[] 
   { id: 'install', label: 'Install app', short: 'Install', icon: 'ArrowDownTrayIcon' },
   { id: 'advanced', label: 'Advanced', short: 'Advanced', icon: 'WrenchScrewdriverIcon' },
 ];
+
+const VISIBLE_SECTIONS = SECTIONS.filter(({ id }) => id !== 'keys');
 
 const isSection = (v: string | null): v is SectionId => SECTIONS.some((s) => s.id === v);
 
@@ -73,6 +76,9 @@ export default function ConfigInteractive() {
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<SectionId>('model');
+  const [advancedAi, setAdvancedAi] = useState<'model' | 'keys' | null>(null);
+  const aiSection = section === 'model' || section === 'keys';
+  const sectionInNav = aiSection ? 'model' : section;
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [sameModel, setSameModel] = useState(true);
   const [aiDefault, setAiDefault] = useState<AiDefaultState>(undefined);
@@ -275,6 +281,7 @@ export default function ConfigInteractive() {
   const goTo = useCallback((id: SectionId, focusId?: string) => {
     setSection(id);
     setFocusTarget(focusId ?? null);
+    setAdvancedAi(id === 'keys' && focusId ? 'keys' : null);
     if (id !== 'prompts') {
       labSave.current = null;
       setLabView(null);
@@ -381,13 +388,13 @@ export default function ConfigInteractive() {
         {/* Phones: the sections as a segmented control that stays under the header. */}
         <nav aria-label="Settings sections" className="cfg-band md:hidden">
           <div className="ios-segmented todo-section-switch flex w-full">
-            {SECTIONS.map((s) => (
+            {VISIBLE_SECTIONS.map((s) => (
               <button
                 key={s.id}
                 type="button"
-                aria-current={section === s.id ? 'page' : undefined}
+                aria-current={sectionInNav === s.id ? 'page' : undefined}
                 onClick={() => goTo(s.id)}
-                className={`ios-segment ${section === s.id ? 'ios-segment-active' : ''}`}
+                className={`ios-segment ${sectionInNav === s.id ? 'ios-segment-active' : ''}`}
               >
                 {s.short}
               </button>
@@ -398,13 +405,13 @@ export default function ConfigInteractive() {
         {/* Tablet and desktop: a side rail with the sections and the save control. */}
         <aside className="cfg-rail hidden md:block">
           <nav aria-label="Settings sections" className="drawer-group cfg-rail-group">
-            {SECTIONS.map((s) => (
+            {VISIBLE_SECTIONS.map((s) => (
               <button
                 key={s.id}
                 type="button"
-                aria-current={section === s.id ? 'page' : undefined}
+                aria-current={sectionInNav === s.id ? 'page' : undefined}
                 onClick={() => goTo(s.id)}
-                className={`drawer-row ${section === s.id ? 'drawer-row-active' : ''}`}
+                className={`drawer-row ${sectionInNav === s.id ? 'drawer-row-active' : ''}`}
               >
                 <span className="drawer-icon drawer-icon-sm" aria-hidden="true">
                   <Icon name={s.icon} size={16} />
@@ -417,8 +424,37 @@ export default function ConfigInteractive() {
         </aside>
 
         <div className="min-w-0">
-          {section === 'model' && <ModelSection />}
-          {section === 'keys' && <KeysSection />}
+          {aiSection && (
+            <div className="space-y-4">
+              <SimpleAiSetup loading={loading} keyShortcut={section === 'keys'} />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-expanded={advancedAi === 'model'}
+                  aria-controls="advanced-ai-models"
+                  onClick={() => setAdvancedAi((panel) => panel === 'model' ? null : 'model')}
+                  className="todo-btn todo-btn-quiet min-h-[44px]"
+                >
+                  Advanced model settings
+                </button>
+                <button
+                  type="button"
+                  aria-expanded={advancedAi === 'keys'}
+                  aria-controls="advanced-ai-keys"
+                  onClick={() => setAdvancedAi((panel) => panel === 'keys' ? null : 'keys')}
+                  className="todo-btn todo-btn-quiet min-h-[44px]"
+                >
+                  Manage all keys
+                </button>
+              </div>
+              <div id="advanced-ai-models" hidden={advancedAi !== 'model'}>
+                {advancedAi === 'model' && <ModelSection />}
+              </div>
+              <div id="advanced-ai-keys" hidden={advancedAi !== 'keys'}>
+                {advancedAi === 'keys' && <KeysSection />}
+              </div>
+            </div>
+          )}
           {section === 'appearance' && (
             <div>
               <SectionHeader
