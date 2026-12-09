@@ -256,7 +256,11 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
       const notLoggedIn =
         e instanceof api.ApiError &&
         (e.status === 401 || (e.status === 403 && /not authenticated/i.test(e.message)));
-      const why = notLoggedIn ? LOGIN_NEEDED : LOAD_FAILED;
+      const why = notLoggedIn
+        ? LOGIN_NEEDED
+        : e instanceof api.ApiError && e.status === 503
+          ? 'Your saved plans are temporarily unavailable because the shared database could not be reached. Editing is paused to protect your changes. Try again shortly.'
+          : LOAD_FAILED;
       setLoadError(why);
       setError(why);
     } finally {
