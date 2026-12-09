@@ -33,6 +33,7 @@ import SnippetPanel from './SnippetPanel';
 import ResourceCards from '@/modules/labs/common/ResourceCards';
 import { useSnippets } from './useSnippets';
 import GuidedPracticeCard from '@/modules/labs/guided/GuidedPracticeCard';
+import { isMyPlanView, MY_PLAN_VIEW, myPlanUrlCorrection } from '@/lib/navigation/dsaMyPlan';
 import { buildUrl, useUrlState } from '@/lib/navigation/urlState';
 import { LabBackBar, LabScreenLoading, jumpToAnchor, useLabNav, useScrollToTopOnChange } from '@/modules/labs/common/labNavigation';
 import type { ContextMode } from '@/lib/services/labSectionsService';
@@ -183,18 +184,21 @@ export default function DSALabInteractive() {
   // A different screen opened (also via Back/Forward): the content pane starts at its top.
   useScrollToTopOnChange(mainRef, `${selectedTopicId}|${selectedSubId ?? ''}`);
 
-  // ?view=week&organize=1 is the week organizer, a full-screen board over the lab. It is only valid on the week view; any
-  // other value (or organize without view=week) falls back to the view underneath, and the address bar is corrected.
-  // With a topic open the param stays, so that topic's Back returns to the board it was opened from.
+  // The organizer is valid only in My Plan. The old week view is read immediately, then
+  // replaced in the address bar without adding a Back step or dropping other query params.
+  const viewParam = getParam('view');
   const organizeParam = getParam('organize');
-  const weekView = getParam('view') === 'week';
+  const weekView = isMyPlanView(viewParam);
   const organizing =
     organizeParam === '1' && weekView && selectedTopicId === 'wiki' && !nav.pending;
   useEffect(() => {
-    if (organizeParam !== null && (organizeParam !== '1' || !weekView))
-      updateUrl({ organize: null }, 'replace');
-  }, [organizeParam, weekView, updateUrl]);
-  const organizerBackHref = buildUrl(pathname, searchParams.toString(), { organize: null });
+    const correction = myPlanUrlCorrection(viewParam, organizeParam);
+    if (correction) updateUrl(correction, 'replace');
+  }, [viewParam, organizeParam, updateUrl]);
+  const organizerBackHref = buildUrl(pathname, searchParams.toString(), {
+    view: MY_PLAN_VIEW,
+    organize: null,
+  });
   // Back from the organizer to the week plan: the plan page is mounted fresh, so put the pane back where it was and focus
   // the button that opened the organizer (a keyboard or screen-reader user would otherwise start again from the document top).
   const organizerReturn = useRef<OrganizerReturn | null>(null);

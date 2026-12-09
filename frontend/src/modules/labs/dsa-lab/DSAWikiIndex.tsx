@@ -7,6 +7,7 @@ import WeekPlanView, { type OrganizeTrigger } from './WeekPlanView';
 import WeekPill from './WeekPill';
 import { DifficultyTag, LcTag, Tag, difficultyDotClass, tagClass } from './ui';
 import { DoneMark, LabProgressSummary } from '@/modules/labs/common/LabProgressUi';
+import { isMyPlanView, MY_PLAN_VIEW } from '@/lib/navigation/dsaMyPlan';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { wikiAnchor } from '@/modules/labs/common/WikiParts';
 import { downloadTopicsCsv } from '@/modules/labs/common/exportTopicsCsv';
@@ -37,9 +38,9 @@ export default function WikiIndex({
   onOpenGuide?: () => void;
   managementHref?: string;
 }) {
-  // ?view=week shows the week-by-week plan; no param is the pattern-wise handbook.
+  // My Plan is the weekly checklist; no view param is the pattern-wise handbook.
   const { get: getParam, update: updateUrl } = useUrlState();
-  const view = getParam('view') === 'week' ? 'week' : 'pattern';
+  const view = isMyPlanView(getParam('view')) ? MY_PLAN_VIEW : 'pattern';
   const totalSubs = topics.reduce((a, t) => a + t.subtopics.length, 0);
   const hardCount = topics.filter(
     (t) => t.difficulty === 'Hard' || t.difficulty === 'Medium-Hard'
@@ -76,23 +77,23 @@ export default function WikiIndex({
         aria-label="Wiki view"
         className="todo-segmented todo-segmented-quiet todo-segmented-accent"
       >
-        {(['pattern', 'week'] as const).map((v) => (
+        {(['pattern', MY_PLAN_VIEW] as const).map((v) => (
           <button
             key={v}
             type="button"
             aria-pressed={view === v}
             onClick={() =>
-              updateUrl({ view: v === 'week' ? 'week' : null, organize: null }, 'replace')
+              updateUrl({ view: v === MY_PLAN_VIEW ? MY_PLAN_VIEW : null, organize: null }, 'replace')
             }
             className="todo-segment"
           >
-            <Icon name={v === 'week' ? 'CalendarDaysIcon' : 'Squares2X2Icon'} size={14} />
-            {v === 'week' ? 'My Plan' : 'By pattern'}
+            <Icon name={v === MY_PLAN_VIEW ? 'CalendarDaysIcon' : 'Squares2X2Icon'} size={14} />
+            {v === MY_PLAN_VIEW ? 'By weekly plan' : 'By pattern'}
           </button>
         ))}
       </div>
 
-      {view === 'week' ? (
+      {view === MY_PLAN_VIEW ? (
         <WeekPlanView
           topics={topics}
           weekPlan={weekPlan}

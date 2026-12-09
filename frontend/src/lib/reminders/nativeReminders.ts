@@ -16,6 +16,7 @@ import { LocalNotifications, type LocalNotificationSchema } from '@capacitor/loc
 import type { Task } from '@/lib/services/todoService';
 import { getToken } from '@/lib/auth/tokenStore';
 import { resolveApiBaseUrl } from '@/lib/http/apiClient';
+import { DSA_MY_PLAN_HREF } from '@/lib/navigation/dsaMyPlan';
 import { skipPlanDate } from '@/modules/labs/dsa-lab/weekSchedule';
 import {
   dailyPracticeDate, dailyPracticeForDate, dailyPracticeHref, DAILY_PRACTICE_TITLE,
@@ -139,7 +140,7 @@ export function ensureNativeReminderTapListener() {
       | undefined;
     if (event.actionId === 'skip_day' && extra?.dsaDateKey) {
       skipPlanDate(extra.dsaDateKey, extra.dsaProfileId ?? null);
-      window.location.assign('/dsa-lab?view=week');
+      window.location.assign(DSA_MY_PLAN_HREF);
       return;
     }
     const href = extra?.href;

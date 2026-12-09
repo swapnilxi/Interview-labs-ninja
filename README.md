@@ -668,14 +668,14 @@ generations (in any lab) can build on. Everything is per user and login-required
   modules (LinkedIn, Career, LMS), the static quizzes in the CV and System Design labs (there is nothing AI-written to adapt), and guests (the labs
   need a login anyway).
 
-## DSA Week Plan, Organizer and Auto Organizer (`/dsa-lab?view=week`)
+## DSA Week Plan, Organizer and Auto Organizer (`/dsa-lab?view=myplan`)
 
 The DSA lab's **By week** view lays questions out week by week, in blocks of four weeks. A learner can keep several named
 **plans** (Plan 1, Plan 2 ... the same questions can sit in different weeks in each), open the **Week organizer** to drag
 questions between weeks and a question queue, and let an **AI auto organizer** draft a plan from their answers. Everything is
 per user and login-required (the lab itself needs a login). A week holds at most **7** questions; a plan has 1-24 weeks.
 
-- **Screens (URL per screen):** `?view=week` is the week view; `?view=week&organize=1` is the organizer (a full-screen layer with its
+- **Screens (URL per screen):** `?view=myplan` opens My Plan (existing `?view=week` links still work); `?view=myplan&organize=1` is the organizer (a full-screen layer with its
   own Back). The plan menu, the wizard and the dialogs are not screens, so they have no URL.
 - **Week view** (`src/modules/labs/dsa-lab/WeekPlanView.tsx`): weeks in blocks of four with a progress line each, a "Jump to week"
   select, the plan menu, Auto organize and Organize buttons, and on every question the original per-question week `<select>` (full
@@ -859,7 +859,7 @@ order, a final boss, and for any question Breakdown, Dive Deeper, an AI Tutor an
 streak and achievements. Code: `frontend/src/modules/labs/guided/`; twins `frontend/fe-apis/guidedPractice/` ↔
 `backend/modules/guided_practice/` (`/guided-practice/*`, one set of endpoints for every lab, `lab` = `dsa` | `cv`).
 
-- **Pages.** `/<lab>-lab/guided-practice?topic=<id>[&sub=<id>][&q=<question>]` (`view=week` is carried so Back returns to the week
+- **Pages.** `/<lab>-lab/guided-practice?topic=<id>[&sub=<id>][&q=<question>]` (`view=myplan` is carried so Back returns to the week
   plan). The open question is in the URL, so on a phone the list and the workspace are two screens and the system Back goes from one
   to the other; a desktop shows both, with the path sticky beside the workspace. The card is `GuidedPracticeCard` (it also shows the
   saved progress); DSA puts it in `DSALabModule.tsx`, the TopicLab labs through `guidedPractice: 'cv'` in their `TopicLabConfig`.

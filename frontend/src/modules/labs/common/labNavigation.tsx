@@ -10,7 +10,7 @@
  *   /cv-lab?topic=<topicId>&sub=<subId>   one subtopic of that topic (an unknown sub falls back to the topic)
  *
  * Opening a topic or subtopic (wiki card, sidebar, Recent chip, Previous/Next) pushes a history entry.
- * Other params are carried along (the DSA Wiki's `view=week`), so a Back link returns to the same view.
+ * Other params are carried along (the DSA Wiki's `view=myplan`), so a Back link returns to the same view.
  * Content inside a screen (the on-demand sections, the quiz carousel, the "Generate practice material"
  * panel) is not a screen: it is not persisted and has no URL.
  */
