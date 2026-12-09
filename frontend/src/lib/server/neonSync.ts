@@ -228,6 +228,9 @@ interface QueuedRequest {
   /** base64 */
   body: string;
   attempts: number;
+  /** Local-first changes cannot be replayed against a different snapshot: IDs may have changed. */
+  sqlitePrimary?: boolean;
+  baseHash?: string;
   status?: number;
   error?: string;
 }
@@ -556,6 +559,23 @@ function flushQueue(dbName: DbName, force = false): Promise<void> {
         }
         if (pushed === 'failed') return 'offline';
       }
+      // A local-first edit is already acknowledged. Never replace it or replay its
+      // profile IDs against a different database. A matching initial snapshot can
+      // be safely committed even if this worker has not previously pulled it.
+      if (st.outbox.some((entry) => entry.sqlitePrimary)) {
+        const snap = await store.fetch(dbName).catch(() => undefined);
+        if (snap === undefined) return 'offline';
+        const first = st.outbox[0];
+        if (!foreign && first.sqlitePrimary && ((snap === null && st.held === undefined) || (snap !== null && first.baseHash === sha1(snap.data)))) {
+          saveState(dbName, { ...st, held: snap?.v ?? null, hash: snap ? sha1(snap.data) : undefined });
+          if (await pushUp(dbName, 'sqlite-primary') === 'pushed') {
+            saveState(dbName, { ...loadState(dbName), outbox: [] });
+            return 'done';
+          }
+        }
+        saveState(dbName, { ...loadState(dbName), lastError: 'Local SQLite changes need reconciliation with a different cloud snapshot.' });
+        return 'offline';
+      }
       // Someone else pushed (or our file was replaced): take Neon's copy, re-send our requests on top.
       const snap = await store.fetch(dbName).catch(() => undefined);
       if (snap === undefined) return 'offline';
@@ -775,6 +795,47 @@ export function withNeonRead<A extends unknown[], R>(
     }
     return result;
   };
+}
+
+/** SQLite is authoritative for the immediate response. Queue changes locally;
+ * cloud I/O is scheduled separately after the response, never a preflight. */
+export function withSqlitePrimary<A extends [Request, ...unknown[]]>(
+  handler: (...args: A) => Promise<Response>,
+  dbName: DbName = 'lab_ninja'
+): (...args: A) => Promise<Response> {
+  return async (...args: A) => {
+    if (!syncEnabled()) return handler(...args);
+    startFlushTimer();
+    const request = args[0].clone();
+    writesInFlight += 1;
+    try {
+      return await serialized(async () => {
+        const before = readLocal(dbName);
+        const result = await runHandler(() => handler(...args));
+        const updated = readLocal(dbName);
+        if (result.ok && updated && (!before || sha1(before) !== sha1(updated))) {
+          const entry = await snapshotRequest(request);
+          if (entry) {
+            entry.sqlitePrimary = true;
+            entry.baseHash = before ? sha1(before) : undefined;
+          }
+          enqueue(dbName, entry, request.method + ' ' + request.url);
+        }
+        return result;
+      }, dbName);
+    } finally {
+      writesInFlight -= 1;
+    }
+  };
+}
+
+/** Run after the response (Vercel) or periodically (persistent server). */
+export async function reconcileSqlitePrimary(dbName: DbName = 'lab_ninja'): Promise<void> {
+  if (!syncEnabled()) return;
+  await flushQueue(dbName);
+  await serialized(async () => {
+    if (!loadState(dbName).outbox.length) await syncDown(dbName);
+  }, dbName);
 }
 
 function unavailable(): Response {

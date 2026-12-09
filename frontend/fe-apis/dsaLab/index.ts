@@ -11,49 +11,35 @@
  * handler's own 422, like FastAPI, not an uncaught URIError.
  */
 
-import { syncStatus, withDurableVercelSnapshot, withNeonRead, withNeonSync } from '@/lib/server/neonSync';
+import { reconcileSqlitePrimary, syncStatus, withSqlitePrimary } from '@/lib/server/neonSync';
 import { compileRoutes, dispatch } from '../todo/router';
 import { routes } from './weekPlan';
 
 const ROUTES = compileRoutes(routes);
+const localDsaLab = withSqlitePrimary(async (req: Request, segments: string[]) =>
+  dispatch(ROUTES, req, segments)
+);
 
-async function dispatchDsaLab(req: Request, segments: string[]): Promise<Response> {
-  return dispatch(ROUTES, req, segments);
-}
-
-// DSA plans live in SQLite. Neon is a best-effort synchronization target,
-// not a prerequisite for opening or editing the plan. Other APIs keep their
-// own storage policies. Vercel's local file and queued requests are ephemeral.
-const writeDsaLab = withNeonSync(dispatchDsaLab, 'lab_ninja', { allowColdOffline: true });
-const readDsaLab = withNeonRead(dispatchDsaLab);
-
-async function localDsaLab(req: Request, segments: string[]): Promise<Response> {
-  const response = await (req.method === 'GET' ? readDsaLab(req, segments) : writeDsaLab(req, segments));
-  if (process.env.VERCEL) response.headers.set('X-Dsa-Plan-Storage', 'sqlite-temporary');
-  return response;
-}
-
-// Keep cross-instance consistency when Neon is healthy, but allow SQLite
-// before a remote-backed handler starts. Never replay a possibly committed save.
-const durableDsaLab = withDurableVercelSnapshot(dispatchDsaLab, localDsaLab, {
-  fallbackBeforeMutation: true,
-});
-
-export async function handleDsaLab(req: Request, segments: string[]): Promise<Response> {
-  const isAutoPlan =
-    req.method === 'POST' &&
-    segments.length === 2 &&
-    segments[0] === 'week-plan' &&
-    segments[1] === 'auto';
-
-  const response = await (isAutoPlan ? readDsaLab(req, segments) : durableDsaLab(req, segments));
+export async function handleDsaLab(
+  req: Request,
+  segments: string[],
+  scheduleSync?: (work: () => Promise<void>) => void
+): Promise<Response> {
+  // AI generation does not save a plan and should not hold the SQLite sync lock.
+  const isAutoPlan = req.method === 'POST' && segments.join('/') === 'week-plan/auto';
+  const response = await (isAutoPlan ? dispatch(ROUTES, req, segments) : localDsaLab(req, segments));
   response.headers.set('Cache-Control', 'no-store');
-  // Never present an offline or unconfirmed Vercel save as durable.
   if (process.env.VERCEL) {
     const status = syncStatus('lab_ninja');
     if (!status.enabled || !status.held || status.lastError || status.pending.length || status.failed.length) {
       response.headers.set('X-Dsa-Plan-Storage', 'sqlite-temporary');
     }
+  }
+  if (!isAutoPlan && response.ok) {
+    scheduleSync?.(async () => {
+      try { await reconcileSqlitePrimary(); }
+      catch { console.warn('[dsa] SQLite cloud reconciliation will retry later'); }
+    });
   }
   return response;
 }

@@ -52,7 +52,7 @@ function fixture(t) {
   delete process.env.LABNINJA_NEON_SYNC;
   process.env.LABNINJA_SYNC_REMOTE_DIR = remote;
 
-  function worker(name, { localMode = false } = {}) {
+  function worker(name, { localMode = true } = {}) {
     const local = join(root, name);
     mkdirSync(local);
     const dbFile = join(local, 'lab_ninja.sqlite3');
@@ -138,7 +138,9 @@ function fixture(t) {
       return mod.exports;
     }
     const { handleDsaLab } = load(entry);
+    const scheduled = [];
     return {
+      drain: async () => { for (const work of scheduled.splice(0)) await work(); },
       failNextInsert: () => {
         failOnInsert = true;
       },
@@ -150,62 +152,53 @@ function fixture(t) {
             headers: { Authorization: `Bearer ${token}` },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           }),
-          path.split('/')
+          path.split('/'),
+          (work) => scheduled.push(work)
         ),
     };
   }
   return { worker, offline };
 }
 
-test('a confirmed plan can be found, activated, renamed and deleted on different workers', async (t) => {
+test('SQLite commits before cloud backup, then reconciles to a second worker', async (t) => {
   const { worker } = fixture(t);
   const a = worker('A');
-  const b = worker('B');
-  assert.deepEqual(await (await b.request('GET')).json(), { profiles: [], activeId: null });
-  const created = await a.request('POST', route, { name: 'Graph practice', plan: sample });
+  const created = await a.request('POST', route, { name: 'Graph practice', plan: sample, activate: true });
   assert.equal(created.status, 201);
-  assert.equal(created.headers.get('cache-control'), 'no-store');
+  assert.equal(created.headers.get('x-dsa-plan-storage'), 'sqlite-temporary');
   const { profile } = await created.json();
-  const activate = await b.request('POST', `${route}/${profile.id}/activate`);
-  assert.equal(activate.status, 200);
-  assert.equal((await activate.json()).plan.name, profile.name);
-  const renamed = await a.request('PATCH', `${route}/${profile.id}`, { name: 'Graphs revision' });
-  assert.equal(renamed.status, 200);
-  const restarted = worker('cold');
-  assert.equal(
-    (await (await restarted.request('GET', `${route}/${profile.id}`)).json()).profile.name,
-    'Graphs revision'
-  );
-  assert.equal(
-    (await restarted.request('GET', `${route}/${profile.id}`, undefined, 'test-two')).status,
-    404
-  );
-  assert.equal((await restarted.request('DELETE', `${route}/${profile.id}`)).status, 200);
-  assert.equal((await a.request('GET', `${route}/${profile.id}`)).status, 404);
+  const beforeSync = worker('before-sync');
+  assert.equal((await beforeSync.request('GET', `${route}/${profile.id}`)).status, 404);
+  await a.drain();
+  const b = worker('B');
+  assert.equal((await (await b.request('GET', `${route}/${profile.id}`)).json()).profile.name, profile.name);
+  assert.equal((await b.request('GET', `${route}/${profile.id}`, undefined, 'test-two')).status, 404);
 });
 
-test('an outage at commit does not return a ghost plan; the warm instance can retry', async (t) => {
+test('Neon failing during a SQLite write never rolls back the local plan', async (t) => {
   const { worker, offline } = fixture(t);
   const a = worker('A');
   a.failNextInsert();
-  const failed = await a.request('POST', route, {
-    name: 'Interrupted',
-    plan: sample,
-    activate: true,
-  });
-  assert.equal(failed.status, 503);
-  assert.match((await failed.json()).detail, /confirm the save/i);
-
+  const saved = await a.request('POST', route, { name: 'Interrupted', plan: sample, activate: true });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.headers.get('x-dsa-plan-storage'), 'sqlite-temporary');
+  await a.drain();
+  const active = await a.request('GET', 'week-plan');
+  assert.equal((await active.json()).plan.name, 'Interrupted');
   rmSync(offline);
+});
+
+test('a conflicting cloud snapshot does not replace acknowledged local changes', async (t) => {
+  const { worker } = fixture(t);
+  const a = worker('A');
   const b = worker('B');
-  // Retry the same warm worker first: it may have attempted lazy schema initialization before rollback.
-  assert.deepEqual(await (await a.request('GET')).json(), { profiles: [], activeId: null });
-  assert.equal((await b.request('POST', `${route}/1/activate`)).status, 404);
-  const retry = await a.request('POST', route, { name: 'Recovered', plan: sample, activate: true });
-  assert.equal(retry.status, 201);
-  const { profile } = await retry.json();
-  const active = await b.request('GET', 'week-plan');
-  assert.equal((await active.json()).plan.profileId, profile.id);
+  assert.equal((await a.request('POST', route, { name: 'Local A', plan: sample, activate: true })).status, 201);
+  assert.equal((await b.request('POST', route, { name: 'Local B', plan: sample, activate: true })).status, 201);
+  await a.drain();
+  await b.drain();
+  assert.equal((await (await b.request('GET', 'week-plan')).json()).plan.name, 'Local B');
+  const remote = worker('remote-reader');
+  assert.equal((await (await remote.request('GET', 'week-plan')).json()).plan.name, 'Local A');
 });
 
 test('missing Neon configuration allows SQLite plan CRUD with a temporary-storage warning', async (t) => {
