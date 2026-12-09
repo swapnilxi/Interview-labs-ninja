@@ -5,6 +5,7 @@ import Icon from '@/components/ui/AppIcon';
 import SaveControl from '@/components/ui/SaveControl';
 import { useAutoSave, type AutoSaveState } from '@/lib/ui/useAutoSave';
 import { useLocationSearch } from '@/lib/navigation/useLocationSearch';
+import { DSA_PLANNER_RETURN_PARAM, safeDsaPlannerReturn } from '@/lib/navigation/dsaPlannerReturn';
 import {
   settingsService,
   DEFAULT_SETTINGS,
@@ -75,6 +76,8 @@ export default function ConfigInteractive() {
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [sameModel, setSameModel] = useState(true);
   const [aiDefault, setAiDefault] = useState<AiDefaultState>(undefined);
+  const search = useLocationSearch();
+  const returnToPlanner = safeDsaPlannerReturn(new URLSearchParams(search).get(DSA_PLANNER_RETURN_PARAM));
   const [keyTests, setKeyTests] = useState<Partial<Record<KeyField, KeyTest>>>({});
 
   const [ollamaStatus, setOllamaStatus] = useState<OllamaStatus | null>(null);
@@ -166,6 +169,10 @@ export default function ConfigInteractive() {
       const next = { ...settingsRef.current, ...patch };
       settingsRef.current = next;
       setSettings(next);
+      // A user can press browser/Android Back before the UI's 600 ms autosave runs.
+      if (returnToPlanner) {
+        try { settingsService.saveLocalSettings(next); } catch { /* autosave shows the storage error */ }
+      }
       scheduleSave(next);
       // A changed key makes its last test result stale.
       setKeyTests((prev) => {
@@ -180,7 +187,7 @@ export default function ConfigInteractive() {
         ollamaDebounce.current = setTimeout(() => void refreshOllama(next.ollamaUrl), 800);
       }
     },
-    [scheduleSave, refreshOllama]
+    [scheduleSave, refreshOllama, returnToPlanner]
   );
 
   const testKey = useCallback(async (field: KeyField) => {
@@ -244,7 +251,6 @@ export default function ConfigInteractive() {
 
   // A link to /config?section=… while this page is already open (the menu's "Install app" row): Next keeps the page
   // mounted, so only the query changes.
-  const search = useLocationSearch();
   useEffect(() => {
     const query = new URLSearchParams(search).get('section');
     if (isSection(query)) setSection(query);
@@ -358,6 +364,19 @@ export default function ConfigInteractive() {
 
   return (
     <ConfigContext.Provider value={ctx}>
+      {returnToPlanner && (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={async () => {
+            if (await saveAll()) window.location.replace(returnToPlanner);
+          }}
+          className="todo-btn todo-btn-secondary mb-4 min-h-[44px]"
+        >
+          <Icon name="ArrowLeftIcon" size={16} />
+          Save and return to AI plan
+        </button>
+      )}
       <div className="cfg-layout">
         {/* Phones: the sections as a segmented control that stays under the header. */}
         <nav aria-label="Settings sections" className="cfg-band md:hidden">

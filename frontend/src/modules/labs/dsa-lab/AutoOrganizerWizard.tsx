@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
 import { toast } from '@/lib/ui/toast';
-import { isMissingKeyError } from '@/lib/services/settingsService';
+import { aiPlannerSetupStatus, isMissingKeyError, settingsService } from '@/lib/services/settingsService';
+import { useLocationSearch } from '@/lib/navigation/useLocationSearch';
+import { DSA_PLANNER_RETURN_PARAM, DSA_PLANNER_STEP_PARAM, dsaPlannerStep } from '@/lib/navigation/dsaPlannerReturn';
 import type { AutoPlanResult } from '@/lib/services/dsaWeekPlanService';
 import { useLabProgress } from '@/modules/labs/common/useLabProgress';
 import type { WeekPlanApi } from './useWeekPlan';
@@ -120,7 +121,7 @@ const labelOf = <T extends string>(options: { value: T; label: string }[], value
   options.find((o) => o.value === value)?.label ?? value;
 
 export default function AutoOrganizerWizard({
-  isOpen,
+  isOpen: requestedOpen,
   onClose,
   topics,
   weekPlan,
@@ -139,6 +140,9 @@ export default function AutoOrganizerWizard({
   const notesId = `${uid}-notes`;
   const notesCountId = `${uid}-notes-count`;
   const progress = useLabProgress('dsa');
+  const search = useLocationSearch();
+  const resumeStep = dsaPlannerStep(new URLSearchParams(search).get(DSA_PLANNER_STEP_PARAM));
+  const isOpen = requestedOpen || resumeStep !== null;
 
   const [step, setStep] = useState<Step>('timeline');
   const [answers, setAnswers] = useState<AutoAnswers>(DEFAULT_AUTO_ANSWERS);
@@ -147,6 +151,31 @@ export default function AutoOrganizerWizard({
   const [weeksText, setWeeksText] = useState(String(DEFAULT_AUTO_ANSWERS.weeks));
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [aiSetup, setAiSetup] = useState<'checking' | ReturnType<typeof aiPlannerSetupStatus>>('checking');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let disposed = false;
+    let generation = 0;
+    const check = async () => {
+      const mine = ++generation;
+      setAiSetup('checking');
+      const local = aiPlannerSetupStatus();
+      if (local === 'configured') {
+        setAiSetup(local);
+        return;
+      }
+      const info = await settingsService.getAiDefault().catch(() => null);
+      if (!disposed && mine === generation) setAiSetup(aiPlannerSetupStatus(info));
+    };
+    void check();
+    window.addEventListener('pageshow', check);
+    return () => {
+      disposed = true;
+      window.removeEventListener('pageshow', check);
+    };
+  }, [isOpen]);
+
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [panel, setPanel] = useState<'rename' | 'save' | null>(null);
@@ -256,16 +285,19 @@ export default function AutoOrganizerWizard({
     if (!isOpen || hydrated.current) return;
     hydrated.current = true;
     const saved = loadWizardAnswers();
-    if (!saved) return;
+    if (!saved) {
+      if (resumeStep) setStep(resumeStep);
+      return;
+    }
     setAnswers(saved.answers);
-    setWeeksText(String(saved.answers.weeks));
+    setWeeksText(resumeStep ? (saved.weeksText ?? String(saved.answers.weeks)) : String(saved.answers.weeks));
     setTimeline(saved.timeline);
     setDate(saved.date);
     setRestored(true);
     const staleDate = saved.timeline === 'date' && !((daysUntil(saved.date) ?? 0) > 0);
     reachedReview.current = !staleDate;
-    setStep(staleDate ? 'timeline' : 'review');
-  }, [isOpen]);
+    setStep(staleDate ? 'timeline' : (resumeStep ?? 'review'));
+  }, [isOpen, resumeStep]);
 
   // Moving between steps puts focus on the new step's heading (and scrolls back to the top).
   useEffect(() => {
@@ -317,7 +349,26 @@ export default function AutoOrganizerWizard({
     setPanel(null);
     setSwitchingTo(false);
     setStep(reachedReview.current ? 'review' : 'timeline');
+    const url = new URL(window.location.href);
+    if (url.searchParams.has(DSA_PLANNER_STEP_PARAM)) {
+      url.searchParams.delete(DSA_PLANNER_STEP_PARAM);
+      window.history.replaceState(window.history.state, '', url.href);
+    }
     onClose();
+  };
+
+  const openKeySettings = () => {
+    if (busy || step === 'result') return;
+    saveWizardAnswers({ answers: { ...answers, weeks: effectiveWeeks }, timeline, date, weeksText });
+    const returnUrl = new URL(window.location.href);
+    returnUrl.searchParams.set(DSA_PLANNER_STEP_PARAM, step);
+    // Change the existing history entry, so browser/Android Back resumes this step.
+    window.history.replaceState(window.history.state, '', returnUrl.href);
+    const config = new URLSearchParams({
+      section: 'keys',
+      [DSA_PLANNER_RETURN_PARAM]: returnUrl.pathname + returnUrl.search,
+    });
+    window.location.assign(`/config?${config}`);
   };
 
   // ── Planning ────────────────────────────────────────────────────────────────────────────────
@@ -352,7 +403,7 @@ export default function AutoOrganizerWizard({
   };
 
   const planWithAi = async () => {
-    if (busy || !weeksValid) return;
+    if (busy || !weeksValid || aiSetup === 'checking' || aiSetup === 'missing') return;
     const run = ++runRef.current;
     setBusy(true);
     setError(null);
@@ -362,7 +413,8 @@ export default function AutoOrganizerWizard({
     } catch (e) {
       const message = errorText(e, 'The planner did not answer. Try again.');
       if (attached(run)) {
-        setError(message);
+        if (isMissingKeyError(message)) setAiSetup('missing');
+        else setError(message);
         setBusy(false);
       } else toast.error(`Auto organize failed: ${message}`);
       return;
@@ -946,17 +998,6 @@ export default function AutoOrganizerWizard({
             <Icon name="ExclamationTriangleIcon" size={14} className="mt-px shrink-0" />
             <p className="flex-1 leading-relaxed">
               {error}
-              {isMissingKeyError(error) && (
-                <>
-                  {' '}
-                  <Link
-                    href="/config"
-                    className="font-semibold underline underline-offset-2 hover:opacity-80"
-                  >
-                    Add a key in Config
-                  </Link>
-                </>
-              )}
             </p>
           </div>
         )}
@@ -1131,7 +1172,8 @@ export default function AutoOrganizerWizard({
           <button
             type="button"
             onClick={() => void planWithAi()}
-            disabled={busy || !weeksValid}
+            disabled={busy || !weeksValid || aiSetup === 'checking' || aiSetup === 'missing'}
+            aria-describedby={aiSetup === 'missing' || aiSetup === 'unknown' ? `${uid}-ai-setup` : undefined}
             aria-busy={busy || undefined}
             className={`${BTN} todo-btn-primary`}
           >
@@ -1307,6 +1349,23 @@ export default function AutoOrganizerWizard({
         <p className="mt-1 text-sm font-medium leading-relaxed mix-text-foreground/[0.74]">
           {intro}
         </p>
+        {step !== 'result' && (aiSetup === 'missing' || aiSetup === 'unknown') && (
+          <div id={`${uid}-ai-setup`} className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+            <div className="min-w-0 flex-1" role="status">
+              <p className="text-sm font-semibold text-foreground">
+                {aiSetup === 'missing' ? 'Add an API key to plan with AI' : 'No API key saved on this device'}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {aiSetup === 'missing'
+                  ? 'Your answers stay here while you open Settings. Quick plan works without a key.'
+                  : 'You can continue if the server provides a key, or add your own in Settings.'}
+              </p>
+            </div>
+            <button type="button" onClick={openKeySettings} disabled={busy} className="todo-btn todo-btn-secondary min-h-[44px] shrink-0">
+              Open API key settings
+            </button>
+          </div>
+        )}
         <div className="mt-5">{body}</div>
       </div>
 

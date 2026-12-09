@@ -81,7 +81,7 @@ def resolve_model(requested: Optional[str]) -> str:
 
 
 def ai_default_info() -> dict:
-    """Non-secret summary of the env-derived default (provider/model names only)."""
+    """Non-secret summary of the env-derived default and credential presence."""
     raw_provider = os.environ.get("AI_PROVIDER", "").strip()
     raw_model = os.environ.get("AI_MODEL", "").strip()
     provider = _env_provider()
@@ -102,7 +102,17 @@ def ai_default_info() -> dict:
     else:
         source = "builtin"
     warning = ". ".join(warnings) if warnings else None
-    return {"provider": provider, "model": env_default_model(), "source": source, "warning": warning}
+    has_server_ai_key = any(
+        os.environ.get(f"{name}_API_KEY", "").strip()
+        for name in ("GEMINI", "OPENAI", "ANTHROPIC", "GROQ", "DEEPSEEK", "OPENROUTER")
+    ) or all(
+        os.environ.get(name, "").strip()
+        for name in ("CUSTOM_AI_API_KEY", "CUSTOM_AI_BASE_URL", "CUSTOM_AI_MODEL")
+    )
+    return {
+        "provider": provider, "model": env_default_model(), "source": source,
+        "warning": warning, "hasServerAiKey": has_server_ai_key,
+    }
 
 
 class AISettings(BaseModel):

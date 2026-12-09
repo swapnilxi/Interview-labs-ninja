@@ -42,6 +42,7 @@ export interface AIDefaultInfo {
   model: string;
   source: 'AI_MODEL' | 'AI_PROVIDER' | 'builtin';
   warning: string | null;
+  hasServerAiKey: boolean;
 }
 
 function rawEnvProvider(): string {
@@ -137,5 +138,12 @@ export function aiDefaultInfo(): AIDefaultInfo {
     model,
     source: envModel() ? 'AI_MODEL' : provider ? 'AI_PROVIDER' : 'builtin',
     warning: warnings.length ? warnings.join('. ') : null,
+    hasServerAiKey:
+      ['GEMINI', 'OPENAI', 'ANTHROPIC', 'GROQ', 'DEEPSEEK', 'OPENROUTER'].some(
+        (provider) => !!process.env[`${provider}_API_KEY`]?.trim()
+      ) ||
+      ['CUSTOM_AI_API_KEY', 'CUSTOM_AI_BASE_URL', 'CUSTOM_AI_MODEL'].every(
+        (field) => !!process.env[field]?.trim()
+      ),
   };
 }
