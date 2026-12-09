@@ -1,4 +1,3 @@
-import { after } from 'next/server';
 import { handleDsaLab } from 'fe-apis/dsaLab';
 import { handleLabTopics, isLabTopicPath } from 'fe-apis/labs';
 
@@ -11,7 +10,7 @@ type Ctx = { params: Promise<{ path: string[] }> };
 // /dsa/topics and /dsa/sections are the lab twin (fe-apis/labs); everything else here is the week plan (fe-apis/dsaLab).
 async function handle(req: Request, { params }: Ctx) {
   const { path } = await params;
-  return isLabTopicPath(path) ? handleLabTopics('dsa', req, path) : handleDsaLab(req, path, after);
+  return isLabTopicPath(path) ? handleLabTopics('dsa', req, path) : handleDsaLab(req, path);
 }
 
 // Every verb the twin serves: a missing one is a 405 (it happened once with PUT in lab-sections).

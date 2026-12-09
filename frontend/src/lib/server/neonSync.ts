@@ -228,9 +228,6 @@ interface QueuedRequest {
   /** base64 */
   body: string;
   attempts: number;
-  /** Local-first changes cannot be replayed against a different snapshot: IDs may have changed. */
-  sqlitePrimary?: boolean;
-  baseHash?: string;
   status?: number;
   error?: string;
 }
@@ -559,23 +556,6 @@ function flushQueue(dbName: DbName, force = false): Promise<void> {
         }
         if (pushed === 'failed') return 'offline';
       }
-      // A local-first edit is already acknowledged. Never replace it or replay its
-      // profile IDs against a different database. A matching initial snapshot can
-      // be safely committed even if this worker has not previously pulled it.
-      if (st.outbox.some((entry) => entry.sqlitePrimary)) {
-        const snap = await store.fetch(dbName).catch(() => undefined);
-        if (snap === undefined) return 'offline';
-        const first = st.outbox[0];
-        if (!foreign && first.sqlitePrimary && ((snap === null && st.held === undefined) || (snap !== null && first.baseHash === sha1(snap.data)))) {
-          saveState(dbName, { ...st, held: snap?.v ?? null, hash: snap ? sha1(snap.data) : undefined });
-          if (await pushUp(dbName, 'sqlite-primary') === 'pushed') {
-            saveState(dbName, { ...loadState(dbName), outbox: [] });
-            return 'done';
-          }
-        }
-        saveState(dbName, { ...loadState(dbName), lastError: 'Local SQLite changes need reconciliation with a different cloud snapshot.' });
-        return 'offline';
-      }
       // Someone else pushed (or our file was replaced): take Neon's copy, re-send our requests on top.
       const snap = await store.fetch(dbName).catch(() => undefined);
       if (snap === undefined) return 'offline';
@@ -797,47 +777,6 @@ export function withNeonRead<A extends unknown[], R>(
   };
 }
 
-/** SQLite is authoritative for the immediate response. Queue changes locally;
- * cloud I/O is scheduled separately after the response, never a preflight. */
-export function withSqlitePrimary<A extends [Request, ...unknown[]]>(
-  handler: (...args: A) => Promise<Response>,
-  dbName: DbName = 'lab_ninja'
-): (...args: A) => Promise<Response> {
-  return async (...args: A) => {
-    if (!syncEnabled()) return handler(...args);
-    startFlushTimer();
-    const request = args[0].clone();
-    writesInFlight += 1;
-    try {
-      return await serialized(async () => {
-        const before = readLocal(dbName);
-        const result = await runHandler(() => handler(...args));
-        const updated = readLocal(dbName);
-        if (result.ok && updated && (!before || sha1(before) !== sha1(updated))) {
-          const entry = await snapshotRequest(request);
-          if (entry) {
-            entry.sqlitePrimary = true;
-            entry.baseHash = before ? sha1(before) : undefined;
-          }
-          enqueue(dbName, entry, request.method + ' ' + request.url);
-        }
-        return result;
-      }, dbName);
-    } finally {
-      writesInFlight -= 1;
-    }
-  };
-}
-
-/** Run after the response (Vercel) or periodically (persistent server). */
-export async function reconcileSqlitePrimary(dbName: DbName = 'lab_ninja'): Promise<void> {
-  if (!syncEnabled()) return;
-  await flushQueue(dbName);
-  await serialized(async () => {
-    if (!loadState(dbName).outbox.length) await syncDown(dbName);
-  }, dbName);
-}
-
 function unavailable(): Response {
   return Response.json(
     {
@@ -855,8 +794,7 @@ function unavailable(): Response {
  */
 export function withNeonSync<A extends unknown[], R>(
   handler: (...args: A) => Promise<R>,
-  dbName: DbName = 'lab_ninja',
-  { allowColdOffline = false }: { allowColdOffline?: boolean } = {}
+  dbName: DbName = 'lab_ninja'
 ): (...args: A) => Promise<R> {
   return async (...args: A) => {
     if (!syncEnabled()) return handler(...args);
@@ -885,8 +823,8 @@ export function withNeonSync<A extends unknown[], R>(
         for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
           const down = await syncDown(dbName, forcePull);
           if (down === 'offline') {
-            if (onVercel() && loadState(dbName).held === undefined && !allowColdOffline) {
-              // Strict callers refuse a cold instance; DSA explicitly permits temporary local edits.
+            if (onVercel() && loadState(dbName).held === undefined) {
+              // This instance never saw Neon's copy (its file is the stale git one): refuse visibly.
               return unavailable() as R;
             }
             return queueAndRun();
@@ -943,8 +881,7 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
   {
     retryConflicts = true,
     isRecordedFailure = () => false,
-    fallbackBeforeMutation = false,
-  }: { retryConflicts?: boolean; isRecordedFailure?: (result: Response) => boolean; fallbackBeforeMutation?: boolean } = {}
+  }: { retryConflicts?: boolean; isRecordedFailure?: (result: Response) => boolean } = {}
 ): (...args: A) => Promise<Response> {
   const dbName = 'lab_ninja';
   const unconfirmed = (write = false) =>
@@ -962,30 +899,24 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
     const store = remote();
     const request = args[0];
     const isWrite = request.method !== 'GET';
-    if (!store) return fallbackBeforeMutation ? localHandler(...args) : unconfirmed(isWrite);
+    if (!store) return unconfirmed(isWrite);
     const pristine = retryConflicts ? request.clone() : null;
 
-    let began = false;
-    let useFallback = false;
-    const preflightFailed = () => {
-      if (fallbackBeforeMutation && !began) useFallback = true;
-      return unconfirmed(isWrite);
-    };
     writesInFlight += 1;
     try {
-      const response = await serialized(async () => {
+      return await serialized(async () => {
         for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
           const state = loadState(dbName);
           // Not ours to discard: an older worker/another feature may still have
           // writes in this file. Never serve or promote them as a confirmed snapshot.
-          if (state.outbox.length) return preflightFailed();
+          if (state.outbox.length) return unconfirmed(isWrite);
           const version = await store.version(dbName);
-          if (version === null) return preflightFailed(); // only an opted-in local policy may bootstrap
+          if (version === null) return unconfirmed(isWrite); // never bootstrap from a bundled copy
           let base = readLocal(dbName);
           let baseVersion = version;
           if (!base || state.held !== version || state.hash !== sha1(base)) {
             const current = await store.fetch(dbName);
-            if (!current) return preflightFailed();
+            if (!current) return unconfirmed(isWrite);
             base = current.data;
             baseVersion = current.v;
             writeFileAtomic(dbFile(dbName), base);
@@ -1002,7 +933,6 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
           let finished = false;
           try {
             const callArgs = (attempt === 1 || !pristine ? args : [pristine.clone(), ...args.slice(1)]) as A;
-            began = true;
             const result = await runHandler(() => handler(...callArgs));
             result.headers.set('Cache-Control', 'no-store');
             // Scheduler can return a provider error *after* recording the
@@ -1037,17 +967,13 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
         }
         return unconfirmed(isWrite);
       }, dbName);
-      if (!useFallback) return response;
     } catch {
-      if (!fallbackBeforeMutation || began) return unconfirmed(isWrite);
-      useFallback = true;
       // Don't log request bodies, connection details, or stored data.
-      console.warn('[neonSync] Could not reach the shared snapshot; using opted-in local storage');
+      console.warn('[neonSync] To-do could not confirm the shared snapshot');
+      return unconfirmed(isWrite);
     } finally {
       writesInFlight -= 1;
     }
-    // Outside the lock: the local handler may use the same serialized sync queue.
-    return localHandler(...args);
   };
 }
 
