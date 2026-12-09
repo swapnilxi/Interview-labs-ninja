@@ -32,6 +32,7 @@ os.environ["LMS_CLASSES_DIR"] = str(Path(scratch) / "classes")
 # main.py loads backend/.env, and NeonSyncMiddleware uploads the (scratch) database to Neon after every write
 # when DATABASE_URL is set. An empty value is falsy for the middleware and stops load_dotenv (which never
 # overrides a variable that already exists) from filling it in again.
+os.environ["NEON_DATABASE_URL"] = ""
 os.environ["DATABASE_URL"] = ""
 for key in ("GEMINI", "OPENAI", "ANTHROPIC", "DEEPSEEK", "GROQ", "OPENROUTER"):
     os.environ[f"{key}_API_KEY"] = ""

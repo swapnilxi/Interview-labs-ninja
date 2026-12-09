@@ -29,7 +29,7 @@ function fixture(t) {
   const remote = join(root, 'remote');
   const offline = join(remote, 'OFFLINE');
   const remoteDb = join(remote, 'lab_ninja.sqlite3');
-  const keys = ['VERCEL', 'DATABASE_URL', 'LABNINJA_NEON_SYNC', 'LABNINJA_SYNC_REMOTE_DIR'];
+  const keys = ['VERCEL', 'NEON_DATABASE_URL', 'DATABASE_URL', 'LABNINJA_NEON_SYNC', 'LABNINJA_SYNC_REMOTE_DIR'];
   const env = keys.map((key) => [key, process.env[key]]);
   t.after(() => {
     for (const [key, value] of env) {
@@ -47,6 +47,7 @@ function fixture(t) {
   seed.close();
   writeFileSync(join(remote, 'lab_ninja.version'), 'first-version');
   process.env.VERCEL = '1';
+  delete process.env.NEON_DATABASE_URL;
   delete process.env.DATABASE_URL;
   delete process.env.LABNINJA_NEON_SYNC;
   process.env.LABNINJA_SYNC_REMOTE_DIR = remote;

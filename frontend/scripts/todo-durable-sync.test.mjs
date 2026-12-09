@@ -25,7 +25,7 @@ function fixture(t, { seed = true, online = true } = {}) {
   const remoteDb = join(remote, 'lab_ninja.sqlite3');
   const version = join(remote, 'lab_ninja.version');
   const offlineFlag = join(remote, 'OFFLINE');
-  const keys = ['VERCEL', 'DATABASE_URL', 'LABNINJA_NEON_SYNC', 'LABNINJA_SYNC_REMOTE_DIR'];
+  const keys = ['VERCEL', 'NEON_DATABASE_URL', 'DATABASE_URL', 'LABNINJA_NEON_SYNC', 'LABNINJA_SYNC_REMOTE_DIR'];
   const environment = keys.map((key) => [key, process.env[key]]);
   t.after(() => {
     for (const [key, val] of environment) {
@@ -36,6 +36,7 @@ function fixture(t, { seed = true, online = true } = {}) {
   });
   mkdirSync(remote);
   process.env.VERCEL = '1';
+  delete process.env.NEON_DATABASE_URL;
   delete process.env.DATABASE_URL;
   delete process.env.LABNINJA_NEON_SYNC;
   if (online) process.env.LABNINJA_SYNC_REMOTE_DIR = remote;

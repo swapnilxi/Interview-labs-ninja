@@ -45,7 +45,7 @@ export async function handleDsaLab(req: Request, segments: string[]): Promise<Re
   // On Vercel this is a temporary, per-instance database, not durable storage.
   const sqliteOnly = Boolean(process.env.VERCEL) &&
     (process.env.LABNINJA_NEON_SYNC === 'off' ||
-      (!process.env.DATABASE_URL && !process.env.LABNINJA_SYNC_REMOTE_DIR));
+      (!(process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) && !process.env.LABNINJA_SYNC_REMOTE_DIR));
   if (sqliteOnly) {
     const response = await dispatchDsaLab(req, segments);
     response.headers.set('Cache-Control', 'no-store');

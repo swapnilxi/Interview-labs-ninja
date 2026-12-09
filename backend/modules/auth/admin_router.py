@@ -287,7 +287,7 @@ async def push_db_to_production(admin: dict = Depends(require_permission("users:
     _require_superadmin(admin)
     ok = upload_snapshot("lab_ninja", get_db_path(), updated_by=f"admin-push:{admin['email']}")
     if not ok:
-        raise HTTPException(status_code=503, detail="DATABASE_URL isn't configured, or the push to Neon failed")
+        raise HTTPException(status_code=503, detail="NEON_DATABASE_URL isn't configured, or the push to Neon failed")
     return {"status": "pushed"}
 
 
@@ -299,7 +299,7 @@ async def pull_db_from_production(admin: dict = Depends(require_permission("user
     _require_superadmin(admin)
     snapshot = download_snapshot("lab_ninja")
     if snapshot is None:
-        raise HTTPException(status_code=503, detail="DATABASE_URL isn't configured, or Neon has no snapshot yet")
+        raise HTTPException(status_code=503, detail="NEON_DATABASE_URL isn't configured, or Neon has no snapshot yet")
     db_path = get_db_path()
     with open(db_path, "wb") as f:
         f.write(snapshot)

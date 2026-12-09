@@ -1,6 +1,6 @@
 """CLI wrapper around modules/common/neon_sync.py's two blob operations, for a dev
 machine (not the deployed app) to back up or restore the lab_ninja.sqlite3 snapshot
-stored in Neon. Needs DATABASE_URL in the environment (e.g. backend/.env) -- the same
+stored in Neon. Needs NEON_DATABASE_URL in the environment (e.g. backend/.env) -- the same
 connection string the deployed app uses.
 
 Usage:
@@ -32,7 +32,7 @@ BACKUPS_DIR = BACKEND_DIR / "data" / "backups"
 def do_pull(out_path: Path | None) -> int:
     snapshot = download_snapshot("lab_ninja")
     if snapshot is None:
-        print("No snapshot found -- is DATABASE_URL set, and has anything been pushed yet?", file=sys.stderr)
+        print("No snapshot found -- is NEON_DATABASE_URL set, and has anything been pushed yet?", file=sys.stderr)
         return 1
 
     if out_path is None:
@@ -51,7 +51,7 @@ def do_push(file_path: Path) -> int:
         return 1
     ok = upload_snapshot("lab_ninja", str(file_path), updated_by="cli-backup")
     if not ok:
-        print("Push failed -- is DATABASE_URL set? Check the error above.", file=sys.stderr)
+        print("Push failed -- is NEON_DATABASE_URL set? Check the error above.", file=sys.stderr)
         return 1
     print(f"Pushed {file_path} to Neon as the latest lab_ninja snapshot.")
     return 0
