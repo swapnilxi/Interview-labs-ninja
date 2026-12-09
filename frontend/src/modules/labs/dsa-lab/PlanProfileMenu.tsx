@@ -6,7 +6,7 @@ import Popover from '@/components/ui/Popover';
 import { confirmDialog } from '@/lib/ui/confirm';
 import { toast } from '@/lib/ui/toast';
 import type { WeekPlanApi } from './useWeekPlan';
-import { DEFAULT_WEEKS, MAX_PROFILES } from './weekPlan';
+import { blankWeekPlan, DEFAULT_WEEKS, MAX_PROFILES } from './weekPlan';
 import PlanNameDialog, { type PlanNameDialogProps } from './plan/PlanNameDialog';
 import { menuItemClass, menuPopoverClass, menuSeparatorClass } from './ui';
 
@@ -20,7 +20,7 @@ import { menuItemClass, menuPopoverClass, menuSeparatorClass } from './ui';
 const LIMIT_MESSAGE = `You can keep at most ${MAX_PROFILES} plans. Delete one first.`;
 const SUGGESTED = 'Suggested plan';
 
-type DialogState = { mode: 'save' } | { mode: 'rename' | 'duplicate'; id: number; name: string };
+type DialogState = { mode: 'save' } | { mode: 'new' } | { mode: 'rename' | 'duplicate'; id: number; name: string };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const errorText = (e: unknown, fallback: string) =>
@@ -34,6 +34,7 @@ export default function PlanProfileMenu({
   compact = false,
   suspended = false,
   className = '',
+  showNewButton = false,
 }: {
   weekPlan: WeekPlanApi;
   /** Smaller trigger with the name cut shorter, for toolbars. */
@@ -41,6 +42,7 @@ export default function PlanProfileMenu({
   /** The trigger is hidden (a sticky toolbar that slid away): the menu closes instead of floating on its own. */
   suspended?: boolean;
   className?: string;
+  showNewButton?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -154,7 +156,20 @@ export default function PlanProfileMenu({
   });
 
   let dialogProps: Omit<PlanNameDialogProps, 'isOpen' | 'onClose'> | null = null;
-  if (dialog?.mode === 'save') {
+  if (dialog?.mode === 'new') {
+    dialogProps = {
+      title: 'New plan',
+      description: 'Start with one empty week. Add questions from the DSA bank and more weeks as you go.',
+      initialName: '',
+      submitLabel: 'Create plan',
+      busyLabel: 'Creating…',
+      validate: (name) => nameTaken(name) ?? roomForOneMore(),
+      onSubmit: async (name) => {
+        const saved = await wpRef.current.saveAsProfile(name, { plan: blankWeekPlan(), activate: true });
+        toast.success(`Created ${saved.name}`);
+      },
+    };
+  } else if (dialog?.mode === 'save') {
     dialogProps = {
       title: 'Save as a new plan',
       description: activeProfile
@@ -210,13 +225,24 @@ export default function PlanProfileMenu({
 
   return (
     <>
+      {showNewButton && (
+        <button
+          type="button"
+          disabled={locked || !!weekPlan.loadError || !profilesLoaded}
+          onClick={() => atLimit ? toast.error(LIMIT_MESSAGE) : openDialog({ mode: 'new' })}
+          className="todo-btn todo-btn-primary h-8 whitespace-nowrap"
+        >
+          <Icon name="PlusIcon" size={14} />
+          New plan
+        </button>
+      )}
       <button
         ref={anchorRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Week plan: ${planName}. Switch or manage plans`}
+        aria-label={`Switch or manage plans. Current plan: ${planName}`}
         title={planName}
         className={`todo-btn todo-btn-quiet min-w-0 max-w-full ${
           compact ? 'h-8 px-2.5' : 'h-9 px-3'
@@ -237,7 +263,7 @@ export default function PlanProfileMenu({
         <span
           className={`truncate ${compact ? 'max-w-[7.5rem] sm:max-w-[10rem]' : 'max-w-[14rem]'}`}
         >
-          {planName}
+          {showNewButton ? 'Switch plan' : planName}
         </span>
         <Icon
           name="ChevronDownIcon"
@@ -253,7 +279,7 @@ export default function PlanProfileMenu({
         open={open}
         anchorRef={anchorRef}
         onClose={() => setOpen(false)}
-        label="Week plans"
+        label="Saved plans"
         placement="bottom-end"
         className={`${menuPopoverClass} w-[min(19rem,calc(100vw-1rem))]`}
       >
@@ -291,7 +317,7 @@ export default function PlanProfileMenu({
         )}
         {profilesLoaded && !profilesError && profiles.length === 0 && (
           <p className="px-2.5 pb-2 pt-1 leading-relaxed text-[13px] font-medium mix-text-foreground/[0.74]">
-            No saved plans yet. Save this one, or edit the week plan and it is kept as My plan.
+            No saved plans yet. Start a blank plan or save a copy of the suggested plan.
           </p>
         )}
         {profiles.length > 0 && (
@@ -353,13 +379,27 @@ export default function PlanProfileMenu({
         <button
           type="button"
           role="menuitem"
+          disabled={locked || !!weekPlan.loadError || !profilesLoaded}
+          aria-disabled={atLimit ? 'true' : undefined}
+          onClick={() => {
+            if (!atLimit) openDialog({ mode: 'new' });
+            else toast.error(LIMIT_MESSAGE);
+          }}
+          className={itemClass}
+        >
+          <Icon name="PlusIcon" size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
+          <span className="font-medium text-foreground">New blank plan…</span>
+        </button>
+        <button
+          type="button"
+          role="menuitem"
           aria-disabled={atLimit || !loaded ? 'true' : undefined}
           onClick={loaded ? saveAs : () => setOpen(false)}
           className={itemClass}
         >
           <Icon name="PlusIcon" size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            <span className="block font-medium text-foreground">Save as new plan…</span>
+            <span className="block font-medium text-foreground">Save a copy…</span>
             {atLimit && (
               <span className="block text-[13px] font-medium mix-text-foreground/[0.74]">
                 {LIMIT_MESSAGE}

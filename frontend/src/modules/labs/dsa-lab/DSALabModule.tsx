@@ -223,7 +223,7 @@ export default function DSALabInteractive() {
   };
   // What a topic's Back returns to: the board, the week plan, or the pattern-wise Wiki.
   const wikiParentName =
-    organizeParam === '1' && weekView ? 'Week organizer' : weekView ? 'Week plan' : 'Wiki Index';
+    organizeParam === '1' && weekView ? 'Week organizer' : weekView ? 'My Plan' : 'Wiki Index';
 
   /* ── derived ── */
   const allSecNames = Array.from(

@@ -227,6 +227,26 @@ export function suggestedPlan(topics: readonly { id: string; brief: string }[]):
   return generateWeekPlan(coreOrder(topics), DEFAULT_WEEKS, DEFAULT_PER_WEEK);
 }
 
+/** Start a named plan with one empty week, without copying the suggested or active plan. */
+export function blankWeekPlan(): WeekPlan {
+  return { weeks: 1, assignments: {}, order: [], labels: {} };
+}
+
+/** Search the unassigned question bank by title, pattern, or LeetCode number. */
+export function findUnassignedQuestions<T extends PlanTopic>(
+  topics: readonly T[],
+  plan: WeekPlan,
+  query: string
+): T[] {
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return topics.filter((topic) => {
+    if (weekOf(plan, topic.id) !== null) return false;
+    const lc = lcNumber(topic.brief);
+    const searchable = `${topic.name} ${topic.category} ${lc === null ? '' : `lc ${lc} #${lc}`}`.toLowerCase();
+    return terms.every((term) => searchable.includes(term));
+  });
+}
+
 /** A well-formed plan from anything (a server reply, saved JSON): junk entries dropped, weeks capped at WEEK_CAP. */
 export function normalizePlan(raw: unknown): WeekPlan {
   const src = isRecord(raw) ? raw : {};
