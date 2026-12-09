@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The DSA week organizer (`/dsa-lab?view=week&organize=1`, SPEC 4.3): a full-screen board where the
+ * The DSA week organizer (`/dsa-lab?view=myplan&organize=1`, SPEC 4.3): a full-screen board where the
  * learner drags questions between the question queue (left) and the weeks (right, in blocks of four),
  * reorders whole weeks, adds and removes weeks, and gets suggestions and plan insights. At most 7
  * questions per week, enforced by the plan logic in ../weekPlan (the hook returns its refusal message,
@@ -1194,7 +1194,7 @@ export default function WeekOrganizer({
       <header className="dsa-glass-bar relative z-20 flex shrink-0 items-center gap-2 px-[0.75rem] py-2 md:gap-3 md:px-[1.25rem]">
         <BackButton
           href={backHref}
-          label="Back to week plan"
+          label="Back to My Plan"
           className={`shrink-0 ${isMobile ? '-ml-1 px-2 [&>span]:sr-only' : '-ml-1.5'}`}
         />
         <span aria-hidden className="hidden h-[1.5rem] w-px shrink-0 bg-border md:block" />
