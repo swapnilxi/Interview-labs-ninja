@@ -18,6 +18,8 @@ export const PUBLIC_PATH_PREFIXES = [
   // Published Career Studio portfolios and resumes for visitors (/p/<slug>, /r/<slug>, /…/v/<n>).
   '/p',
   '/r',
+  // Public Privacy Policy & Account Deletion page (required for Google Play Store listing).
+  '/privacy',
 ] as const;
 
 export function isPublicPath(pathname: string): boolean {

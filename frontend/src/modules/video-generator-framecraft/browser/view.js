@@ -31,9 +31,23 @@ export function studioMarkup() {
         <div class="card-head"><span class="section-icon">${icon('sparkles')}</span><div><h2>Video brief</h2><p>Choose what to start with.</p></div></div>
         <fieldset id="source-modes"><legend>Creation mode</legend><div class="source-modes">${Object.entries(creationModes).map(([id,mode])=>`<label class="source-mode"><input type="radio" name="mode" value="${id}" ${id==='topic'?'checked':''}><span>${mode.title}</span></label>`).join('')}</div></fieldset>
         <div id="reference-fields" hidden>
-          <div id="studio-reference-library" class="fields" hidden>
-            <label>Reference folder video<select id="studio-reference-select" aria-label="Reference folder video"></select></label>
-            <button id="studio-reference-refresh" class="text-button" type="button">Refresh folder</button>
+          <div id="studio-reference-library" class="reference-picker" hidden>
+            <fieldset><legend>Reference folders</legend>
+              <div id="studio-reference-folders" class="reference-folders"></div>
+              <p id="studio-reference-empty" class="mode-hint" hidden>No folders yet. Add one below or create a folder inside <code>framecraft/reference/</code>.</p>
+            </fieldset>
+            <div class="fields">
+              <label>Reference video<select id="studio-reference-select" aria-label="Reference folder video"></select></label>
+              <button id="studio-reference-refresh" class="text-button" type="button">Refresh folders</button>
+            </div>
+            <details id="studio-reference-manage" hidden><summary>Add videos or folders</summary>
+              <div class="fields">
+                <label>Folder<select id="studio-reference-upload-folder" aria-label="Upload folder"></select></label>
+                <label>Upload videos<input type="file" id="studio-reference-upload" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" multiple></label>
+              </div>
+              <form id="studio-reference-new-folder" class="scene-tools"><input type="text" id="studio-reference-new-folder-name" maxlength="60" placeholder="New folder name" aria-label="New folder name" required><button class="button secondary">Create folder</button></form>
+            </details>
+            <p id="studio-reference-status" class="mode-hint" role="status"></p>
           </div>
           <label class="upload" id="reference-label">${icon('upload')}<span><strong id="reference-title">Add a reference video</strong><small>MP4, WebM, or MOV</small></span><input type="file" id="reference" accept="video/*,.mov"></label>
           <button id="remove-reference" class="text-button" type="button" hidden>Remove reference</button>
@@ -94,12 +108,16 @@ export function studioMarkup() {
       <p id="reference-link-result" class="mode-hint"></p>
       <section id="reference-library" class="workspace-card" hidden>
         <h2>Reference video folder</h2>
-        <p class="mode-hint">Files here are shared with <code>reference-videos/</code> in your IDE. Refresh after adding or renaming files in the IDE.</p>
+        <p class="mode-hint">Each folder inside <code>framecraft/reference/</code> on the server is listed here. Refresh after adding or renaming files in the IDE.</p>
         <div class="fields workspace-card">
+          <label>Folder<select id="reference-library-folder" aria-label="Reference folder"></select></label>
           <label>Saved reference video<select id="reference-library-select" aria-label="Saved reference video"></select></label>
-          <button id="reference-library-refresh" type="button" class="text-button">Refresh folder</button>
+          <button id="reference-library-refresh" type="button" class="text-button">Refresh folders</button>
         </div>
-        <label id="reference-library-drop" class="workspace-field upload-drop">Upload to reference folder<input class="workspace-upload" type="file" id="reference-library-upload" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" multiple></label>
+        <div id="reference-library-manage" hidden>
+          <label id="reference-library-drop" class="workspace-field upload-drop">Upload to this folder<input class="workspace-upload" type="file" id="reference-library-upload" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" multiple></label>
+          <form id="reference-library-new-folder" class="scene-tools"><input type="text" id="reference-library-new-folder-name" maxlength="60" placeholder="New folder name" aria-label="New folder name" required><button class="button secondary">Create folder</button></form>
+        </div>
         <div id="reference-library-details" hidden>
           <video id="reference-library-preview" controls playsinline preload="metadata"></video>
           <form id="reference-library-rename" class="fields workspace-card">

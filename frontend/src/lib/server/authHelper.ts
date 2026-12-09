@@ -165,6 +165,11 @@ export function createAccessToken(userId: number, email: string): string {
   return jwt.sign({ sub: String(userId), email }, JWT_SECRET, { expiresIn: '30d' });
 }
 
+/** Server-only key for short-lived signed links (Framecraft reference video previews), derived from the JWT secret. */
+export function signingSecret(purpose: string): string {
+  return `${purpose}:${JWT_SECRET}`;
+}
+
 export function verifyAccessToken(token: string): { sub: string; email: string } | null {
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as { sub: string; email: string };

@@ -115,6 +115,9 @@ graphify-out/*.pending.json
 *.p12
 *.pfx
 *.crt
+*.jks
+*.keystore
+app/android/keystore.properties
 service-account*.json
 credentials*.json
 !.env.example
@@ -130,3 +133,9 @@ mobile-reader-check.png
 
 # Android app: per-machine install fingerprint written by app/install_app.sh
 app/.install-state
+
+# Framecraft reference videos (local disk only): keep the README that explains the layout.
+frontend/fe-apis/framecraft/reference/*
+!frontend/fe-apis/framecraft/reference/README.md
+backend/modules/framecraft/reference/*
+!backend/modules/framecraft/reference/README.md

@@ -80,7 +80,7 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
     ...defaults.map(id=>'default-'+id),'deepseek-effort','voice-provider','voice',
     ...Object.keys(providers).map(id=>'model-'+id)
   ];
-  const settingsKey='framecraft:settings:'+(endpoint||'/api/studio');
+  const settingsKey='framecraft:settings:'+(endpoint||'/api/studio').replace(/^https?:\/\/[^/]+/,'');
   for (const id of defaults) {
     $('default-'+id).innerHTML=$(id).innerHTML;
     $('default-'+id).value=$(id).value;

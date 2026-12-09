@@ -1,7 +1,7 @@
-import studio from './studio.js';
-import {openWorkspace} from './workspace.js';
-import {createEditor} from './editor.js';
-import {createReferenceLibrary} from './references.js';
+import studio from '../../../fe-apis/framecraft/server/studio.js';
+import {openWorkspace} from '../../../fe-apis/framecraft/server/workspace.js';
+import {createEditor} from '../../../fe-apis/framecraft/server/editor.js';
+import {createReferenceLibrary} from '../../../fe-apis/framecraft/server/references.js';
 
 function localRequest(req) {
   const host=req.headers.host||'';
@@ -24,12 +24,13 @@ export function framecraftApi({endpoint='/api/studio',workspaceDir,referenceDir}
       const assetId=query.get('asset');
       if(['GET','HEAD'].includes(req.method)&&query.has('reference')){
         if(!local||!references){res.writeHead(404).end();return;}
-        return references.media(req,res,query.get('reference'));
+        return references.media(req,res,query.get('reference'),query.get('token'));
       }
       if(req.method==='POST'&&query.get('upload')==='reference'){
         res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
         if(!local||!references){res.writeHead(403).end(JSON.stringify({error:'This feature is available on the local server.'}));return;}
-        return references.upload(req,query.get('name')).then(video=>res.writeHead(200).end(JSON.stringify(video)))
+        return references.upload(req,{folder:query.get('folder'),name:query.get('name'),length:req.headers['content-length']})
+          .then(video=>res.writeHead(200).end(JSON.stringify(video)))
           .catch(error=>{if(!res.destroyed)res.writeHead(400).end(JSON.stringify({error:error.message}));});
       }
       if(req.method==='GET'&&query.has('image')){
