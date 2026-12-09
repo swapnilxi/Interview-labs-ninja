@@ -27,8 +27,7 @@
     "./renderer": "./browser/render.js",
     "./media": "./browser/media.js",
     "./story": "./shared/story.js",
-    "./server": "./server/studio.js",
-    "./vite": "./server/vite.js",
+    "./vite": "./vite-plugin.js",
     "./project": "./browser/project-export.js"
   }
 }

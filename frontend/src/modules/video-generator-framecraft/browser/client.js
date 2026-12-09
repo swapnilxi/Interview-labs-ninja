@@ -15,9 +15,10 @@ export function createStudioClient({endpoint='/api/studio',fetcher=globalThis.fe
     writeScript: async input => (await request({...input,action:'writeScript'})).json(),
     findAssets: async input => (await request({...input,action:'findAssets'})).json(),
     references: async input => (await request({...input,action:'references'})).json(),
-    referenceUrl: name=>endpoint+'?reference='+encodeURIComponent(name),
-    async uploadReference(file) {
-      const response=await fetcher(endpoint+'?upload=reference&name='+encodeURIComponent(file.name),{method:'POST',body:file,signal});
+    // `video` is an entry from references({operation:'list'}): {path:'folder/name', token?}.
+    referenceUrl: video=>endpoint+'?reference='+encodeURIComponent(video.path)+(video.token?'&token='+encodeURIComponent(video.token):''),
+    async uploadReference(file,folder) {
+      const response=await fetcher(endpoint+'?upload=reference&folder='+encodeURIComponent(folder)+'&name='+encodeURIComponent(file.name),{method:'POST',body:file,signal});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||'The reference video could not be saved.');
       return result;

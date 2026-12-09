@@ -1,1 +1,1 @@
-export {default} from '../server/studio.js';
+export {default} from '../../../../fe-apis/framecraft/server/studio.js';

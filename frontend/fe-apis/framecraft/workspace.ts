@@ -1,6 +1,6 @@
 import { Client } from '@neondatabase/serverless';
 import { resolve } from 'node:path';
-import { createWorkspace, openWorkspace } from '@/modules/video-generator-framecraft/server/workspace.js';
+import { createWorkspace, openWorkspace } from './server/workspace.js';
 
 const tables = {
   brands: 'id text NOT NULL, PRIMARY KEY (account, id)',

@@ -1,7 +1,9 @@
-import {languages, normalizeStory, providers, styles, visuals} from '../shared/story.js';
+// Framecraft's request handler. Twin: backend/modules/framecraft/ (the Lab Ninja feature set: planning, scripts,
+// speech, Brand Factory and reference folders; prompts and error texts copied verbatim). Change both.
+import {languages, normalizeStory, providers, styles, visuals} from '../../../src/modules/video-generator-framecraft/shared/story.js';
 import {assetKinds,assetQuery,commonsAssets,openverseAudio,referenceMetadata,researchTopic} from './research.js';
 import {applyChunkEdit,normalizeEdit} from './editor.js';
-import {editChunks} from '../shared/edit-chunks.js';
+import {editChunks} from '../../../src/modules/video-generator-framecraft/shared/edit-chunks.js';
 import {stockAvailability,stockImages,stockProviders} from './stock-images.js';
 
 class RequestError extends Error {
@@ -437,7 +439,21 @@ export default async function studio(req,res,options={}) {
     const body = await readBody(req,maxSize);
     if (body?.action === 'plan') return json(200,await plan(body,options));
     if (body?.action === 'writeScript') return json(200,await writeScript(body,options));
-    if (['workspace','research','referenceMetadata','creativeAnalysis','reviseScene','extractDocument','suggestEdit','renderEdit','editStatus','listImages','findAssets','references'].includes(body?.action)) {
+    if (body?.action === 'references') {
+      if(!options.references)throw new RequestError('The reference folder is unavailable.',403);
+      try {
+        if(body.operation==='list')return json(200,{...await options.references.list(),writable:options.canEditReferences!==false});
+        if(['createFolder','rename','archive','restore'].includes(body.operation)){
+          if(options.canEditReferences===false)throw new RequestError('Only editors can change the reference folders.',403);
+          return json(200,await options.references.change(body));
+        }
+        throw new RequestError('Choose a reference folder operation.');
+      } catch(error) {
+        if(error instanceof RequestError)throw error;
+        throw new RequestError(error.message);
+      }
+    }
+    if (['workspace','research','referenceMetadata','creativeAnalysis','reviseScene','extractDocument','suggestEdit','renderEdit','editStatus','listImages','findAssets'].includes(body?.action)) {
       if(!options.getWorkspace){
         if(options.brandOnly)throw new RequestError('Brand Factory storage is unavailable. Configure DATABASE_URL for Lab Ninja.',503);
         throw new RequestError('This workspace feature requires the local Framecraft server.',403);
@@ -456,12 +472,6 @@ export default async function studio(req,res,options={}) {
         if(body.action==='editStatus')return json(200,await options.getEditor().status(body.id));
         if(body.action==='listImages')return json(200,await options.getEditor().images());
         if(body.action==='findAssets')return json(200,await findAssets(body,options));
-        if(body.action==='references'){
-          if(!options.references)throw new RequestError('The reference folder is unavailable.',403);
-          if(body.operation==='list')return json(200,await options.references.list());
-          if(['rename','archive','restore'].includes(body.operation))return json(200,await options.references.change(body));
-          throw new RequestError('Choose a reference folder operation.');
-        }
         if(body.action==='reviseScene')return json(200,await reviseScene(body,options));
         if(body.action==='research'){
           if(!(await options.getWorkspace().internet()).wikipedia)throw new RequestError('Wikipedia is disabled in Internet Access settings.',403);

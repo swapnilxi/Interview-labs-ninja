@@ -495,6 +495,9 @@ def _write_lock() -> asyncio.Lock:
 # Endpoints that sync their own short writes (an AI call sits between them; replaying the whole request on a
 # compare-and-set conflict would run the AI again). The middleware only pulls before them.
 SELF_SYNCED = re.compile(r"^/api/lms/projects/[^/]+/question-topics/?$")
+# Never touches the SQLite snapshot (only reads the users table): Framecraft keeps its data in its own Neon tables or
+# per-account files. Buffering it would hold the write lock through 250 MiB uploads and long AI calls.
+NOT_SYNCED = re.compile(r"^/api/framecraft/?$")
 
 
 async def synced_write(db: str, fn: Callable[[], Any], replay: Optional[Dict[str, Any]] = None) -> Any:
@@ -729,7 +732,7 @@ class NeonSyncMiddleware:
 
     # -- entry point --
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not sync_enabled():
+        if scope["type"] != "http" or not sync_enabled() or NOT_SYNCED.match(scope["path"]):
             await self.app(scope, receive, send)
             return
         self._start_timer()

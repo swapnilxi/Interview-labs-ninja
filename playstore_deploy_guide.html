@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LabNinja — Google Play Store Deployment Guide</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #192234;
+      --border: #253147;
+      --text: #e6edf7;
+      --muted: #93a3bd;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 32px 20px 80px;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.85rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 0.95rem; }
+    .progress-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 16px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .progress-bar-wrap {
+      width: 110px;
+      height: 8px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.2s ease;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    .card h2, .card h3 { margin: 0 0 12px; font-size: 1.05rem; }
+    .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; font-size: 0.88rem; }
+    .kv .k { color: var(--muted); }
+    .kv .v { font-family: var(--mono); word-break: break-all; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge-green { background: var(--green-soft); color: var(--green); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); }
+    .badge-blue { background: var(--accent-soft); color: #60a5fa; }
+    .links-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+    .links-list a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: #93c5fd;
+      text-decoration: none;
+      font-size: 0.88rem;
+    }
+    .links-list a:hover { border-color: var(--accent); }
+    .phase {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .phase-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .phase-header h2 { margin: 0; font-size: 1.15rem; }
+    .step {
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid transparent;
+      margin-bottom: 10px;
+    }
+    .step:last-child { margin-bottom: 0; }
+    .step.done { opacity: 0.7; border-color: rgba(34, 197, 94, 0.25); }
+    .step input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-top: 3px;
+      accent-color: var(--green);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .step-body { flex: 1; min-width: 0; }
+    .step-title { font-weight: 600; font-size: 0.95rem; margin-bottom: 4px; }
+    .step-desc { color: var(--muted); font-size: 0.87rem; }
+    pre {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: #d1e3ff;
+      margin: 8px 0 0;
+      position: relative;
+    }
+    .copy-btn {
+      margin-top: 6px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .reset-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .reset-btn:hover { color: var(--text); border-color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>LabNinja — Google Play Store Deployment Guide</h1>
+        <p class="subtitle">Step-by-step release checklist, compliance status, store assets, and commands for <code>com.labsninja.app</code></p>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="progress-pill">
+          <span id="progress-text">0 / 0 done</span>
+          <div class="progress-bar-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+        </div>
+        <button class="reset-btn" onclick="resetChecklist()">Reset</button>
+      </div>
+    </header>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>App &amp; Compliance Snapshot</h2>
+        <div class="kv">
+          <div class="k">Package ID</div><div class="v">com.labsninja.app</div>
+          <div class="k">App Name</div><div class="v">LabNinja</div>
+          <div class="k">Web Origin</div><div class="v">https://labs-ninja.vercel.app</div>
+          <div class="k">Privacy URL</div><div class="v">https://labs-ninja.vercel.app/privacy</div>
+          <div class="k">SDK Versions</div><div class="v">minSdk 24 · targetSdk 36 · compileSdk 36</div>
+          <div class="k">Restricted Perms</div><div class="v"><span class="badge badge-green">Removed USE_EXACT_ALARM &amp; Battery Exemption</span></div>
+          <div class="k">Swipe-Reader</div><div class="v"><span class="badge badge-blue">VIBRATE + Content URI + Media Playback Enabled</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Important Links</h2>
+        <ul class="links-list">
+          <li><a href="https://play.google.com/console" target="_blank" rel="noopener">Google Play Console <span>↗</span></a></li>
+          <li><a href="https://support.google.com/googleplay/android-developer/answer/14151465" target="_blank" rel="noopener">Closed Testing Rule (12 Testers / 14 Days) <span>↗</span></a></li>
+          <li><a href="https://support.google.com/googleplay/android-developer/answer/10787469" target="_blank" rel="noopener">Data Safety &amp; Account Deletion Policy <span>↗</span></a></li>
+          <li><a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase Console (FCM Push / google-services.json) <span>↗</span></a></li>
+          <li><a href="https://icon.kitchen/" target="_blank" rel="noopener">Icon Kitchen (512×512 Icon &amp; Adaptive Icons) <span>↗</span></a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 24px;">
+      <h2>Required Store Listing Assets</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Dimensions &amp; Format</th>
+            <th>Notes / Suggested Content</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>App Icon</strong></td>
+            <td><code>512 × 512 px</code> · 32-bit PNG · &le; 1 MB</td>
+            <td>High-res icon matching <code>app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png</code></td>
+          </tr>
+          <tr>
+            <td><strong>Feature Graphic</strong></td>
+            <td><code>1024 × 500 px</code> · PNG or JPG · &le; 15 MB</td>
+            <td>Shown at top of Play Store listing. Clean dark/blue LabNinja banner with tagline.</td>
+          </tr>
+          <tr>
+            <td><strong>Phone Screenshots</strong></td>
+            <td>Min 2 (up to 8) · 9:16 or 16:9 · e.g. <code>1080 × 1920 px</code></td>
+            <td>Capture: (1) Swipe PDF Reader deck, (2) AI LMS lesson/workbook, (3) To-Do Scheduler, (4) Practice Labs.</td>
+          </tr>
+          <tr>
+            <td><strong>Short Description</strong></td>
+            <td>Max <code>80</code> characters</td>
+            <td><em>"AI-powered learning labs, swipe PDF reader, and smart study scheduler."</em> (71 chars)</td>
+          </tr>
+          <tr>
+            <td><strong>Full Description</strong></td>
+            <td>Max <code>4000</code> characters</td>
+            <td>Highlight Swipe Reader (PDF/Markdown/EPUB cards), AI LMS, Career Studio, and exact-time study reminders.</td>
+          </tr>
+          <tr>
+            <td><strong>Privacy &amp; Deletion URL</strong></td>
+            <td>Public HTTPS URL</td>
+            <td><code>https://labs-ninja.vercel.app/privacy</code> (already built &amp; allowlisted in <code>AuthGate.tsx</code>).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Phase 1 -->
+    <section class="phase">
+      <div class="phase-header">
+        <h2>Phase 1 — Pre-Flight &amp; Web Deployment</h2>
+        <span class="badge badge-blue">Web + Privacy</span>
+      </div>
+      <div class="step" data-id="p1-1">
+        <input type="checkbox" id="p1-1" />
+        <div class="step-body">
+          <div class="step-title">Deploy Frontend to Production</div>
+          <div class="step-desc">Push/deploy <code>frontend/</code> so <code>https://labs-ninja.vercel.app/privacy</code> is publicly accessible without login and all latest <code>swipe-reader</code> updates are live.</div>
+        </div>
+      </div>
+      <div class="step" data-id="p1-2">
+        <input type="checkbox" id="p1-2" />
+        <div class="step-body">
+          <div class="step-title">(Optional) Add Firebase <code>google-services.json</code> for Push Notifications</div>
+          <div class="step-desc">If you want FCM push notifications in the Play Store build, download <code>google-services.json</code> for <code>com.labsninja.app</code> from Firebase Console and place it at <code>app/android/app/google-services.json</code>.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phase 2 -->
+    <section class="phase">
+      <div class="phase-header">
+        <h2>Phase 2 — Release Keystore &amp; Signing Setup</h2>
+        <span class="badge badge-amber">Keep Secret!</span>
+      </div>
+      <div class="step" data-id="p2-1">
+        <input type="checkbox" id="p2-1" />
+        <div class="step-body">
+          <div class="step-title">Generate the Upload Keystore (<code>.jks</code>)</div>
+          <div class="step-desc">Run once and back up the <code>.jks</code> file and passwords in a password manager (never commit to Git).</div>
+          <pre id="cmd-keytool">keytool -genkey -v \
+  -keystore app/android/app/labsninja-upload-key.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -alias labsninja-upload</pre>
+          <button class="copy-btn" onclick="copyCode('cmd-keytool', this)">Copy command</button>
+        </div>
+      </div>
+      <div class="step" data-id="p2-2">
+        <input type="checkbox" id="p2-2" />
+        <div class="step-body">
+          <div class="step-title">Create <code>app/android/keystore.properties</code></div>
+          <div class="step-desc">Copy <code>app/android/keystore.properties.example</code> to <code>app/android/keystore.properties</code> (gitignored) and fill in your keystore passwords.</div>
+          <pre id="cmd-props">cp app/android/keystore.properties.example app/android/keystore.properties</pre>
+          <button class="copy-btn" onclick="copyCode('cmd-props', this)">Copy command</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phase 3 -->
+    <section class="phase">
+      <div class="phase-header">
+        <h2>Phase 3 — Build Signed Android App Bundle (<code>.aab</code>)</h2>
+        <span class="badge badge-blue">Capacitor + Gradle</span>
+      </div>
+      <div class="step" data-id="p3-1">
+        <input type="checkbox" id="p3-1" />
+        <div class="step-body">
+          <div class="step-title">Increment <code>versionCode</code> &amp; <code>versionName</code></div>
+          <div class="step-desc">In <code>app/android/app/build.gradle</code>, bump <code>versionCode</code> (integer, e.g. <code>1</code> &rarr; <code>2</code>) and <code>versionName</code> before each new Play Console upload.</div>
+        </div>
+      </div>
+      <div class="step" data-id="p3-2">
+        <input type="checkbox" id="p3-2" />
+        <div class="step-body">
+          <div class="step-title">Sync Production Config &amp; Build <code>app-release.aab</code></div>
+          <div class="step-desc">Ensure <code>CAP_SERVER_URL</code> is unset so the app points to <code>https://labs-ninja.vercel.app</code>, then run Gradle with Java 21.</div>
+          <pre id="cmd-build">cd app
+unset CAP_SERVER_URL
+npm run sync
+cd android
+JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew bundleRelease</pre>
+          <button class="copy-btn" onclick="copyCode('cmd-build', this)">Copy commands</button>
+          <div class="step-desc" style="margin-top:8px;">Output artifact: <code>app/android/app/build/outputs/bundle/release/app-release.aab</code></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phase 4 -->
+    <section class="phase">
+      <div class="phase-header">
+        <h2>Phase 4 — Play Console Setup &amp; Policy Declarations</h2>
+        <span class="badge badge-blue">Play Console</span>
+      </div>
+      <div class="step" data-id="p4-1">
+        <input type="checkbox" id="p4-1" />
+        <div class="step-body">
+          <div class="step-title">Create Developer Account &amp; App Entry</div>
+          <div class="step-desc">Register at Play Console ($25 one-time fee), complete identity verification, and create the <strong>LabNinja</strong> app entry (Free, App).</div>
+        </div>
+      </div>
+      <div class="step" data-id="p4-2">
+        <input type="checkbox" id="p4-2" />
+        <div class="step-body">
+          <div class="step-title">Complete App Content Declarations</div>
+          <div class="step-desc">
+            Fill out all sections under <strong>Monitor and improve &rarr; Policy and programs &rarr; App content</strong>:
+            <ul style="margin:6px 0 0;padding-left:18px;">
+              <li><strong>Privacy Policy:</strong> <code>https://labs-ninja.vercel.app/privacy</code></li>
+              <li><strong>Account Deletion URL:</strong> <code>https://labs-ninja.vercel.app/privacy</code></li>
+              <li><strong>Data Safety:</strong> Declare Email/Name (Auth), App Activity (tasks/notes/progress), Audio (optional voice input), and Device IDs (FCM push tokens if enabled).</li>
+              <li><strong>App Access:</strong> Provide a demo reviewer login account so Google reviewers can sign in past <code>/login</code>.</li>
+              <li><strong>Content Rating (IARC), Ads (No ads), Target Audience</strong></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="step" data-id="p4-3">
+        <input type="checkbox" id="p4-3" />
+        <div class="step-body">
+          <div class="step-title">Upload Store Listing Graphics &amp; Copy</div>
+          <div class="step-desc">Upload the 512×512 icon, 1024×500 feature graphic, phone screenshots, and short/full descriptions.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phase 5 -->
+    <section class="phase">
+      <div class="phase-header">
+        <h2>Phase 5 — Testing &amp; Production Rollout</h2>
+        <span class="badge badge-green">Launch</span>
+      </div>
+      <div class="step" data-id="p5-1">
+        <input type="checkbox" id="p5-1" />
+        <div class="step-body">
+          <div class="step-title">Internal Testing Smoke Test</div>
+          <div class="step-desc">Upload <code>app-release.aab</code> to <strong>Testing &rarr; Internal testing</strong>, install via Play Store link, and verify login, <code>swipe-reader</code> file import/haptics, notifications, and <code>/privacy</code>.</div>
+        </div>
+      </div>
+      <div class="step" data-id="p5-2">
+        <input type="checkbox" id="p5-2" />
+        <div class="step-body">
+          <div class="step-title">Closed Testing (Required for New Personal Accounts)</div>
+          <div class="step-desc">If using a new personal Play Developer account, run a <strong>Closed test</strong> with at least <strong>12 opted-in testers for 14 continuous days</strong> before applying for Production access.</div>
+        </div>
+      </div>
+      <div class="step" data-id="p5-3">
+        <input type="checkbox" id="p5-3" />
+        <div class="step-body">
+          <div class="step-title">Promote to Production &amp; Submit for Review</div>
+          <div class="step-desc">Go to <strong>Production &rarr; Create new release</strong> (or promote from testing), review warnings, and submit. Google review typically takes 1–7 days.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'labsninja_playstore_checklist_v1';
+    const boxes = Array.from(document.querySelectorAll('.step input[type="checkbox"]'));
+
+    function loadState() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        boxes.forEach((b) => {
+          b.checked = !!saved[b.id];
+          b.closest('.step').classList.toggle('done', b.checked);
+        });
+      } catch {}
+      updateProgress();
+    }
+
+    function saveState() {
+      const state = {};
+      boxes.forEach((b) => {
+        state[b.id] = b.checked;
+        b.closest('.step').classList.toggle('done', b.checked);
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateProgress();
+    }
+
+    function updateProgress() {
+      const done = boxes.filter((b) => b.checked).length;
+      const total = boxes.length;
+      document.getElementById('progress-text').textContent = `${done} / ${total} done`;
+      document.getElementById('progress-bar').style.width = total ? `${Math.round((done / total) * 100)}%` : '0%';
+    }
+
+    function resetChecklist() {
+      localStorage.removeItem(STORAGE_KEY);
+      boxes.forEach((b) => {
+        b.checked = false;
+        b.closest('.step').classList.remove('done');
+      });
+      updateProgress();
+    }
+
+    function copyCode(id, btn) {
+      const text = document.getElementById(id).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+      });
+    }
+
+    boxes.forEach((b) => b.addEventListener('change', saveState));
+    loadState();
+  </script>
+</body>
+</html>
