@@ -122,7 +122,7 @@ function QuestionRow({
   return (
     <li className="todo-row flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 py-2.5">
       {progress && (
-        <label className="todo-focus -ml-1 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:mix-bg-foreground/[0.06] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+        <label className="todo-focus -ml-1 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:mix-bg-foreground/[0.06] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
           <input
             type="checkbox"
             aria-label={`Complete ${topic.name}`}
@@ -153,9 +153,7 @@ function QuestionRow({
           <span
             title={`Scheduled for ${scheduledDate}`}
             className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
-              isToday
-                ? 'lab-tint lab-ink'
-                : 'mix-bg-foreground/[0.06] text-muted-foreground'
+              isToday ? 'lab-tint lab-ink' : 'mix-bg-foreground/[0.06] text-muted-foreground'
             }`}
           >
             {formatDateLabel(scheduledDate, todayKey)}
@@ -174,7 +172,11 @@ function QuestionRow({
         <DifficultyTag difficulty={topic.difficulty} />
         <WeekSelect topic={topic} week={week} counts={counts} onMove={onMove} />
       </div>
-      {saveError && <p role="alert" className="basis-full px-2 text-xs text-error">{saveError}</p>}
+      {saveError && (
+        <p role="alert" className="basis-full px-2 text-xs text-error">
+          {saveError}
+        </p>
+      )}
     </li>
   );
 }
@@ -231,7 +233,6 @@ function PlanActions({
   hidden = false,
   paneWidth = 0,
   onJump,
-  onAuto,
   onOrganize,
 }: {
   weekPlan: WeekPlanApi;
@@ -242,7 +243,6 @@ function PlanActions({
   /** Width of the lab's content pane (0 = not measured yet). The compact toolbar sheds labels, then the plan menu, to fit it. */
   paneWidth?: number;
   onJump: (week: number) => void;
-  onAuto: () => void;
   onOrganize: (trigger: OrganizeTrigger) => void;
 }) {
   const { weeks, sprintWeeks } = weekPlan.plan;
@@ -255,21 +255,12 @@ function PlanActions({
       <div className={showMenu ? 'flex flex-wrap items-center gap-2' : 'hidden'}>
         <PlanProfileMenu weekPlan={weekPlan} compact suspended={hidden} showNewButton={!compact} />
       </div>
-      <JumpSelect weeks={weeks} sprint={sprintWeeks} counts={counts} onJump={onJump} />
-      <button
-        type="button"
-        onClick={onAuto}
-        className="todo-btn todo-btn-secondary h-8"
-        title="Answer a few questions and let AI plan your weeks"
-      >
-        <Icon name="SparklesIcon" size={14} />
-        <span className={iconOnly ? 'sr-only' : undefined}>Auto organize</span>
-      </button>
+      {compact && <JumpSelect weeks={weeks} sprint={sprintWeeks} counts={counts} onJump={onJump} />}
       <button
         type="button"
         onClick={() => onOrganize(compact ? 'toolbar' : 'header')}
         data-organize-trigger={compact ? 'toolbar' : 'header'}
-        className="todo-btn todo-btn-primary h-8"
+        className="todo-btn todo-btn-secondary min-h-[44px]"
         title="Open the week organizer: drag questions between weeks, add and reorder weeks"
       >
         <Icon name="ViewColumnsIcon" size={14} />
@@ -331,7 +322,9 @@ function WeekCard({
   const full = count >= WEEK_CAP; // a full week is the goal, so it gets no warning colour
   const focus = label || weekTheme(questions.map((q) => q.category));
   const firstDate = questions.length ? questionDates?.get(questions[0].id) : undefined;
-  const lastDate = questions.length ? questionDates?.get(questions[questions.length - 1].id) : undefined;
+  const lastDate = questions.length
+    ? questionDates?.get(questions[questions.length - 1].id)
+    : undefined;
   const rangeLabel = firstDate && lastDate ? formatDateRange(firstDate, lastDate) : null;
   return (
     <section
@@ -410,7 +403,9 @@ function WeekCard({
         </div>
       ) : visibleQuestions.length === 0 ? (
         <p className="px-4 pb-4 text-sm text-muted-foreground">
-          {filter === 'done' ? 'No completed questions yet.' : 'All questions in this week are complete.'}
+          {filter === 'done'
+            ? 'No completed questions yet.'
+            : 'All questions in this week are complete.'}
         </p>
       ) : (
         <ul className="px-1.5 pb-1.5">
@@ -437,7 +432,7 @@ function WeekCard({
             disabled={!canEdit}
             onClick={() => onAdd(week)}
             aria-label={`Add questions to Week ${week}`}
-            className="todo-btn todo-btn-quiet h-8"
+            className="todo-btn todo-btn-quiet min-h-[44px]"
           >
             <Icon name="PlusIcon" size={14} />
             Add questions
@@ -470,6 +465,7 @@ export default function WeekPlanView({
   const [filter, setFilter] = useState<ChecklistFilter>('all');
   const visibleFilter = progress.loaded && !progress.loadFailed ? filter : 'all';
   const [poolOpen, setPoolOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [addWeek, setAddWeek] = useState<number | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [barShown, setBarShown] = useState(false);
@@ -500,7 +496,8 @@ export default function WeekPlanView({
 
   // Keep today's scheduled question snapshot + native OS alarm in sync with the active schedule.
   useEffect(() => {
-    const todayId = orderedIds.find((id) => questionDates.get(id) === todayKey) ?? orderedIds[0] ?? null;
+    const todayId =
+      orderedIds.find((id) => questionDates.get(id) === todayKey) ?? orderedIds[0] ?? null;
     const todayTopic = todayId ? byId.get(todayId) : undefined;
     if (!todayTopic) {
       saveTodayPlanSnapshot(null);
@@ -528,7 +525,15 @@ export default function WeekPlanView({
       topicName: todayTopic.name,
       profileId,
     });
-  }, [orderedIds, questionDates, todayKey, byId, profileId, schedule.notifyEnabled, schedule.notifyTime]);
+  }, [
+    orderedIds,
+    questionDates,
+    todayKey,
+    byId,
+    profileId,
+    schedule.notifyEnabled,
+    schedule.notifyTime,
+  ]);
 
   const updateSchedule = (next: DsaWeekSchedule) => {
     writeWeekSchedule(profileId, next);
@@ -633,7 +638,7 @@ export default function WeekPlanView({
     // The hook has one undo stack, so this Undo only counts while this move is still the latest change (see the effect above).
     const version = weekPlan.getVersion();
     let id = -1;
-    id = toast.success(
+    id = toast.info(
       week ? `${t.name} moved to Week ${week}.` : `${t.name} removed from this plan.`,
       {
         action: {
@@ -677,7 +682,6 @@ export default function WeekPlanView({
     weekPlan,
     counts,
     onJump: jumpTo,
-    onAuto: openWizard,
     onOrganize: openOrganizer,
   };
 
@@ -715,17 +719,23 @@ export default function WeekPlanView({
               <h2 className="text-lg font-semibold leading-snug tracking-tight text-foreground">
                 My Plan
               </h2>
-              {/* Visual only: a live region here would speak "Saving…" after every edit, on top of the toast that says what moved. */}
-              <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
-                {weekPlan.switching ? 'Switching plans…' : weekPlan.saving ? 'Saving…' : ''}
+              <span role="status" className="text-xs font-medium text-muted-foreground">
+                {weekPlan.switching ? 'Updating plans…' : weekPlan.saving ? 'Saving changes…' : ''}
               </span>
             </div>
-            <p className="mt-1 text-sm font-medium tabular-nums mix-text-foreground/[0.74]">
-              {weekPlan.loaded ? planName : 'Loading your plan…'} · {plan.weeks}{' '}
-              {plan.weeks === 1 ? 'week' : 'weeks'}
-              {plan.sprintWeeks ? ` in ${plan.sprintWeeks}-week sprints` : ''} · {plannedIds.length}{' '}
-              of {topics.length} planned · {doneTotal} done
+            <p className="mt-1 break-words text-base font-medium text-foreground">
+              {!weekPlan.loaded
+                ? 'Loading your plan…'
+                : weekPlan.loadError && !weekPlan.activeProfile
+                  ? 'Suggested plan preview'
+                  : planName}
             </p>
+            {weekPlan.loaded && (
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {plan.weeks} {plan.weeks === 1 ? 'week' : 'weeks'}
+                {plan.sprintWeeks ? ` · ${plan.sprintWeeks}-week sprints` : ''}
+              </p>
+            )}
             {weekPlan.hiddenCount > 0 && (
               <p className="mt-0.5 text-[13px] font-medium mix-text-foreground/[0.74]">
                 {weekPlan.hiddenCount} saved{' '}
@@ -743,9 +753,24 @@ export default function WeekPlanView({
             <p className="text-sm font-medium text-foreground">
               {progress.loaded && !progress.loadFailed
                 ? `${doneTotal} of ${plannedIds.length} questions complete`
-                : progress.loadFailed ? 'Could not load your checklist progress.' : 'Loading checklist progress…'}
+                : progress.loadFailed
+                  ? 'Could not load your checklist progress.'
+                  : 'Loading checklist progress…'}
             </p>
-            <div role="group" aria-label="Filter checklist" className="todo-segmented todo-segmented-quiet">
+            {progress.loadFailed && (
+              <button
+                type="button"
+                onClick={progress.retry}
+                className="todo-btn todo-btn-secondary min-h-[44px]"
+              >
+                Retry progress
+              </button>
+            )}
+            <div
+              role="group"
+              aria-label="Filter checklist"
+              className="todo-segmented todo-segmented-quiet"
+            >
               {(Object.keys(CHECKLIST_FILTERS) as ChecklistFilter[]).map((value) => (
                 <button
                   key={value}
@@ -753,7 +778,7 @@ export default function WeekPlanView({
                   aria-pressed={visibleFilter === value}
                   disabled={!progress.loaded || progress.loadFailed}
                   onClick={() => setFilter(value)}
-                  className="todo-segment"
+                  className="todo-segment min-h-[44px]"
                 >
                   {CHECKLIST_FILTERS[value]}
                 </button>
@@ -761,67 +786,100 @@ export default function WeekPlanView({
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Tick a question here or in the DSA Lab. Completion follows the question across your plans.
+            Tick a question here or in the DSA Lab. Completion follows the question across your
+            plans.
           </p>
         </div>
 
-        {/* Plan schedule: start date, daily reminder time, test notification, and skipped-days reset */}
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3.5 text-xs">
-          <label className="flex items-center gap-2 font-medium text-muted-foreground">
-            <span>Start date</span>
-            <input
-              type="date"
-              value={schedule.startDate}
-              onChange={(e) => {
-                if (e.target.value) updateSchedule({ ...schedule, startDate: e.target.value });
-              }}
-              className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
-            />
-          </label>
-          <label className="flex cursor-pointer items-center gap-1.5 font-medium text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={schedule.notifyEnabled}
-              onChange={(e) => updateSchedule({ ...schedule, notifyEnabled: e.target.checked })}
-              className="h-3.5 w-3.5 rounded border-border accent-primary"
-            />
-            <span>Daily reminder</span>
-          </label>
-          {schedule.notifyEnabled && (
-            <input
-              type="time"
-              aria-label="Daily reminder time"
-              value={schedule.notifyTime}
-              onChange={(e) => {
-                if (e.target.value) updateSchedule({ ...schedule, notifyTime: e.target.value });
-              }}
-              className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
-            />
-          )}
+        <div className="mt-3 border-t pt-2">
           <button
             type="button"
-            onClick={handleTestNotification}
-            className="todo-btn todo-btn-quiet h-7 px-2.5 text-xs"
-            title="Preview today's reminder notification with Do today / Skip (+1 day)"
+            aria-expanded={toolsOpen}
+            aria-controls="my-plan-tools"
+            onClick={() => setToolsOpen((value) => !value)}
+            className="todo-btn todo-btn-quiet min-h-[44px]"
           >
-            <Icon name="BellAlertIcon" size={13} />
-            Test notification
+            <Icon name={toolsOpen ? 'ChevronUpIcon' : 'ChevronDownIcon'} size={16} />
+            More plan tools
           </button>
-          {schedule.skippedDates.length > 0 && (
-            <span className="ml-auto flex items-center gap-2 text-muted-foreground">
-              <span className="tabular-nums">
-                {schedule.skippedDates.length}{' '}
-                {schedule.skippedDates.length === 1 ? 'day' : 'days'} skipped
-              </span>
+          <div id="my-plan-tools" hidden={!toolsOpen}>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <JumpSelect
+                weeks={plan.weeks}
+                sprint={plan.sprintWeeks}
+                counts={counts}
+                onJump={jumpTo}
+              />
               <button
                 type="button"
-                onClick={() => updateSchedule({ ...schedule, skippedDates: [] })}
-                className="todo-focus rounded font-semibold lab-ink hover:underline"
+                onClick={openWizard}
+                className="todo-btn todo-btn-secondary min-h-[44px]"
               >
-                Reset
+                <Icon name="SparklesIcon" size={16} />
+                Auto organize
               </button>
-            </span>
-          )}
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Schedule and reminders on this device
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <label className="flex items-center gap-2 font-medium text-muted-foreground">
+                <span>Start date</span>
+                <input
+                  type="date"
+                  value={schedule.startDate}
+                  onChange={(e) => {
+                    if (e.target.value) updateSchedule({ ...schedule, startDate: e.target.value });
+                  }}
+                  className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
+                />
+              </label>
+              <label className="flex cursor-pointer items-center gap-1.5 font-medium text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={schedule.notifyEnabled}
+                  onChange={(e) => updateSchedule({ ...schedule, notifyEnabled: e.target.checked })}
+                  className="h-3.5 w-3.5 rounded border-border accent-primary"
+                />
+                <span>Daily reminder</span>
+              </label>
+              {schedule.notifyEnabled && (
+                <input
+                  type="time"
+                  aria-label="Daily reminder time"
+                  value={schedule.notifyTime}
+                  onChange={(e) => {
+                    if (e.target.value) updateSchedule({ ...schedule, notifyTime: e.target.value });
+                  }}
+                  className="todo-input todo-input-quiet h-7 w-auto px-2 text-xs text-foreground"
+                />
+              )}
+              <button
+                type="button"
+                onClick={handleTestNotification}
+                className="todo-btn todo-btn-quiet h-7 px-2.5 text-xs"
+                title="Preview today's reminder notification with Do today / Skip (+1 day)"
+              >
+                <Icon name="BellAlertIcon" size={13} />
+                Test notification
+              </button>
+              {schedule.skippedDates.length > 0 && (
+                <span className="ml-auto flex items-center gap-2 text-muted-foreground">
+                  <span className="tabular-nums">
+                    {schedule.skippedDates.length}{' '}
+                    {schedule.skippedDates.length === 1 ? 'day' : 'days'} skipped
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => updateSchedule({ ...schedule, skippedDates: [] })}
+                    className="todo-focus rounded font-semibold lab-ink hover:underline"
+                  >
+                    Reset
+                  </button>
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -935,7 +993,7 @@ export default function WeekPlanView({
             type="button"
             onClick={addAnotherWeek}
             disabled={!canEdit || plan.weeks >= MAX_WEEKS}
-            className="todo-btn todo-btn-secondary"
+            className="todo-btn todo-btn-secondary min-h-[44px]"
           >
             <Icon name="PlusIcon" size={14} />
             Add week

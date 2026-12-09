@@ -151,6 +151,7 @@ export function useLabProgress(lab: LabName) {
     () => ({
       loaded: snap.loaded,
       loadFailed: snap.loadFailed,
+      retry: () => ensureLoaded(lab),
       isDone: (topicId: string, subtopicId = '') => snap.done.has(pageKey(topicId, subtopicId)),
       /** Server completion time (UTC "YYYY-MM-DD HH:MM:SS"), '' while an optimistic save is in flight, null if not complete. */
       completedAt: (topicId: string, subtopicId = '') =>

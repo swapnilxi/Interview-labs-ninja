@@ -19,10 +19,12 @@ export interface PlanNameDialogProps {
   busyLabel: string;
   /** Shows the "Switch to it" checkbox, ticked or not. Leave out to hide it. */
   switchDefault?: boolean;
+  sourceOptions?: readonly { value: string; label: string }[];
+  initialSource?: string;
   /** A message when the (trimmed) name can't be used, checked before `onSubmit`; null when it can. */
   validate?: (name: string) => string | null;
   /** Runs with the trimmed name. Throwing shows the error's message inline (the server's 409 / 422 text). */
-  onSubmit: (name: string, switchTo: boolean) => Promise<void>;
+  onSubmit: (name: string, switchTo: boolean, source: string) => Promise<void>;
 }
 
 /**
@@ -41,6 +43,8 @@ function NameDialogBody({
   submitLabel,
   busyLabel,
   switchDefault,
+  sourceOptions,
+  initialSource = 'blank',
   validate,
   onSubmit,
 }: PlanNameDialogProps) {
@@ -48,8 +52,10 @@ function NameDialogBody({
   const descId = useId();
   const inputId = useId();
   const errorId = useId();
+  const sourceId = useId();
   const [name, setName] = useState(initialName);
   const [switchTo, setSwitchTo] = useState(switchDefault ?? false);
+  const [source, setSource] = useState(initialSource);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(false);
@@ -80,7 +86,7 @@ function NameDialogBody({
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(trimmed, switchTo);
+      await onSubmit(trimmed, switchTo, source);
       if (mounted.current) onClose();
     } catch (e) {
       if (!mounted.current) return;
@@ -154,7 +160,7 @@ function NameDialogBody({
               setName(e.target.value);
               if (error) setError(null);
             }}
-            className="todo-input px-3 py-2 text-sm"
+            className="todo-input min-h-[44px] px-3 py-2 text-sm"
           />
           {error && (
             <p
@@ -167,6 +173,37 @@ function NameDialogBody({
             </p>
           )}
         </div>
+
+        {sourceOptions && (
+          <div className="mt-4">
+            <label
+              htmlFor={sourceId}
+              className="mb-1.5 block text-xs font-semibold text-foreground"
+            >
+              Start from
+            </label>
+            <select
+              id={sourceId}
+              value={source}
+              onChange={(e) => {
+                setSource(e.target.value);
+                setError(null);
+              }}
+              disabled={busy}
+              className="todo-input min-h-[44px] w-full px-3 text-sm"
+            >
+              {sourceOptions.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Copies the questions and week layout. Your solved questions stay marked; reminders
+              aren’t copied.
+            </p>
+          </div>
+        )}
 
         {switchDefault !== undefined && (
           <label className="mt-4 flex cursor-pointer items-start gap-2.5">
@@ -191,11 +228,15 @@ function NameDialogBody({
             type="button"
             onClick={close}
             disabled={busy}
-            className="todo-btn todo-btn-ghost px-3.5 py-2"
+            className="todo-btn todo-btn-ghost min-h-[44px] px-3.5 py-2"
           >
             Cancel
           </button>
-          <button type="submit" disabled={busy} className="todo-btn todo-btn-primary px-4 py-2">
+          <button
+            type="submit"
+            disabled={busy}
+            className="todo-btn todo-btn-primary min-h-[44px] px-4 py-2"
+          >
             {busy && (
               <Icon name="ArrowPathIcon" size={14} className="shrink-0 motion-safe:animate-spin" />
             )}
