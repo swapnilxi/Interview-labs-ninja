@@ -620,14 +620,30 @@ function flushQueue(dbName: DbName, force = false): Promise<void> {
   return run;
 }
 
-// Local machines: keep trying to send queued writes while idle (Vercel instances flush on their next request).
+// Local machines: reconcile both databases while idle. Vercel processes may freeze
+// or disappear, so their reconciliation remains request-driven.
 let flushTimer: ReturnType<typeof setInterval> | null = null;
+let periodicRunning = false;
 function startFlushTimer(): void {
   if (flushTimer || onVercel() || !syncEnabled()) return;
   flushTimer = setInterval(() => {
-    for (const db of ['lab_ninja', 'career_studio'] as DbName[]) {
-      void flushQueue(db).catch((err) => console.error('[neonSync] flush failed:', err));
-    }
+    if (periodicRunning || writesInFlight || handlersRunning || !syncEnabled()) return;
+    periodicRunning = true;
+    void (async () => {
+      for (const db of ['lab_ninja', 'career_studio'] as DbName[]) {
+        try {
+          // First send queued changes using the existing version checks and replay.
+          await flushQueue(db);
+          await serialized(async () => {
+            // Never replace a snapshot with pending writes or an active request.
+            if (writesInFlight || handlersRunning || loadState(db).outbox.length) return;
+            await syncDown(db);
+          }, db);
+        } catch (err) {
+          console.error('[neonSync] periodic reconciliation failed:', err);
+        }
+      }
+    })().finally(() => { periodicRunning = false; });
   }, FLUSH_RETRY_MS);
   flushTimer.unref?.();
 }
