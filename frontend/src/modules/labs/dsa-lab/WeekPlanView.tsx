@@ -890,6 +890,12 @@ export default function WeekPlanView({
         </div>
       </header>
 
+      {weekPlan.temporaryStorage && (
+        <div role="status" className="mt-4 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
+          <strong>Temporary SQLite storage.</strong> Neon is not configured on this deployment. Plans can be edited, but server restarts or another instance may lose changes. Cloud sync is unavailable.
+        </div>
+      )}
+
       {weekPlan.error && (
         <div role="alert" className="todo-alert todo-alert-error mt-4">
           <Icon name="ExclamationTriangleIcon" size={16} className="mt-px flex-shrink-0" />
