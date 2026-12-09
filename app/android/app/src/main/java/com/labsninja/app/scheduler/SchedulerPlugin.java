@@ -222,28 +222,20 @@ public class SchedulerPlugin extends Plugin {
     }
 
     /**
-     * requestBatteryExemption(): Android's own "Stop optimising battery usage?" dialog (Allow / Deny). Some makers
-     * (Xiaomi, Oppo, Vivo, Samsung's "sleeping apps") have a further switch the dialog can't reach; the guide covers it.
-     * Resolves { unrestricted } as it stands once the dialog was opened.
+     * requestBatteryExemption(): opens Android's battery optimization settings screen so the user can set LabNinja to
+     * "Unrestricted" without requiring the Play-restricted REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission.
+     * Resolves { unrestricted } as it stands once the settings screen was opened.
      */
     @PluginMethod
     public void requestBatteryExemption(PluginCall call) {
         if (!batteryUnrestricted()) {
             try {
-                android.content.Intent intent = new android.content.Intent(
-                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:" + getContext().getPackageName())
-                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(intent);
-            } catch (RuntimeException e) {
-                try {
-                    getContext().startActivity(
-                        new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    );
-                } catch (RuntimeException ignored) {
-                    /* no such screen on this phone */
-                }
+                getContext().startActivity(
+                    new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                );
+            } catch (RuntimeException ignored) {
+                /* no such screen on this phone */
             }
         }
         batteryStatus(call);

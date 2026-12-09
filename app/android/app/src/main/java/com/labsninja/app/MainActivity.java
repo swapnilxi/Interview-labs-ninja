@@ -31,12 +31,18 @@ public class MainActivity extends BridgeActivity {
         // PushNotifications.register() throws on a plugin thread (an uncatchable crash). Tell the web code
         // whether FCM is usable through a user-agent token it checks before registering.
         try {
-            if (firebaseConfigured() && getBridge() != null && getBridge().getWebView() != null) {
+            if (getBridge() != null && getBridge().getWebView() != null) {
                 WebSettings settings = getBridge().getWebView().getSettings();
-                settings.setUserAgentString(settings.getUserAgentString() + " LabNinjaFcm");
+                // Allow content:// URIs from Android's file picker for swipe-reader PDF/MD/TXT imports
+                settings.setAllowContentAccess(true);
+                // Allow smooth audio/TTS playback without extra gesture blocks
+                settings.setMediaPlaybackRequiresUserGesture(false);
+                if (firebaseConfigured()) {
+                    settings.setUserAgentString(settings.getUserAgentString() + " LabNinjaFcm");
+                }
             }
         } catch (Throwable ignored) {
-            /* FCM stays disabled */
+            /* WebView settings / FCM fallback */
         }
         // Normally a no-op: BridgeActivity.load() already passed the launch intent through onNewIntent below.
         openHref(getIntent());

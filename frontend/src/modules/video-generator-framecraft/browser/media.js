@@ -23,6 +23,8 @@ export async function readReference(source) {
   const url=localFile?URL.createObjectURL(source):source;
   const video=document.createElement('video');
   video.muted=true;video.preload='auto';
+  // A reference served by another origin (the FastAPI backend) must be CORS-loaded or the frames cannot be read.
+  if(!localFile)video.crossOrigin='anonymous';
   try {
     await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(new Error('The reference took too long to load.')),8000);

@@ -55,6 +55,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Haptic feedback on swipe-reader card swipes (navigator.vibrate). Normal permission, Play-safe. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Native scheduler. @capacitor/local-notifications declares these too; stated here so the scheduler keeps them
          if that plugin is ever removed (the manifest merger folds duplicates into one). -->
@@ -63,11 +65,9 @@
     <!-- Optional Daily Practice overlay. Off by default; only Android Settings can grant this special access. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- Android 13+: exact alarms for a reminders app, granted at install and never switched off behind the user's
-         back (SCHEDULE_EXACT_ALARM is denied by default on 14+, which made reminders minutes late). Fine outside Play. -->
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <!-- "Stop optimising battery usage?" (SchedulerPlugin.requestBatteryExemption): battery savers delay alarms. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Note: USE_EXACT_ALARM and REQUEST_IGNORE_BATTERY_OPTIMIZATIONS are omitted for Google Play Store compliance.
+         Exact alarms use SCHEDULE_EXACT_ALARM (user-granted in Settings -> Alarms & reminders), and battery exemption
+         opens the system battery optimization settings screen instead of requesting a Play-restricted permission. -->
 
     <!-- Microphone for the site's voice input (task capture, dictation, LMS voice tutor). A page's getUserMedia /
          SpeechRecognition reaches Capacitor's BridgeWebChromeClient.onPermissionRequest, which asks Android for these

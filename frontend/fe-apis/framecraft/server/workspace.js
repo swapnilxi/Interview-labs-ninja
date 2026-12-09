@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {assetCategories,brandSections,enforcementLevels} from '../shared/brand.js';
+import {assetCategories,brandSections,enforcementLevels} from '../../../src/modules/video-generator-framecraft/shared/brand.js';
 import {stockAvailability} from './stock-images.js';
 
 const clean=(value,max=1200)=>typeof value==='string'?value.trim().slice(0,max):'';
