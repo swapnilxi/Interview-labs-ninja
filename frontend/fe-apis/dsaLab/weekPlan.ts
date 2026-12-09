@@ -54,7 +54,13 @@ let schemaReady = false;
 
 function withDb<T>(fn: (db: TodoDb) => T): T {
   return withTodoDb((db) => {
-    if (!schemaReady) {
+    // Snapshot replacement or rollback can invalidate a warm instance's local schema cache.
+    if (
+      !schemaReady ||
+      db.get<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('dsa_week_plans', 'dsa_week_plan_profiles')"
+      )?.count !== 2
+    ) {
       // dsa_week_plans is the legacy one-row-per-user table, kept so migrateLegacy can read it.
       db.exec(`
         CREATE TABLE IF NOT EXISTS dsa_week_plans (

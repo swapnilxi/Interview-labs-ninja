@@ -413,7 +413,7 @@ export default function AutoOrganizerWizard({
       return;
     }
     wp.apply(plan);
-    toast.success('Week plan replaced', {
+    toast.info('Replacing the week plan…', {
       action: { label: 'Undo', onClick: () => wpRef.current.undo() },
     });
     close();
@@ -421,8 +421,13 @@ export default function AutoOrganizerWizard({
 
   const switchToSaved = async (id: number) => {
     setSwitchingTo(true);
-    await wpRef.current.switchProfile(id); // a failure shows in the week view's error line
-    if (mountedRef.current) close();
+    const opened = await wpRef.current.switchProfile(id);
+    if (!mountedRef.current) return;
+    if (opened) close();
+    else {
+      setSwitchingTo(false);
+      toast.error('Could not open the saved plan. Your current plan is unchanged.');
+    }
   };
 
   const nameTaken = (name: string, exceptId?: number): string | null => {

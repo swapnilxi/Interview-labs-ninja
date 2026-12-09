@@ -11,7 +11,7 @@
  * handler's own 422, like FastAPI, not an uncaught URIError.
  */
 
-import { withNeonRead, withNeonSync } from '@/lib/server/neonSync';
+import { withDurableVercelSnapshot, withNeonRead, withNeonSync } from '@/lib/server/neonSync';
 import { compileRoutes, dispatch } from '../todo/router';
 import { routes } from './weekPlan';
 
@@ -21,14 +21,24 @@ async function dispatchDsaLab(req: Request, segments: string[]): Promise<Respons
   return dispatch(ROUTES, req, segments);
 }
 
-// Writes push lab_ninja.sqlite3 to Neon afterwards (Vercel's /tmp isn't durable).
 const writeDsaLab = withNeonSync(dispatchDsaLab);
 const readDsaLab = withNeonRead(dispatchDsaLab);
 
+function localDsaLab(req: Request, segments: string[]): Promise<Response> {
+  return req.method === 'GET' ? readDsaLab(req, segments) : writeDsaLab(req, segments);
+}
+
+// A serverless instance's /tmp file is not authoritative. Never return a newly
+// created ID before another instance can read it from the shared snapshot.
+const durableDsaLab = withDurableVercelSnapshot(dispatchDsaLab, localDsaLab);
+
 export function handleDsaLab(req: Request, segments: string[]): Promise<Response> {
-  // The AI organizer changes nothing (apart from the idempotent legacy migration, which every route
-  // repeats): skip the Neon upload, which would eat into its 60 s and gains nothing.
-  const readOnly =
-    req.method === 'GET' || (req.method === 'POST' && segments.join('/') === 'week-plan/auto');
-  return readOnly ? readDsaLab(req, segments) : writeDsaLab(req, segments);
+  // AI auto-organize does not save a plan and may call an external provider.
+  // It stays off the committing/replaying path.
+  const isAutoPlan =
+    req.method === 'POST' &&
+    segments.length === 2 &&
+    segments[0] === 'week-plan' &&
+    segments[1] === 'auto';
+  return isAutoPlan ? readDsaLab(req, segments) : durableDsaLab(req, segments);
 }

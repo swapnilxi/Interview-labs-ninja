@@ -13,6 +13,7 @@ import { useLabProgress } from '@/modules/labs/common/useLabProgress';
 import {
   addWeek as addWeekTo,
   autoRequestAnswers,
+  blankWeekPlan,
   clearWeek as clearWeekOf,
   coreOrder as coreOrderFor,
   DEFAULT_PER_WEEK,
@@ -115,6 +116,7 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
   const versionRef = useRef(0); // bumped by every change of the plan on screen (edit, undo, redo, plan switch)
   const confirmed = useRef<WeekPlan | null>(null); // last state the server confirmed
   const queue = useRef<Promise<unknown>>(Promise.resolve()); // server calls go out one at a time, in order
+  const accountGeneration = useRef(0);
   const epoch = useRef(0); // bumped when queued saves must not run any more (failed save, plan switch)
   const loadSeq = useRef(0); // the newest load of the active plan / plan list wins when several are in flight
   const profilesSeq = useRef(0);
@@ -169,6 +171,18 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
       () => undefined
     );
     return run;
+  };
+
+  /** Do not send a queued operation with a new account's token or apply a stale response. */
+  const forAccount = async <T>(generation: number, job: () => Promise<T>): Promise<T> => {
+    const ensureAccount = () => {
+      if (accountGeneration.current !== generation)
+        throw new Error('Your account changed. Try again.');
+    };
+    ensureAccount();
+    const result = await job();
+    ensureAccount();
+    return result;
   };
 
   // Ids of the core questions present in this topic list, and every question in learning order.
@@ -266,6 +280,9 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
    * suggested plan would overwrite it).
    */
   const reloadForAccount = async (): Promise<void> => {
+    accountGeneration.current++;
+    profilesSeq.current++;
+    endSwitch();
     epoch.current++;
     versionRef.current++;
     confirmed.current = null;
@@ -353,7 +370,9 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
         // Every undo / redo snapshot was built on a plan the server never accepted: undoing into one
         // would save the very change it just refused.
         clearHistory();
-        setError(message(e, 'Could not save the week plan.'));
+        setError(
+          'Changes could not be saved. The last saved version is shown. Please try the edit again.'
+        );
       } finally {
         setPendingSaves((n) => n - 1);
       }
@@ -430,31 +449,53 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
     setHistoryTick((t) => t + 1);
   };
 
-  /** Waits for queued saves, then makes profile `id` active and shows it. */
-  const switchProfile = async (id: number): Promise<void> => {
-    if (switchingRef.current || activeRef.current?.id === id) return;
+  /** Waits for queued saves. A failed switch never replaces the plan on screen. */
+  const switchProfile = async (id: number): Promise<boolean> => {
+    if (activeRef.current?.id === id) return true;
+    if (switchingRef.current) return false;
+    const generation = accountGeneration.current;
     beginSwitch();
     try {
-      showActive(await enqueue(() => api.activateProfile(id)));
+      const profile = await enqueue(() => forAccount(generation, () => api.activateProfile(id)));
+      if (generation !== accountGeneration.current) return false;
+      loadSeq.current++;
+      profilesSeq.current++;
+      showActive(profile);
+      void refreshProfiles();
+      return true;
     } catch (e) {
-      setError(message(e, 'Could not switch plans.'));
-      void refreshProfiles(); // the plan may be gone (or renamed) elsewhere
+      if (generation !== accountGeneration.current) return false;
+      setError(
+        e instanceof api.ApiError && e.status === 404
+          ? 'That plan is no longer available. Your current plan is unchanged.'
+          : 'Could not open that plan. Your current plan is unchanged. Try again from Manage plans.'
+      );
+      if (e instanceof api.ApiError && e.status === 404) void refreshProfiles();
+      return false;
     } finally {
-      endSwitch();
+      if (generation === accountGeneration.current) endSwitch();
     }
   };
 
-  /** Waits for queued saves, then deactivates every profile so the suggested plan shows (nothing is deleted). */
-  const showSuggested = async (): Promise<void> => {
-    if (switchingRef.current) return;
+  /** Deactivates every profile so the suggested plan shows; nothing is deleted. */
+  const showSuggested = async (): Promise<boolean> => {
+    if (switchingRef.current) return false;
+    const generation = accountGeneration.current;
     beginSwitch();
     try {
-      await enqueue(() => api.resetWeekPlan());
+      await enqueue(() => forAccount(generation, () => api.resetWeekPlan()));
+      if (generation !== accountGeneration.current) return false;
+      loadSeq.current++;
+      profilesSeq.current++;
       showActive(null);
+      void refreshProfiles();
+      return true;
     } catch (e) {
-      setError(message(e, 'Could not switch to the suggested plan.'));
+      if (generation === accountGeneration.current)
+        setError(message(e, 'Could not switch to the suggested plan.'));
+      return false;
     } finally {
-      endSwitch();
+      if (generation === accountGeneration.current) endSwitch();
     }
   };
 
@@ -473,20 +514,47 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
 
   const summaryOf = ({ plan: _plan, ...summary }: api.ProfileFull): ProfileSummary => summary;
 
-  /** Saves a plan (default: the one on screen) as a new profile; `activate` also switches to it. */
+  /** Copy, create and optionally activate in a single write. Wait for preceding edits before reading a source. */
   const saveAsProfile = async (
     name: string,
-    opts: { plan?: WeekPlan; summary?: string; activate?: boolean } = {}
+    opts: {
+      plan?: WeekPlan;
+      summary?: string;
+      activate?: boolean;
+      source?: 'blank' | 'suggested' | number;
+    } = {}
   ): Promise<ProfileSummary> => {
     const activate = opts.activate ?? false;
-    if (activate && switchingRef.current) throw new Error(BUSY);
-    // Never pruned: a copy keeps every stored question, including ones this question list doesn't show.
-    const planToSave = opts.plan ? normalizePlan(opts.plan) : current();
+    if (switchingRef.current) throw new Error(BUSY);
+    const generation = accountGeneration.current;
     if (activate) beginSwitch();
     try {
       const full = await enqueue(() =>
-        api.createProfile({ name, plan: planToSave, summary: opts.summary ?? '', activate })
+        forAccount(generation, async () => {
+          let plan = opts.plan ? normalizePlan(opts.plan) : current();
+          let summary = opts.summary ?? '';
+          if (opts.source === 'blank') plan = blankWeekPlan();
+          if (opts.source === 'suggested') plan = live.current.suggested;
+          if (typeof opts.source === 'number') {
+            if (opts.source === activeRef.current?.id && !loadErrorRef.current) {
+              plan = current();
+              summary = profilesRef.current.find((p) => p.id === opts.source)?.summary ?? '';
+            } else {
+              const source = await forAccount(generation, () =>
+                api.getProfile(opts.source as number)
+              );
+              plan = source.plan;
+              summary = source.summary;
+            }
+          }
+          // Never prune hidden questions from a copy or send it after an account change.
+          return forAccount(generation, () => api.createProfile({ name, plan, summary, activate }));
+        })
       );
+      if (generation !== accountGeneration.current)
+        throw new Error('Your account changed. Try again.');
+      if (activate) loadSeq.current++;
+      profilesSeq.current++;
       const summary = summaryOf(full);
       setProfiles(
         [...profilesRef.current.filter((p) => p.id !== full.id), summary]
@@ -500,53 +568,61 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
           profileId: full.id,
           name: full.name,
         });
+      void refreshProfiles();
       return summary;
+    } catch (e) {
+      if (
+        generation === accountGeneration.current &&
+        e instanceof api.ApiError &&
+        e.status === 404
+      ) {
+        void refreshProfiles();
+        throw new Error('The starting plan is no longer available. Choose a different one.');
+      }
+      throw e;
     } finally {
-      if (activate) endSwitch();
+      if (activate && generation === accountGeneration.current) endSwitch();
     }
   };
 
   const renameProfile = async (id: number, name: string): Promise<void> => {
-    const full = await api.updateProfile(id, { name });
+    const generation = accountGeneration.current;
+    const full = await enqueue(() => forAccount(generation, () => api.updateProfile(id, { name })));
+    if (generation !== accountGeneration.current)
+      throw new Error('Your account changed. Try again.');
+    profilesSeq.current++;
     setProfiles(profilesRef.current.map((p) => (p.id === id ? summaryOf(full) : p)));
     if (activeRef.current?.id === id) setActive({ id, name: full.name });
+    void refreshProfiles();
   };
 
   const deleteProfile = async (id: number): Promise<void> => {
-    const wasActive = activeRef.current?.id === id;
-    if (wasActive) {
-      if (switchingRef.current) throw new Error(BUSY);
-      beginSwitch();
-    }
+    if (switchingRef.current) throw new Error(BUSY);
+    const generation = accountGeneration.current;
+    beginSwitch();
     try {
-      const res = await enqueue(() => api.deleteProfile(id));
+      const res = await enqueue(() => forAccount(generation, () => api.deleteProfile(id)));
+      if (generation !== accountGeneration.current)
+        throw new Error('Your account changed. Try again.');
+      profilesSeq.current++;
       setProfiles(
         profilesRef.current
           .filter((p) => p.id !== id)
           .map((p) => ({ ...p, active: p.id === res.activeId }))
       );
-      if (wasActive) showActive(null);
-    } catch (e) {
+      if ((activeRef.current?.id ?? null) !== res.activeId) {
+        if (res.activeId === null) {
+          loadSeq.current++;
+          showActive(null);
+        } else await loadActive();
+      }
       void refreshProfiles();
+    } catch (e) {
+      if (generation === accountGeneration.current) void refreshProfiles();
       throw e;
     } finally {
-      if (wasActive) endSwitch();
+      if (generation === accountGeneration.current) endSwitch();
     }
-  };
-
-  /** Copies a profile (its plan and summary; the active one as it is on screen) under a new name. */
-  const duplicateProfile = async (id: number, name: string): Promise<ProfileSummary> => {
-    const source =
-      activeRef.current?.id === id
-        ? {
-            plan: current(),
-            summary: profilesRef.current.find((p) => p.id === id)?.summary ?? '',
-          }
-        : await api.getProfile(id).catch((e) => {
-            void refreshProfiles();
-            throw e;
-          });
-    return saveAsProfile(name, { plan: source.plan, summary: source.summary, activate: false });
   };
 
   /** "Plan 2", "Plan 3" … (or `base` itself, then "base 2" …, for another base): the first name not taken. */
@@ -677,7 +753,6 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
     saveAsProfile,
     renameProfile,
     deleteProfile,
-    duplicateProfile,
     nextProfileName,
     autoOrganize,
     /** Up to `limit` queue questions that suit `week`, best first. */
