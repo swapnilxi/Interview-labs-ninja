@@ -116,8 +116,11 @@ function toFull(raw: any): ProfileFull {
 }
 
 /** The active plan, or null when no profile is active (the lab then shows its suggested plan). */
-export async function fetchWeekPlan(): Promise<ActivePlan | null> {
-  const body = await request<{ plan: unknown }>('/dsa/week-plan');
+export async function fetchWeekPlan(onStorageMode?: (temporary: boolean) => void): Promise<ActivePlan | null> {
+  const res = await apiFetch('/dsa/week-plan', { cache: 'no-store' });
+  if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+  const body = (await res.json()) as { plan: unknown };
+  onStorageMode?.(res.headers.get('X-Dsa-Plan-Storage') === 'sqlite-temporary');
   return body.plan ? toActive(body.plan) : null;
 }
 
