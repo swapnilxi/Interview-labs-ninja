@@ -6,7 +6,7 @@ import { userIdOrAuthError } from 'fe-apis/todo/_shared';
  * GET /api/config/ai-default (rewritten from /config/ai-default)
  *
  * Reports which provider/model this server uses when the client sends no model
- * (AI_PROVIDER / AI_MODEL). Only provider and model names — never keys. Login required,
+ * (AI_PROVIDER / AI_MODEL). Provider/model names and credential presence only — never keys. Login required,
  * like FastAPI's /config router (the app is login-only).
  */
 

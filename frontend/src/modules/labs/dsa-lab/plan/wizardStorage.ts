@@ -17,6 +17,7 @@ export interface WizardAnswers {
   timeline: TimelineMode;
   /** Interview date ("YYYY-MM-DD") or '' when none was picked. */
   date: string;
+  weeksText?: string;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -33,15 +34,17 @@ export function loadWizardAnswers(): WizardAnswers | null {
       answers: normalizeAutoAnswers(parsed),
       timeline: src.timeline === 'date' ? 'date' : 'weeks',
       date: typeof src.date === 'string' && ISO_DATE.test(src.date) ? src.date : '',
+      weeksText: typeof src.weeksText === 'string' && /^\d{0,2}$/.test(src.weeksText)
+        ? src.weeksText : undefined,
     };
   } catch {
     return null;
   }
 }
 
-export function saveWizardAnswers({ answers, timeline, date }: WizardAnswers): void {
+export function saveWizardAnswers({ answers, timeline, date, weeksText }: WizardAnswers): void {
   try {
-    window.localStorage.setItem(AUTO_ANSWERS_KEY, JSON.stringify({ ...answers, timeline, date }));
+    window.localStorage.setItem(AUTO_ANSWERS_KEY, JSON.stringify({ ...answers, timeline, date, weeksText }));
   } catch {
     // Storage full or blocked: the answers just aren't remembered.
   }

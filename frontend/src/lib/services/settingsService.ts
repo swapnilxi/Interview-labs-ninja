@@ -84,6 +84,7 @@ export interface AiDefaultInfo {
   model: string;
   source: 'AI_MODEL' | 'AI_PROVIDER' | 'builtin';
   warning: string | null;
+  hasServerAiKey?: boolean;
 }
 
 import { apiFetch } from '@/lib/http/apiClient';
@@ -201,6 +202,9 @@ export async function pullServerSettingsIfLoggedIn(): Promise<void> {
 }
 
 export const settingsService = {
+  /** Persist local edits immediately when returning from a guided setup. Never sync key values. */
+  saveLocalSettings: writeStoredSettings,
+
   /** Reads settings from localStorage; for logged-in users, refreshes the syncable subset from the server first (server wins), falling back to local on failure. */
   async getSettings(): Promise<UserSettings> {
     await pullServerSettingsIfLoggedIn();
@@ -440,6 +444,26 @@ export function aiRequestFields(
     ollamaModel: settings.ollamaModel,
     ...routeAddedModel(model, settings),
   };
+}
+
+/** Planner preflight: key presence only. It does not validate, send, or log a key. */
+export function aiPlannerSetupStatus(server?: AiDefaultInfo | null): 'configured' | 'missing' | 'unknown' {
+  const settings = readStoredSettings();
+  const fields = defaultAIRequestFields(settings);
+  const present = (value: string | undefined) => !!value?.trim() && value.trim() !== 'none';
+  const provider = nativeProviderOf(fields.model || server?.model || '');
+  const supportsLocal =
+    (process.env.NEXT_PUBLIC_BACKEND_MODE || '').toLowerCase() === 'fastapi';
+  if ((provider === 'ollama' || provider === 'vertex') && supportsLocal) return 'configured';
+  if (present(fields.customBaseUrl) && present(fields.customModel) && present(fields.customKey))
+    return 'configured';
+  if (settings.textGenerationModel.startsWith('endpoint::') && fields.model === 'custom'
+      && present(fields.customBaseUrl) && present(fields.customModel)) return 'configured';
+  if (['openaiKey', 'geminiKey', 'anthropicKey', 'deepseekKey', 'groqKey', 'openrouterKey']
+      .some((field) => present(fields[field]))) return 'configured';
+  if (server?.hasServerAiKey === true) return 'configured';
+  if (server?.hasServerAiKey === false) return 'missing';
+  return 'unknown';
 }
 
 /** Same fields as aiRequestFields, URL-encoded — for GET/SSE endpoints that can't carry a JSON body. */
