@@ -77,7 +77,7 @@ function WeekSelect({
     <select
       aria-label={`Week for ${topic.name}`}
       {...select}
-      className="todo-input todo-input-quiet h-8 w-auto max-w-[10rem] cursor-pointer px-2 text-xs"
+      className="todo-input todo-input-quiet min-h-[44px] w-auto min-w-0 max-w-full cursor-pointer px-2 text-xs"
     >
       {counts.map((count, i) => {
         const w = i + 1;
@@ -120,9 +120,9 @@ function QuestionRow({
   const saveError = progress?.errorFor(topic.id);
   const isToday = !!scheduledDate && scheduledDate === todayKey;
   return (
-    <li className="todo-row flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 py-2.5">
+    <li className="todo-row flex min-w-0 items-start gap-2 px-2 py-2.5">
       {progress && (
-        <label className="todo-focus -ml-1 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:mix-bg-foreground/[0.06] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+        <label className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:mix-bg-foreground/[0.06] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
           <input
             type="checkbox"
             aria-label={`Complete ${topic.name}`}
@@ -130,53 +130,60 @@ function QuestionRow({
             checked={checked}
             disabled={!progress.loaded || progress.loadFailed || pending}
             onChange={() => void progress.toggle(topic.id)}
-            className="h-[18px] w-[18px] cursor-pointer accent-primary disabled:cursor-default"
+            className="peer sr-only"
           />
+          <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-muted-foreground text-transparent transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-disabled:opacity-50">
+            <Icon name="CheckIcon" size={14} />
+          </span>
         </label>
       )}
-      <div className="min-w-0 flex-1 basis-[9.5rem]">
-        <button
-          type="button"
-          onClick={() => onOpen(topic.id)}
-          className={`todo-focus dsa-heading block max-w-full break-words rounded text-left text-sm font-medium leading-snug transition-colors hover:lab-ink ${checked ? 'text-muted-foreground line-through' : 'text-foreground'}`}
-        >
-          {topic.name}
-        </button>
-        <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] font-medium leading-snug mix-text-foreground/[0.74]">
-          <span className="break-words">{topic.category}</span>
-          {lcNumber(topic.brief) !== null && <span aria-hidden="true">·</span>}
-          <LcTag brief={topic.brief} className="flex-shrink-0" />
-        </p>
-      </div>
-      <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
-        {scheduledDate && (
-          <span
-            title={`Scheduled for ${scheduledDate}`}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
-              isToday ? 'lab-tint lab-ink' : 'mix-bg-foreground/[0.06] text-muted-foreground'
-            }`}
-          >
-            {formatDateLabel(scheduledDate, todayKey)}
-          </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
+          <div className="min-w-0 flex-1 basis-[12rem] pt-1">
+            <button
+              type="button"
+              onClick={() => onOpen(topic.id)}
+              className="todo-focus dsa-heading block max-w-full rounded text-left text-sm font-medium leading-snug text-foreground transition-colors hover:lab-ink [overflow-wrap:anywhere]"
+            >
+              {topic.name}
+            </button>
+            <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] font-medium leading-snug mix-text-foreground/[0.74]">
+              <span className="break-words">{topic.category}</span>
+              {lcNumber(topic.brief) !== null && <span aria-hidden="true">·</span>}
+              <LcTag brief={topic.brief} className="flex-shrink-0" />
+            </p>
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+            {scheduledDate && (
+              <span
+                title={`Scheduled for ${scheduledDate}`}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                  isToday ? 'lab-tint lab-ink' : 'mix-bg-foreground/[0.06] text-muted-foreground'
+                }`}
+              >
+                {formatDateLabel(scheduledDate, todayKey)}
+              </span>
+            )}
+            {scheduledDate && onSkipDay && (
+              <button
+                type="button"
+                onClick={() => onSkipDay(scheduledDate)}
+                title={`Skip ${formatDateShort(scheduledDate)} and push remaining dates 1 day ahead`}
+                className="todo-focus min-h-[44px] rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:mix-bg-foreground/[0.06] hover:text-foreground"
+              >
+                Skip +1d
+              </button>
+            )}
+            <DifficultyTag difficulty={topic.difficulty} />
+            <WeekSelect topic={topic} week={week} counts={counts} onMove={onMove} />
+          </div>
+        </div>
+        {saveError && (
+          <p role="alert" className="mt-1 break-words text-xs text-error">
+            {saveError}
+          </p>
         )}
-        {scheduledDate && onSkipDay && (
-          <button
-            type="button"
-            onClick={() => onSkipDay(scheduledDate)}
-            title={`Skip ${formatDateShort(scheduledDate)} and push remaining dates 1 day ahead`}
-            className="todo-focus rounded-md px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:mix-bg-foreground/[0.06] hover:text-foreground"
-          >
-            Skip +1d
-          </button>
-        )}
-        <DifficultyTag difficulty={topic.difficulty} />
-        <WeekSelect topic={topic} week={week} counts={counts} onMove={onMove} />
       </div>
-      {saveError && (
-        <p role="alert" className="basis-full px-2 text-xs text-error">
-          {saveError}
-        </p>
-      )}
     </li>
   );
 }
@@ -335,7 +342,7 @@ function WeekCard({
       className={`flex flex-col rounded-lg border outline-none mix-bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring ${WEEK_SCROLL_MARGIN}`}
     >
       <header className="px-4 pb-3 pt-3.5">
-        <div className="flex items-baseline gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
           <h4 id={`week-${week}-title`} className="flex-shrink-0 text-sm font-semibold lab-ink">
             Week {week}
           </h4>
@@ -347,7 +354,7 @@ function WeekCard({
           {/* The week's focus is a name: it wraps instead of ending in an ellipsis. */}
           <span
             data-week-focus
-            className="min-w-0 flex-1 break-words text-[13px] font-medium leading-snug mix-text-foreground/[0.74]"
+            className="min-w-0 flex-1 basis-[6rem] break-words text-[13px] font-medium leading-snug mix-text-foreground/[0.74]"
             title={focus || undefined}
           >
             {focus}
@@ -882,6 +889,12 @@ export default function WeekPlanView({
           </div>
         </div>
       </header>
+
+      {weekPlan.temporaryStorage && (
+        <div role="status" className="mt-4 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
+          <strong>Temporary SQLite storage.</strong> Neon is not configured on this deployment. Plans can be edited, but server restarts or another instance may lose changes. Cloud sync is unavailable.
+        </div>
+      )}
 
       {weekPlan.error && (
         <div role="alert" className="todo-alert todo-alert-error mt-4">

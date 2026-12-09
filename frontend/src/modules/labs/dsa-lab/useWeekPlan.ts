@@ -99,6 +99,7 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
   const [profiles, setProfilesState] = useState<ProfileSummary[]>([]);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [temporaryStorage, setTemporaryStorage] = useState(false);
   const [pendingSaves, setPendingSaves] = useState(0);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -242,8 +243,10 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
   const loadActive = async (): Promise<void> => {
     const seq = ++loadSeq.current;
     try {
-      const p = await api.fetchWeekPlan();
+      let temporary = false;
+      const p = await api.fetchWeekPlan((value) => { temporary = value; });
       if (seq !== loadSeq.current) return;
+      setTemporaryStorage(temporary);
       confirmed.current = p ? plain(p) : null;
       setSaved(confirmed.current);
       setActive(p ? { id: p.profileId, name: p.name } : null);
@@ -256,7 +259,11 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
       const notLoggedIn =
         e instanceof api.ApiError &&
         (e.status === 401 || (e.status === 403 && /not authenticated/i.test(e.message)));
-      const why = notLoggedIn ? LOGIN_NEEDED : LOAD_FAILED;
+      const why = notLoggedIn
+        ? LOGIN_NEEDED
+        : e instanceof api.ApiError && e.status === 503
+          ? 'Your saved plans are temporarily unavailable because the shared database could not be reached. Editing is paused to protect your changes. Try again shortly.'
+          : LOAD_FAILED;
       setLoadError(why);
       setError(why);
     } finally {
@@ -290,6 +297,7 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
     setActive(null);
     setProfiles([]);
     setProfilesLoaded(false);
+    setTemporaryStorage(false);
     setProfilesError(null);
     clearHistory();
     setError(null);
@@ -675,6 +683,7 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
     /** Learning-order position of a question (core questions first, then by pattern and difficulty). */
     rank,
     loaded,
+    temporaryStorage,
     /** True while edits are waiting to be saved. */
     saving: pendingSaves > 0,
     /** True while another plan is being made active (edits wait until it is done). */

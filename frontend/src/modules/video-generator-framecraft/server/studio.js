@@ -439,7 +439,7 @@ export default async function studio(req,res,options={}) {
     if (body?.action === 'writeScript') return json(200,await writeScript(body,options));
     if (['workspace','research','referenceMetadata','creativeAnalysis','reviseScene','extractDocument','suggestEdit','renderEdit','editStatus','listImages','findAssets','references'].includes(body?.action)) {
       if(!options.getWorkspace){
-        if(options.brandOnly)throw new RequestError('Brand Factory storage is unavailable. Configure DATABASE_URL for Lab Ninja.',503);
+        if(options.brandOnly)throw new RequestError('Brand Factory storage is unavailable. Configure NEON_DATABASE_URL for Lab Ninja.',503);
         throw new RequestError('This workspace feature requires the local Framecraft server.',403);
       }
       if(options.brandOnly&&(

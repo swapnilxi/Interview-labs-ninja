@@ -14,7 +14,7 @@ same stand-in folder layout. Keep the two in sync. Summary of the rules:
 - A file changed behind our back (git checkout of the tracked DB, sqlite3 CLI, the Next.js server) is
   detected by size+mtime; it is copied to backend/data/backups/ and Neon's copy wins.
 
-Enabled when DATABASE_URL is set (any machine, Vercel included), or LABNINJA_SYNC_REMOTE_DIR=<folder>
+Enabled when NEON_DATABASE_URL (or legacy DATABASE_URL) is set (any machine, Vercel included), or LABNINJA_SYNC_REMOTE_DIR=<folder>
 (a folder standing in for Neon, for tests). Off for test copies (LABNINJA_TEST_DB_PATH / LABNINJA_DB_DIR /
 CAREER_STUDIO_DB_PATH without a remote folder) and with LABNINJA_NEON_SYNC=off.
 Inspect the queue: `cd frontend && npm run sync:status`.
@@ -58,7 +58,7 @@ DB_NAMES = ("lab_ninja", "career_studio")
 
 
 def _database_url() -> str | None:
-    return os.environ.get("DATABASE_URL") or None
+    return os.environ.get("NEON_DATABASE_URL") or os.environ.get("DATABASE_URL") or None
 
 
 def _now_iso() -> str:
@@ -570,9 +570,15 @@ class NeonSyncMiddleware:
                 await asyncio.sleep(FLUSH_RETRY_S)
                 for db in DB_NAMES:
                     try:
+                        if not sync_enabled() or _running or _write_lock().locked():
+                            continue
                         await self._flush(db)
+                        async with _locked(db):
+                            # Pull only after queued writes have been confirmed.
+                            if not _running and not _load(db)["outbox"]:
+                                await asyncio.to_thread(sync_down, db)
                     except Exception as exc:  # pragma: no cover
-                        print(f"[neon_sync] flush failed: {exc}")
+                        print(f"[neon_sync] periodic reconciliation failed: {exc}")
 
         self._timer = asyncio.get_running_loop().create_task(loop())
 

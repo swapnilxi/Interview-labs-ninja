@@ -17,7 +17,7 @@
  *    the other backend) is detected by the file's size+mtime. That file is copied to
  *    backend/data/backups/ and Neon's copy wins (it is never pushed over newer data).
  *
- * Where it runs: on Vercel (DATABASE_URL), and on any machine whose .env has DATABASE_URL (local dev now
+ * Where it runs: on Vercel (NEON_DATABASE_URL, or legacy DATABASE_URL), and on any machine whose .env has NEON_DATABASE_URL (local dev now
  * syncs too). Never on a test copy: LABNINJA_DB_DIR without LABNINJA_SYNC_REMOTE_DIR turns it off, and
  * LABNINJA_NEON_SYNC=off turns it off everywhere. LABNINJA_SYNC_REMOTE_DIR=<folder> replaces Neon with a
  * local folder (tests: two servers syncing, an `OFFLINE` / `OFFLINE-<LABNINJA_SYNC_TAG>` file simulates a
@@ -77,7 +77,7 @@ interface RemoteStore {
 }
 
 async function withClient<T>(fn: (client: Client) => Promise<T>): Promise<T> {
-  const client = new Client(process.env.DATABASE_URL);
+  const client = new Client((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL));
   await client.connect();
   try {
     await client.query(DDL);
@@ -205,7 +205,7 @@ function remote(): RemoteStore | null {
   if (process.env.LABNINJA_NEON_SYNC === 'off') return null;
   const folder = process.env.LABNINJA_SYNC_REMOTE_DIR;
   if (folder) return folderStore(folder);
-  if (!process.env.DATABASE_URL) return null;
+  if (!(process.env.NEON_DATABASE_URL || process.env.DATABASE_URL)) return null;
   // A test copy (CLAUDE.md: LABNINJA_DB_DIR) must never sync with production.
   if (process.env.LABNINJA_DB_DIR && !process.env.VERCEL) return null;
   return neonStore;
@@ -620,14 +620,30 @@ function flushQueue(dbName: DbName, force = false): Promise<void> {
   return run;
 }
 
-// Local machines: keep trying to send queued writes while idle (Vercel instances flush on their next request).
+// Local machines: reconcile both databases while idle. Vercel processes may freeze
+// or disappear, so their reconciliation remains request-driven.
 let flushTimer: ReturnType<typeof setInterval> | null = null;
+let periodicRunning = false;
 function startFlushTimer(): void {
   if (flushTimer || onVercel() || !syncEnabled()) return;
   flushTimer = setInterval(() => {
-    for (const db of ['lab_ninja', 'career_studio'] as DbName[]) {
-      void flushQueue(db).catch((err) => console.error('[neonSync] flush failed:', err));
-    }
+    if (periodicRunning || writesInFlight || handlersRunning || !syncEnabled()) return;
+    periodicRunning = true;
+    void (async () => {
+      for (const db of ['lab_ninja', 'career_studio'] as DbName[]) {
+        try {
+          // First send queued changes using the existing version checks and replay.
+          await flushQueue(db);
+          await serialized(async () => {
+            // Never replace a snapshot with pending writes or an active request.
+            if (writesInFlight || handlersRunning || loadState(db).outbox.length) return;
+            await syncDown(db);
+          }, db);
+        } catch (err) {
+          console.error('[neonSync] periodic reconciliation failed:', err);
+        }
+      }
+    })().finally(() => { periodicRunning = false; });
   }, FLUSH_RETRY_MS);
   flushTimer.unref?.();
 }
@@ -636,7 +652,7 @@ function startFlushTimer(): void {
 
 /** Latest stored bytes for dbName, or null if Neon isn't configured or holds nothing yet. */
 export async function downloadSnapshot(dbName: DbName): Promise<Buffer | null> {
-  const store = remote() ?? (process.env.DATABASE_URL ? neonStore : null);
+  const store = remote() ?? ((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) ? neonStore : null);
   if (!store) return null;
   try {
     return (await store.fetch(dbName))?.data ?? null;
@@ -663,7 +679,7 @@ export async function uploadSnapshot(
   filePath: string,
   updatedBy = 'auto-write'
 ): Promise<boolean> {
-  const store = remote() ?? (process.env.DATABASE_URL ? neonStore : null);
+  const store = remote() ?? ((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) ? neonStore : null);
   if (!store) return false;
   try {
     const data = fs.readFileSync(filePath);
@@ -702,7 +718,7 @@ export function syncStatus(dbName: DbName) {
     enabled: syncEnabled(),
     remote: process.env.LABNINJA_SYNC_REMOTE_DIR
       ? 'folder'
-      : process.env.DATABASE_URL
+      : (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL)
         ? 'neon'
         : 'none',
     file: dbFile(dbName),
