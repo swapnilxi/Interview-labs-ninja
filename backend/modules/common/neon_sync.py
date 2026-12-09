@@ -570,9 +570,15 @@ class NeonSyncMiddleware:
                 await asyncio.sleep(FLUSH_RETRY_S)
                 for db in DB_NAMES:
                     try:
+                        if not sync_enabled() or _running or _write_lock().locked():
+                            continue
                         await self._flush(db)
+                        async with _locked(db):
+                            # Pull only after queued writes have been confirmed.
+                            if not _running and not _load(db)["outbox"]:
+                                await asyncio.to_thread(sync_down, db)
                     except Exception as exc:  # pragma: no cover
-                        print(f"[neon_sync] flush failed: {exc}")
+                        print(f"[neon_sync] periodic reconciliation failed: {exc}")
 
         self._timer = asyncio.get_running_loop().create_task(loop())
 
