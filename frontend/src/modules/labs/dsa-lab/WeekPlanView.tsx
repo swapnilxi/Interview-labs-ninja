@@ -52,8 +52,8 @@ export type OrganizeTrigger = 'header' | 'toolbar';
 const WEEK_SCROLL_MARGIN = 'scroll-mt-[7.5rem] md:scroll-mt-[4.5rem]';
 
 /** Content-pane widths (px) at which the sticky toolbar sheds its button labels, then its plan menu. */
-const TOOLBAR_LABELS_MIN = 640;
-const TOOLBAR_MENU_MIN = 480;
+const TOOLBAR_LABELS_MIN = 760;
+const TOOLBAR_MENU_MIN = 560;
 const CHECKLIST_FILTERS = { all: 'All', remaining: 'To do', done: 'Done' } as const;
 type ChecklistFilter = keyof typeof CHECKLIST_FILTERS;
 
@@ -232,7 +232,7 @@ function JumpSelect({
   );
 }
 
-/** The plan's controls: profile menu, Jump to week, Auto organize and Organize. `compact` is the sticky toolbar's version. */
+/** The plan's controls: profile menu, Jump to week, Organize and AI organize. `compact` is the sticky toolbar's version. */
 function PlanActions({
   weekPlan,
   counts,
@@ -241,6 +241,7 @@ function PlanActions({
   paneWidth = 0,
   onJump,
   onOrganize,
+  onAIOrganize,
 }: {
   weekPlan: WeekPlanApi;
   counts: number[];
@@ -251,6 +252,7 @@ function PlanActions({
   paneWidth?: number;
   onJump: (week: number) => void;
   onOrganize: (trigger: OrganizeTrigger) => void;
+  onAIOrganize: () => void;
 }) {
   const { weeks, sprintWeeks } = weekPlan.plan;
   // The compact toolbar never wraps, so it must fit the pane: below TOOLBAR_LABELS_MIN the buttons are icon-only, below
@@ -263,6 +265,7 @@ function PlanActions({
         <PlanProfileMenu weekPlan={weekPlan} compact suspended={hidden} showNewButton={!compact} />
       </div>
       {compact && <JumpSelect weeks={weeks} sprint={sprintWeeks} counts={counts} onJump={onJump} />}
+      <div className="flex shrink-0 items-center gap-2">
       <button
         type="button"
         onClick={() => onOrganize(compact ? 'toolbar' : 'header')}
@@ -273,6 +276,11 @@ function PlanActions({
         <Icon name="ViewColumnsIcon" size={14} />
         <span className={compact && iconOnly ? 'sr-only' : undefined}>Organize</span>
       </button>
+      <button type="button" onClick={onAIOrganize} className="todo-btn todo-btn-secondary min-h-[44px]" title="AI organize">
+        <Icon name="SparklesIcon" size={16} />
+        <span className={compact && iconOnly ? 'sr-only' : undefined}>AI organize</span>
+      </button>
+      </div>
     </div>
   );
 }
@@ -692,6 +700,7 @@ export default function WeekPlanView({
     counts,
     onJump: jumpTo,
     onOrganize: openOrganizer,
+    onAIOrganize: openWizard,
   };
 
   return (
@@ -792,10 +801,6 @@ export default function WeekPlanView({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <JumpSelect weeks={plan.weeks} sprint={plan.sprintWeeks} counts={counts} onJump={jumpTo} />
-            <button type="button" onClick={openWizard} className="todo-btn todo-btn-secondary min-h-[44px]">
-              <Icon name="SparklesIcon" size={16} />
-              Auto organize
-            </button>
           </div>
         </div>
 
@@ -877,7 +882,7 @@ export default function WeekPlanView({
 
       {weekPlan.temporaryStorage && (
         <div role="status" className="mt-4 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
-          <strong>Temporary SQLite storage.</strong> Neon is not configured on this deployment. Plans can be edited, but server restarts or another instance may lose changes. Cloud sync is unavailable.
+          <strong>Temporary SQLite storage.</strong> Plans can be edited using this server’s SQLite copy. Cloud sync is pending or unavailable; a Vercel restart or another instance may not have these changes.
         </div>
       )}
 

@@ -68,6 +68,9 @@ async function errorMessage(res: Response): Promise<string> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await apiFetch(path, init);
   if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
+  if (typeof window !== 'undefined' && res.headers.get('X-Dsa-Plan-Storage') === 'sqlite-temporary') {
+    window.dispatchEvent(new Event('dsa-plan-temporary-storage'));
+  }
   return (await res.json()) as T;
 }
 

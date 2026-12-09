@@ -208,12 +208,18 @@ test('an outage at commit does not return a ghost plan; the warm instance can re
   assert.equal((await active.json()).plan.profileId, profile.id);
 });
 
-test('auto organizer stays off the durable route; missing authority rejects plan CRUD', async (t) => {
+test('missing Neon configuration allows SQLite plan CRUD with a temporary-storage warning', async (t) => {
   const { worker } = fixture(t);
-  const a = worker('A');
+  const a = worker('A', { localMode: true });
   delete process.env.LABNINJA_SYNC_REMOTE_DIR;
-  assert.equal((await a.request('GET')).status, 503);
-  assert.equal((await a.request('POST', route, { name: 'Not saved', plan: sample })).status, 503);
+  const list = await a.request('GET');
+  assert.equal(list.status, 200);
+  assert.equal(list.headers.get('x-dsa-plan-storage'), 'sqlite-temporary');
+  const saved = await a.request('POST', route, { name: 'Local plan', plan: sample, activate: true });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.headers.get('x-dsa-plan-storage'), 'sqlite-temporary');
+  const active = await a.request('GET', 'week-plan');
+  assert.equal((await active.json()).plan.name, 'Local plan');
   const auto = await a.request('POST', 'week-plan/auto', { answers: {}, topics: [] });
   assert.equal(auto.status, 422);
   assert.equal(a.aiCalls(), 0);
@@ -233,4 +239,18 @@ test('non-Vercel development still saves and reloads plans without a remote', as
   const active = await dev.request('GET', 'week-plan');
   assert.equal(active.status, 200);
   assert.equal((await active.json()).plan.name, 'Local plan');
+});
+
+test('configured but unreachable Neon permits temporary local plan edits on a cold worker', async (t) => {
+  const { worker, offline } = fixture(t);
+  const a = worker('offline-local', { localMode: true });
+  writeFileSync(offline, '');
+  const list = await a.request('GET');
+  assert.equal(list.status, 200);
+  assert.equal(list.headers.get('x-dsa-plan-storage'), 'sqlite-temporary');
+  const saved = await a.request('POST', route, { name: 'Offline study', plan: sample, activate: true });
+  assert.equal(saved.status, 201);
+  assert.equal(saved.headers.get('x-dsa-plan-storage'), 'sqlite-temporary');
+  const active = await a.request('GET', 'week-plan');
+  assert.equal((await active.json()).plan.name, 'Offline study');
 });

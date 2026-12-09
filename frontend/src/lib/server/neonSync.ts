@@ -794,7 +794,8 @@ function unavailable(): Response {
  */
 export function withNeonSync<A extends unknown[], R>(
   handler: (...args: A) => Promise<R>,
-  dbName: DbName = 'lab_ninja'
+  dbName: DbName = 'lab_ninja',
+  { allowColdOffline = false }: { allowColdOffline?: boolean } = {}
 ): (...args: A) => Promise<R> {
   return async (...args: A) => {
     if (!syncEnabled()) return handler(...args);
@@ -823,8 +824,8 @@ export function withNeonSync<A extends unknown[], R>(
         for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
           const down = await syncDown(dbName, forcePull);
           if (down === 'offline') {
-            if (onVercel() && loadState(dbName).held === undefined) {
-              // This instance never saw Neon's copy (its file is the stale git one): refuse visibly.
+            if (onVercel() && loadState(dbName).held === undefined && !allowColdOffline) {
+              // Strict callers refuse a cold instance; DSA explicitly permits temporary local edits.
               return unavailable() as R;
             }
             return queueAndRun();
@@ -881,7 +882,8 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
   {
     retryConflicts = true,
     isRecordedFailure = () => false,
-  }: { retryConflicts?: boolean; isRecordedFailure?: (result: Response) => boolean } = {}
+    fallbackBeforeMutation = false,
+  }: { retryConflicts?: boolean; isRecordedFailure?: (result: Response) => boolean; fallbackBeforeMutation?: boolean } = {}
 ): (...args: A) => Promise<Response> {
   const dbName = 'lab_ninja';
   const unconfirmed = (write = false) =>
@@ -899,24 +901,30 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
     const store = remote();
     const request = args[0];
     const isWrite = request.method !== 'GET';
-    if (!store) return unconfirmed(isWrite);
+    if (!store) return fallbackBeforeMutation ? localHandler(...args) : unconfirmed(isWrite);
     const pristine = retryConflicts ? request.clone() : null;
 
+    let began = false;
+    let useFallback = false;
+    const preflightFailed = () => {
+      if (fallbackBeforeMutation && !began) useFallback = true;
+      return unconfirmed(isWrite);
+    };
     writesInFlight += 1;
     try {
-      return await serialized(async () => {
+      const response = await serialized(async () => {
         for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
           const state = loadState(dbName);
           // Not ours to discard: an older worker/another feature may still have
           // writes in this file. Never serve or promote them as a confirmed snapshot.
-          if (state.outbox.length) return unconfirmed(isWrite);
+          if (state.outbox.length) return preflightFailed();
           const version = await store.version(dbName);
-          if (version === null) return unconfirmed(isWrite); // never bootstrap from a bundled copy
+          if (version === null) return preflightFailed(); // only an opted-in local policy may bootstrap
           let base = readLocal(dbName);
           let baseVersion = version;
           if (!base || state.held !== version || state.hash !== sha1(base)) {
             const current = await store.fetch(dbName);
-            if (!current) return unconfirmed(isWrite);
+            if (!current) return preflightFailed();
             base = current.data;
             baseVersion = current.v;
             writeFileAtomic(dbFile(dbName), base);
@@ -933,6 +941,7 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
           let finished = false;
           try {
             const callArgs = (attempt === 1 || !pristine ? args : [pristine.clone(), ...args.slice(1)]) as A;
+            began = true;
             const result = await runHandler(() => handler(...callArgs));
             result.headers.set('Cache-Control', 'no-store');
             // Scheduler can return a provider error *after* recording the
@@ -967,13 +976,17 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
         }
         return unconfirmed(isWrite);
       }, dbName);
+      if (!useFallback) return response;
     } catch {
+      if (!fallbackBeforeMutation || began) return unconfirmed(isWrite);
+      useFallback = true;
       // Don't log request bodies, connection details, or stored data.
-      console.warn('[neonSync] To-do could not confirm the shared snapshot');
-      return unconfirmed(isWrite);
+      console.warn('[neonSync] Could not reach the shared snapshot; using opted-in local storage');
     } finally {
       writesInFlight -= 1;
     }
+    // Outside the lock: the local handler may use the same serialized sync queue.
+    return localHandler(...args);
   };
 }
 
