@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
+import Popover from '@/components/ui/Popover';
 import type { ProfileSummary } from '@/lib/services/dsaWeekPlanService';
 import { confirmDialog } from '@/lib/ui/confirm';
 import { toast } from '@/lib/ui/toast';
 import type { WeekPlanApi } from './useWeekPlan';
 import { MAX_PROFILES } from './weekPlan';
+import { menuItemClass, menuPopoverClass, menuSeparatorClass } from './ui';
 import PlanNameDialog, { type PlanNameDialogProps } from './plan/PlanNameDialog';
 
 type DialogState =
@@ -19,23 +21,33 @@ const errorText = (e: unknown, fallback: string) =>
   e instanceof Error && e.message ? e.message : fallback;
 const touchButton = 'todo-btn min-h-[44px] px-3';
 
-export default function PlanProfileMenu({
-  weekPlan,
+/** Opens the menu's dialogs from a control the page draws itself (My Plan's title and its More menu). */
+export interface PlanProfileMenuHandle {
+  openPlans: () => void;
+  newPlan: () => void;
+}
 
-  suspended = false,
-  className = '',
-  showNewButton = false,
-}: {
-  weekPlan: WeekPlanApi;
-  compact?: boolean;
-  suspended?: boolean;
-  className?: string;
-  showNewButton?: boolean;
-}) {
+const PlanProfileMenu = forwardRef<
+  PlanProfileMenuHandle,
+  {
+    weekPlan: WeekPlanApi;
+    compact?: boolean;
+    suspended?: boolean;
+    className?: string;
+    showNewButton?: boolean;
+    /** Draw no buttons: the page opens the dialogs through the ref. */
+    hideTrigger?: boolean;
+  }
+>(function PlanProfileMenu(
+  { weekPlan, suspended = false, className = '', showNewButton = false, hideTrigger = false },
+  ref
+) {
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState('');
+  const [rowMenu, setRowMenu] = useState<number | null>(null);
+  const rowMenuAnchor = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const wpRef = useRef(weekPlan);
   wpRef.current = weekPlan;
@@ -43,11 +55,20 @@ export default function PlanProfileMenu({
   const planName = activeProfile?.name ?? 'Suggested plan';
   const locked = pending || switching;
   const atLimit = profilesLoaded && profiles.length >= MAX_PROFILES;
+  const rowMenuProfile = rowMenu === null ? undefined : profiles.find((p) => p.id === rowMenu);
 
   // The disappearing sticky toolbar should not close a dialog on resize/scroll; it only hides its launcher.
   useEffect(() => {
     if (open) void wpRef.current.refreshProfiles();
   }, [open]);
+
+  useImperativeHandle(ref, () => ({
+    openPlans: () => {
+      setProblem('');
+      setOpen(true);
+    },
+    newPlan: () => create(),
+  }));
 
   function create(source = 'blank', name = '') {
     if (locked || !loaded) return;
@@ -122,7 +143,7 @@ export default function PlanProfileMenu({
     form = {
       title: 'New plan',
       description: profilesError
-        ? 'The saved plan list couldn’t load. Start blank, or refresh the list in Manage plans first.'
+        ? 'The saved plan list couldn’t load. Start blank, or refresh the list in Your plans first.'
         : undefined,
       initialName: dialog.name,
       submitLabel: 'Create plan',
@@ -163,7 +184,7 @@ export default function PlanProfileMenu({
 
   return (
     <>
-      {showNewButton && (
+      {showNewButton && !hideTrigger && (
         <button
           type="button"
           disabled={locked || !loaded || !!weekPlan.loadError}
@@ -174,20 +195,22 @@ export default function PlanProfileMenu({
           New plan
         </button>
       )}
-      <button
-        type="button"
-        disabled={suspended}
-        onClick={() => {
-          setProblem('');
-          setOpen(true);
-        }}
-        aria-haspopup="dialog"
-        title={`Current plan: ${planName}`}
-        className={`${touchButton} todo-btn-secondary whitespace-nowrap ${className}`}
-      >
-        <Icon name="BookmarkIcon" size={16} />
-        <span>Manage plans</span>
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          disabled={suspended}
+          onClick={() => {
+            setProblem('');
+            setOpen(true);
+          }}
+          aria-haspopup="dialog"
+          title={`Current plan: ${planName}`}
+          className={`${touchButton} todo-btn-secondary whitespace-nowrap ${className}`}
+        >
+          <Icon name="BookmarkIcon" size={16} />
+          <span>Your plans</span>
+        </button>
+      )}
 
       <Modal
         isOpen={open && !dialog}
@@ -202,10 +225,10 @@ export default function PlanProfileMenu({
         <div className="flex items-start justify-between gap-2 border-b px-4 py-3 sm:px-5">
           <div>
             <h2 id={titleId} className="text-lg font-semibold text-foreground">
-              Manage plans
+              Your plans
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Open a plan or manage it without switching.
+              Tap a plan to open it. Your progress is shared by all of them.
             </p>
           </div>
           <button
@@ -251,96 +274,130 @@ export default function PlanProfileMenu({
               No saved plans yet. Start blank or use the suggested plan as a starting point.
             </p>
           )}
-          <ul className="divide-y">
+          <ul className="-mx-2 py-2">
             {profiles.map((profile) => {
               const current = activeProfile?.id === profile.id;
               return (
-                <li key={profile.id} className="py-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-words text-sm font-semibold text-foreground">
+                <li key={profile.id} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={locked || current}
+                    onClick={() => void openPlan(profile.id)}
+                    aria-current={current ? 'true' : undefined}
+                    aria-label={current ? `${profile.name} (current plan)` : `Open ${profile.name}`}
+                    className="todo-focus flex min-h-[56px] min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors enabled:hover:mix-bg-foreground/[0.04] disabled:cursor-default"
+                  >
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center lab-ink">
+                      {current && <Icon name="CheckIcon" size={18} />}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block break-words text-[0.9375rem] font-medium text-foreground">
                         {profile.name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {count(profile.weeks, 'week')} · {count(profile.planned, 'question')}
-                      </p>
-                    </div>
-                    {current ? (
-                      <span className="shrink-0 rounded-full lab-tint px-2.5 py-1 text-xs font-semibold lab-ink">
-                        Current
                       </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={locked}
-                        onClick={() => void openPlan(profile.id)}
-                        aria-label={`Open ${profile.name}`}
-                        className={`${touchButton} todo-btn-secondary shrink-0`}
-                      >
-                        Open
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={locked}
-                      onClick={() =>
-                        setDialog({ mode: 'rename', id: profile.id, name: profile.name })
-                      }
-                      aria-label={`Rename ${profile.name}`}
-                      className={`${touchButton} todo-btn-quiet`}
-                    >
-                      Rename
-                    </button>
-                    <button
-                      type="button"
-                      disabled={locked || atLimit}
-                      onClick={() =>
-                        create(String(profile.id), weekPlan.nextProfileName(`${profile.name} copy`))
-                      }
-                      aria-label={`Use ${profile.name} as starting point`}
-                      className={`${touchButton} todo-btn-quiet`}
-                    >
-                      Use as starting point
-                    </button>
-                    <button
-                      type="button"
-                      disabled={locked}
-                      onClick={() => void remove(profile)}
-                      aria-label={`Delete ${profile.name}`}
-                      className={`${touchButton} todo-btn-quiet text-error`}
-                    >
-                      Delete
-                    </button>
-                  </div>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        {count(profile.weeks, 'week')} · {count(profile.planned, 'question')}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    aria-haspopup="menu"
+                    aria-label={`More actions for ${profile.name}`}
+                    onClick={(e) => {
+                      rowMenuAnchor.current = e.currentTarget;
+                      setRowMenu((m) => (m === profile.id ? null : profile.id));
+                    }}
+                    className="todo-btn todo-btn-quiet h-11 w-11 shrink-0 rounded-full px-0"
+                  >
+                    <Icon name="EllipsisHorizontalIcon" size={18} />
+                  </button>
                 </li>
               );
             })}
-            <li className="flex items-center justify-between gap-2 py-3">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-foreground">Suggested plan</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  A ready-made weekly layout from DSA Lab.
-                </p>
-              </div>
-              {activeProfile ? (
-                <button
-                  type="button"
-                  disabled={locked}
-                  onClick={() => void openPlan(null)}
-                  aria-label="Open Suggested plan"
-                  className={`${touchButton} todo-btn-secondary shrink-0`}
-                >
-                  Open
-                </button>
-              ) : (
-                <span className="shrink-0 rounded-full lab-tint px-2.5 py-1 text-xs font-semibold lab-ink">
-                  {loaded && !weekPlan.loadError ? 'Current' : 'Preview'}
+            <li className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={locked || !activeProfile}
+                onClick={() => void openPlan(null)}
+                aria-current={!activeProfile ? 'true' : undefined}
+                aria-label={activeProfile ? 'Open Suggested plan' : 'Suggested plan (current plan)'}
+                className="todo-focus flex min-h-[56px] min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors enabled:hover:mix-bg-foreground/[0.04] disabled:cursor-default"
+              >
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center lab-ink">
+                  {!activeProfile && <Icon name="CheckIcon" size={18} />}
                 </span>
-              )}
+                <span className="min-w-0">
+                  <span className="block text-[0.9375rem] font-medium text-foreground">
+                    Suggested plan
+                    {!activeProfile && (!loaded || weekPlan.loadError) && (
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        Preview
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    A ready-made weekly layout from DSA Lab
+                  </span>
+                </span>
+              </button>
+              <span className="h-11 w-11 shrink-0" aria-hidden="true" />
             </li>
           </ul>
+          <Popover
+            open={rowMenuProfile !== undefined}
+            anchorRef={rowMenuAnchor}
+            onClose={() => setRowMenu(null)}
+            role="menu"
+            label="Plan actions"
+            className={`${menuPopoverClass} min-w-[12rem]`}
+          >
+            {rowMenuProfile && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setRowMenu(null);
+                    setDialog({ mode: 'rename', id: rowMenuProfile.id, name: rowMenuProfile.name });
+                  }}
+                  className={`${menuItemClass} items-center text-foreground`}
+                >
+                  <Icon name="PencilIcon" size={16} className="text-muted-foreground" />
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={atLimit}
+                  onClick={() => {
+                    setRowMenu(null);
+                    create(
+                      String(rowMenuProfile.id),
+                      weekPlan.nextProfileName(`${rowMenuProfile.name} copy`)
+                    );
+                  }}
+                  className={`${menuItemClass} items-center text-foreground`}
+                >
+                  <Icon name="DocumentDuplicateIcon" size={16} className="text-muted-foreground" />
+                  Duplicate
+                </button>
+                <div role="separator" className={menuSeparatorClass} />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setRowMenu(null);
+                    void remove(rowMenuProfile);
+                  }}
+                  className={`${menuItemClass} items-center text-error`}
+                >
+                  <Icon name="TrashIcon" size={16} />
+                  Delete
+                </button>
+              </>
+            )}
+          </Popover>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 sm:px-5">
@@ -366,4 +423,6 @@ export default function PlanProfileMenu({
       {form && <PlanNameDialog isOpen onClose={() => setDialog(null)} {...form} />}
     </>
   );
-}
+});
+
+export default PlanProfileMenu;

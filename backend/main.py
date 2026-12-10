@@ -104,6 +104,9 @@ from modules.voice.router import router as voice_router
 # Framecraft (Video Generator), twin of frontend/fe-apis/framecraft
 from modules.framecraft.router import router as framecraft_router
 
+# Certificate Verify module, twin of frontend/fe-apis/verify
+from modules.verify.db import init_verify_db
+from modules.verify.router import router as verify_router
 # CAREER STUDIO INTEGRATION — self-contained module with its own sqlite DB
 from modules.career_studio.shared.db import init_career_db
 from modules.career_studio.resume.router import router as career_router
@@ -122,6 +125,7 @@ async def _lifespan(_app: FastAPI):
     init_db()
     init_pdf_db()
     init_lms_db()
+    init_verify_db()
     try:
         # Pick up lesson/landing HTML edited in the IDE while the server was down, and
         # write any files that are missing (see modules/ai_lms/class_folders.py).
@@ -215,6 +219,7 @@ app.include_router(research_router)
 app.include_router(lms_router)
 app.include_router(voice_router)
 app.include_router(framecraft_router)
+app.include_router(verify_router)
 
 # CAREER STUDIO INTEGRATION
 app.include_router(career_router)

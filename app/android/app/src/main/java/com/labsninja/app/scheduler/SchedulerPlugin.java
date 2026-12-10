@@ -210,7 +210,9 @@ public class SchedulerPlugin extends Plugin {
             || body.trim().isEmpty() || body.length() > 280) return null;
         long at = json.optLong("at", 0);
         if (at <= now || at - now > (test ? 60_000L : 23 * 86_400_000L)) return null;
-        return Job.practice(date, at, body, overlay, test);
+        String answer = SchedulerStore.str(json, "answer");
+        if (answer != null && answer.length() > 600) answer = answer.substring(0, 600);
+        return Job.practice(date, at, body, answer, overlay, test);
     }
 
     /** batteryStatus(): resolves { unrestricted } (true when battery optimisation is off for the app, or not a thing). */
@@ -264,6 +266,20 @@ public class SchedulerPlugin extends Plugin {
         result.put("version", 3);
         result.put("unrestricted", batteryUnrestricted());
         call.resolve(result);
+    }
+
+    /** Debug-only helper for MainActivity to trigger a Daily Practice overlay card via ADB. */
+    public static void testOverlay(Context context) {
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        Job job = Job.practice(
+            today,
+            System.currentTimeMillis(),
+            "What is the time complexity of building a heap from an unsorted array?",
+            "O(n) using bottom-up heapify — most nodes are near the leaves and only sift down a few levels.",
+            true,
+            true
+        );
+        DailyPracticeOverlay.deliver(context.getApplicationContext(), job);
     }
 
     /** clear(): cancels every alarm and forgets everything, token included (e.g. on sign-out). */

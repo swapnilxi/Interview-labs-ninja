@@ -53,6 +53,11 @@ const navigationItems: NavigationItem[] = [
     icon: 'FolderOpenIcon',
   },
   {
+    label: 'Verify',
+    path: '/verify',
+    icon: 'CheckBadgeIcon',
+  },
+  {
     label: 'Config',
     path: '/config',
     icon: 'Cog6ToothIcon',
@@ -276,6 +281,9 @@ export default function Header() {
     if (path === '/labs') return pathname !== '/labs-project' && isLabsPath(pathname);
     if (path === '/swipe-learn') {
       return pathname === '/swipe-learn' || pathname === '/swipelearn';
+    }
+    if (path === '/verify') {
+      return pathname === '/verify' || pathname.startsWith('/verify/');
     }
     return pathname === path;
   };

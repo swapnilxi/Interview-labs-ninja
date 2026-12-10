@@ -92,33 +92,63 @@ final class DailyPracticeOverlay {
             int muted = dark ? 0xFFCAC3DE : 0xFF58516B;
             int accent = dark ? 0xFFE0D4FF : 0xFF4E3297;
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(context, 20), dp(context, 12), dp(context, 20), dp(context, 18));
-            card.setBackground(background(bg, dp(context, 24)));
-            card.setElevation(dp(context, 12));
+            card.setPadding(dp(context, 20), dp(context, 14), dp(context, 20), dp(context, 18));
+            card.setBackground(borderedBackground(bg, dark ? 0xFF323759 : 0xFFDCD6FE, dp(context, 24)));
+            card.setElevation(dp(context, 14));
             card.setFilterTouchesWhenObscured(true);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) card.setAccessibilityPaneTitle(job.title);
 
             LinearLayout row = new LinearLayout(context);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView title = text(context, job.title, 15, ink, true);
-            row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView pill = text(context, "⚡ DAILY WARM-UP", 11, accent, true);
+            pill.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
+            pill.setBackground(background(dark ? 0xFF272A44 : 0xFFEDE9FE, dp(context, 999)));
+            row.addView(pill, new LinearLayout.LayoutParams(-2, -2));
+            View spacer = new View(context);
+            row.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
+            TextView timerBadge = text(context, (DISPLAY_MS / 1000) + "s", 12, muted, true);
+            timerBadge.setPadding(0, 0, dp(context, 8), 0);
+            row.addView(timerBadge, new LinearLayout.LayoutParams(-2, -2));
             TextView close = button(context, "×", muted, bg);
             close.setContentDescription("Dismiss Daily Practice");
-            row.addView(close, new LinearLayout.LayoutParams(dp(context, 48), dp(context, 48)));
+            row.addView(close, new LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)));
             card.addView(row);
 
-            TextView eyebrow = text(context, "ONE QUESTION · DAILY SESSIONS", 12, accent, true);
-            card.addView(eyebrow);
-            TextView question = text(context, job.body, 22, ink, true);
-            question.setMaxLines(4);
+            TextView question = text(context, job.body, 20, ink, true);
+            question.setMaxLines(6);
+            question.setLineSpacing(dp(context, 3), 1.0f);
             question.setEllipsize(android.text.TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(-1, -2);
-            q.topMargin = dp(context, 8);
-            q.bottomMargin = dp(context, 16);
+            q.topMargin = dp(context, 10);
+            q.bottomMargin = dp(context, 14);
             card.addView(question, q);
-            TextView practice = button(context, "Practice", Color.WHITE, 0xFF5336A0);
-            LinearLayout.LayoutParams cta = new LinearLayout.LayoutParams(-1, dp(context, 48));
-            card.addView(practice, cta);
+
+            String answerText = job.answer == null ? "" : job.answer.trim();
+            TextView answerView = null;
+            TextView toggleAnswer = null;
+            if (!answerText.isEmpty()) {
+                answerView = text(context, "💡 " + answerText, 14, ink, false);
+                answerView.setLineSpacing(dp(context, 2), 1.0f);
+                answerView.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
+                answerView.setBackground(borderedBackground(dark ? 0xFF22253A : 0xFFF3EFFE, dark ? 0xFF3E3868 : 0xFFC4B5FD, dp(context, 14)));
+                answerView.setVisibility(View.GONE);
+                LinearLayout.LayoutParams aParams = new LinearLayout.LayoutParams(-1, -2);
+                aParams.bottomMargin = dp(context, 14);
+                card.addView(answerView, aParams);
+            }
+
+            LinearLayout actions = new LinearLayout(context);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            if (answerView != null) {
+                toggleAnswer = button(context, "Reveal Answer", accent, dark ? 0xFF272A40 : 0xFFEDE9FE);
+                LinearLayout.LayoutParams tParams = new LinearLayout.LayoutParams(0, dp(context, 48), 1);
+                tParams.rightMargin = dp(context, 8);
+                actions.addView(toggleAnswer, tParams);
+            }
+            TextView practice = button(context, "Practice →", Color.WHITE, 0xFF5336A0);
+            LinearLayout.LayoutParams cta = new LinearLayout.LayoutParams(0, dp(context, 48), 1);
+            actions.addView(practice, cta);
+            card.addView(actions, new LinearLayout.LayoutParams(-1, -2));
 
             int width = Math.min(dp(context, 460), context.getResources().getDisplayMetrics().widthPixels - dp(context, 32));
             if (width <= dp(context, 200)) return false;
@@ -131,22 +161,46 @@ final class DailyPracticeOverlay {
             params.y = dp(context, 24);
             params.setTitle("LabNinja Daily Practice");
             manager.addView(card, params);
+            pulse(app, 35);
+            NotificationSoundPlayer.play(app, 3);
+            final long[] deadline = { android.os.SystemClock.elapsedRealtime() + DISPLAY_MS };
+            Runnable[] removeRef = new Runnable[1];
             Runnable watch = new Runnable() {
-                final long end = android.os.SystemClock.elapsedRealtime() + DISPLAY_MS;
                 @Override
                 public void run() {
-                    if (android.os.SystemClock.elapsedRealtime() >= end || !overlayAllowed(app)) {
-                        if (closeCurrent != null) closeCurrent.run();
-                    } else MAIN.postDelayed(this, 1000);
+                    long leftMs = deadline[0] - android.os.SystemClock.elapsedRealtime();
+                    if (leftMs <= 0 || !overlayAllowed(app)) {
+                        // Missed overlay (timed out or phone locked): keep a standard notification in the shade.
+                        SchedulerNotifier.showPractice(app, job);
+                        if (removeRef[0] != null) removeRef[0].run();
+                    } else {
+                        timerBadge.setText(Math.max(1, (int) Math.ceil(leftMs / 1000.0)) + "s");
+                        MAIN.postDelayed(this, 1000);
+                    }
                 }
             };
             Runnable remove = () -> {
                 MAIN.removeCallbacks(watch);
+                NotificationSoundPlayer.stop();
                 try { manager.removeViewImmediate(card); } catch (RuntimeException ignored) { /* already gone */ }
                 closeCurrent = null;
             };
+            removeRef[0] = remove;
             closeCurrent = remove;
             close.setOnClickListener(view -> remove.run());
+            if (toggleAnswer != null && answerView != null) {
+                final TextView ans = answerView;
+                final TextView tog = toggleAnswer;
+                tog.setOnClickListener(view -> {
+                    pulse(app, 18);
+                    boolean showing = ans.getVisibility() == View.VISIBLE;
+                    ans.setVisibility(showing ? View.GONE : View.VISIBLE);
+                    tog.setText(showing ? "Reveal Answer" : "Hide Answer");
+                    // Give the user a fresh 45s window to finish reading after toggling.
+                    deadline[0] = android.os.SystemClock.elapsedRealtime() + DISPLAY_MS;
+                    timerBadge.setText((DISPLAY_MS / 1000) + "s");
+                });
+            }
             practice.setOnClickListener(view -> {
                 try {
                     app.startActivity(new Intent(app, MainActivity.class)
@@ -166,6 +220,20 @@ final class DailyPracticeOverlay {
         }
     }
 
+    private static void pulse(Context context, long ms) {
+        try {
+            android.os.Vibrator v = context.getSystemService(android.os.Vibrator.class);
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                v.vibrate(ms);
+            }
+        } catch (RuntimeException ignored) {
+            /* haptic optional */
+        }
+    }
+
     private static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
@@ -174,6 +242,12 @@ final class DailyPracticeOverlay {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
         shape.setCornerRadius(radius);
+        return shape;
+    }
+
+    private static GradientDrawable borderedBackground(int color, int strokeColor, float radius) {
+        GradientDrawable shape = background(color, radius);
+        shape.setStroke(2, strokeColor);
         return shape;
     }
 

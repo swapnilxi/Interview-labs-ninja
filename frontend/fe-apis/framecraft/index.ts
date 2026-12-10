@@ -57,7 +57,7 @@ export async function handleFramecraft(request: Request) {
     }
   }
 
-  const enabled = !process.env.VERCEL || Boolean(process.env.DATABASE_URL);
+  const enabled = !process.env.VERCEL || Boolean((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL));
   let workspace: ReturnType<typeof accountWorkspace>;
   const getWorkspace = () => workspace ??= accountWorkspace(user.id);
   try {

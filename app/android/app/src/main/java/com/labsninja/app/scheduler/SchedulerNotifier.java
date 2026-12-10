@@ -17,9 +17,9 @@ import com.labsninja.app.R;
 /** Posts the scheduler's notifications. A tap opens MainActivity, which loads origin + href in the WebView. */
 public final class SchedulerNotifier {
 
-    private static final String CHANNEL_ID = "scheduled-jobs";
+    private static final String CHANNEL_ID = "scheduled-jobs-v2";
     private static final String CHANNEL_NAME = "Scheduled jobs";
-    static final String PRACTICE_CHANNEL = "daily-practice";
+    static final String PRACTICE_CHANNEL = "daily-practice-v2";
 
     /** Our own tag keeps these ids apart from @capacitor/local-notifications', which posts untagged. */
     private static final String NOTIFICATION_TAG = "labninja-scheduler";
@@ -38,15 +38,53 @@ public final class SchedulerNotifier {
         show(ctx, key, title, text, href, false);
     }
 
+    public static void ensureAppChannels(Context ctx) {
+        NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
+        // Pre-create all app notification channels with R.raw.notification before any JS plugin creates them
+        // with the OS default sound.
+        manager.createNotificationChannel(
+            new NotificationChannelCompat.Builder("task-reminders", NotificationManagerCompat.IMPORTANCE_MAX)
+                .setName("Task reminders")
+                .setDescription("Fires at the exact time you set on a task")
+                .setSound(NotificationSoundPlayer.soundUri(ctx), NotificationSoundPlayer.notificationAudioAttributes())
+                .setVibrationEnabled(true)
+                .setLightsEnabled(true)
+                .build()
+        );
+        manager.createNotificationChannel(
+            new NotificationChannelCompat.Builder("fcm_fallback_notification_channel", NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                .setName("Miscellaneous")
+                .setSound(NotificationSoundPlayer.soundUri(ctx), NotificationSoundPlayer.notificationAudioAttributes())
+                .setVibrationEnabled(true)
+                .build()
+        );
+        manager.createNotificationChannel(
+            new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(CHANNEL_NAME)
+                .setSound(NotificationSoundPlayer.soundUri(ctx), NotificationSoundPlayer.notificationAudioAttributes())
+                .setVibrationEnabled(true)
+                .build()
+        );
+        ensurePracticeChannel(ctx);
+    }
+
     static void showPractice(Context ctx, SchedulerStore.Job job) {
         show(ctx, job.key, job.title, job.body, job.href, true);
+        if (allowed(ctx)) NotificationSoundPlayer.play(ctx, 2);
     }
 
     static void ensurePracticeChannel(Context ctx) {
-        NotificationManagerCompat.from(ctx).createNotificationChannel(
+        NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
+        // Remove legacy channel so Android doesn't keep the old OS-default sound cached.
+        manager.deleteNotificationChannel("daily-practice");
+        manager.createNotificationChannel(
             new NotificationChannelCompat.Builder(PRACTICE_CHANNEL, NotificationManagerCompat.IMPORTANCE_HIGH)
-                .setName("Daily Practice").setDescription("One Labs Ninja interview question a day")
-                .setVibrationEnabled(true).build()
+                .setName("Daily Practice")
+                .setDescription("One Labs Ninja interview question a day")
+                // Silent at channel level: NotificationSoundPlayer plays R.raw.notification twice (2x).
+                .setSound(null, null)
+                .setVibrationEnabled(true)
+                .build()
         );
     }
 
@@ -54,10 +92,18 @@ public final class SchedulerNotifier {
         if (!allowed(ctx)) return;
         NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
         // No-op below Android 8 and when the channel exists (the user's own changes to it are kept).
-        if (practice) ensurePracticeChannel(ctx);
-        else manager.createNotificationChannel(
-            new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH).setName(CHANNEL_NAME).build()
-        );
+        if (practice) {
+            ensurePracticeChannel(ctx);
+        } else {
+            manager.deleteNotificationChannel("scheduled-jobs");
+            manager.createNotificationChannel(
+                new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
+                    .setName(CHANNEL_NAME)
+                    .setSound(NotificationSoundPlayer.soundUri(ctx), NotificationSoundPlayer.notificationAudioAttributes())
+                    .setVibrationEnabled(true)
+                    .build()
+            );
+        }
 
         int id = SchedulerStore.idFor(key);
         Intent tap = new Intent(ctx, MainActivity.class)
@@ -76,15 +122,22 @@ public final class SchedulerNotifier {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, practice ? PRACTICE_CHANNEL : CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_icon) // the monochrome bell LocalNotifications uses (smallIcon in config)
             .setColor(ACCENT)
-            .setContentTitle(title)
+            .setContentTitle(practice ? "⚡ Daily Interview Warm-Up" : title)
             .setContentText(text)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+            .setStyle(new NotificationCompat.BigTextStyle()
+                .setBigContentTitle(practice ? "⚡ Daily Interview Warm-Up" : title)
+                .setSummaryText(practice ? "Tap to think & check your answer" : "LabNinja Reminder")
+                .bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH) // heads-up below Android 8, where channels don't exist
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(contentIntent);
-        if (practice) builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .addAction(0, "Practice", contentIntent);
+        if (practice) {
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .addAction(0, "Practice →", contentIntent);
+        } else {
+            builder.setSound(NotificationSoundPlayer.soundUri(ctx));
+        }
         Notification notification = builder.build();
         try {
             manager.notify(NOTIFICATION_TAG, id, notification);

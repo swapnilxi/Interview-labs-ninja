@@ -1288,7 +1288,7 @@ export default function WeekOrganizer({
                 className={`${menuItemClass} items-center text-foreground`}
               >
                 <Icon name="SparklesIcon" size={15} className="text-muted-foreground" />
-                Auto organize
+                AI organize
               </button>
               <p
                 aria-hidden="true"
@@ -1340,6 +1340,16 @@ export default function WeekOrganizer({
         ) : (
           <div className="flex shrink-0 items-center gap-2">
             <PlanProfileMenu weekPlan={weekPlan} />
+            <button
+              type="button"
+              onClick={() => setWizardOpen(true)}
+              disabled={loading}
+              title="Answer a few questions and let AI plan your weeks"
+              className="todo-btn todo-btn-secondary h-9"
+            >
+              <Icon name="SparklesIcon" size={15} />
+              AI organize
+            </button>
             <select
               aria-label="Sprints"
               title="Group the weeks into 1- or 2-week sprints"
@@ -1355,17 +1365,6 @@ export default function WeekOrganizer({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={() => setWizardOpen(true)}
-              disabled={loading}
-              aria-label="Auto organize"
-              title="Answer a few questions and let AI plan your weeks"
-              className="todo-btn todo-btn-quiet h-9"
-            >
-              <Icon name="SparklesIcon" size={15} />
-              <span className="hidden lg:inline">Auto organize</span>
-            </button>
             <button
               type="button"
               onClick={() => addWeek()}

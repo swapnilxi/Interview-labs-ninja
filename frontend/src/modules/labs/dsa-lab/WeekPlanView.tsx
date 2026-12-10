@@ -1,16 +1,26 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
 import Icon from '@/components/ui/AppIcon';
+import Popover from '@/components/ui/Popover';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { toast } from '@/lib/ui/toast';
 import { useLabProgress, type LabProgressApi } from '@/modules/labs/common/useLabProgress';
 import { sendDsaPlanNativeTest, syncDsaPlanNotification } from '@/lib/reminders/nativeReminders';
 import AutoOrganizerWizard from './AutoOrganizerWizard';
-import PlanProfileMenu from './PlanProfileMenu';
+import PlanProfileMenu, { type PlanProfileMenuHandle } from './PlanProfileMenu';
 import AddQuestionDialog from './plan/AddQuestionDialog';
+import { Switch } from '@/modules/labs/guided/Switch';
+import { downloadPlanCsv } from './plan/exportPlanCsv';
 import type { DSATopic } from './types';
-import { DifficultyTag, LcTag } from './ui';
+import { difficultyDotClass, menuItemClass, menuPopoverClass, menuSeparatorClass } from './ui';
 import { useSettledSelect } from './useSettledSelect';
 import type { WeekPlanApi } from './useWeekPlan';
 import {
@@ -51,13 +61,12 @@ export type OrganizeTrigger = 'header' | 'toolbar';
  */
 const WEEK_SCROLL_MARGIN = 'scroll-mt-[7.5rem] md:scroll-mt-[4.5rem]';
 
-/** Content-pane widths (px) at which the sticky toolbar sheds its button labels, then its plan menu. */
+/** Content-pane width (px) below which the sticky toolbar's buttons drop their labels. */
 const TOOLBAR_LABELS_MIN = 760;
-const TOOLBAR_MENU_MIN = 560;
 const CHECKLIST_FILTERS = { all: 'All', remaining: 'To do', done: 'Done' } as const;
 type ChecklistFilter = keyof typeof CHECKLIST_FILTERS;
 
-/** "Week 3 (5/7)" options for every week (a full week can't be picked unless it is the question's own), then "Not in a week". */
+/** A small pill picker on each question: "Week 3 · 5/7" for every week (a full one can't be picked unless it is the question's own), then "Not in a week". */
 function WeekSelect({
   topic,
   week,
@@ -76,15 +85,16 @@ function WeekSelect({
   return (
     <select
       aria-label={`Week for ${topic.name}`}
+      title="Move to another week"
       {...select}
-      className="todo-input todo-input-quiet min-h-[44px] w-auto min-w-0 max-w-full cursor-pointer px-2 text-xs"
+      className="todo-focus h-9 w-auto min-w-0 max-w-[6.5rem] cursor-pointer appearance-auto sm:max-w-[7.5rem] rounded-full border-0 py-0 pl-2.5 pr-1.5 text-xs font-medium tabular-nums text-muted-foreground transition-colors mix-bg-foreground/[0.05] hover:mix-bg-foreground/[0.09] hover:text-foreground sm:h-8"
     >
       {counts.map((count, i) => {
         const w = i + 1;
         const full = w !== week && count >= WEEK_CAP;
         return (
           <option key={w} value={w} disabled={full}>
-            {`Week ${w} (${count}/${WEEK_CAP})${full ? ' · full' : ''}`}
+            {`Week ${w}${full ? ' (full)' : ''}`}
           </option>
         );
       })}
@@ -93,7 +103,11 @@ function WeekSelect({
   );
 }
 
-/** One question: name (opens it), pattern and LeetCode number, scheduled date, skip button, difficulty, done mark and the week select. */
+/**
+ * One question, laid out like an iOS list row: a round tick, the name (opens it), one quiet line of details (difficulty
+ * dot, pattern, LeetCode number, scheduled day) and the week picker at the end. "Skip day" shows on today's question,
+ * and on any other dated row while it is hovered or focused.
+ */
 function QuestionRow({
   topic,
   week,
@@ -119,10 +133,11 @@ function QuestionRow({
   const pending = progress?.isPending(topic.id) ?? false;
   const saveError = progress?.errorFor(topic.id);
   const isToday = !!scheduledDate && scheduledDate === todayKey;
+  const lc = lcNumber(topic.brief);
   return (
-    <li className="todo-row flex min-w-0 items-start gap-2 px-2 py-2.5">
+    <li className="group flex min-w-0 items-start gap-1 rounded-lg py-1.5 pl-1 pr-2 transition-colors hover:mix-bg-foreground/[0.03]">
       {progress && (
-        <label className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:mix-bg-foreground/[0.06] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+        <label className="relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
           <input
             type="checkbox"
             aria-label={`Complete ${topic.name}`}
@@ -132,57 +147,74 @@ function QuestionRow({
             onChange={() => void progress.toggle(topic.id)}
             className="peer sr-only"
           />
-          <span aria-hidden="true" className="flex h-[1.5rem] w-[1.5rem] items-center justify-center rounded-full border-2 border-muted-foreground text-transparent transition-colors peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-disabled:opacity-50">
-            <Icon name="CheckIcon" size={14} />
+          <span
+            aria-hidden="true"
+            className="flex h-[1.375rem] w-[1.375rem] items-center justify-center rounded-full border-[1.5px] mix-border-foreground/[0.35] text-transparent transition-[background-color,border-color,transform] duration-200 group-hover:mix-border-foreground/[0.55] peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground peer-active:scale-90 peer-disabled:opacity-50 motion-reduce:transition-none"
+          >
+            <Icon name="CheckIcon" size={13} />
           </span>
         </label>
       )}
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1.5">
-          <div className="min-w-0 flex-1 basis-[12rem] pt-1">
+      <div className={`min-w-0 flex-1 py-1.5 ${progress ? '' : 'pl-2'}`}>
+        <button
+          type="button"
+          onClick={() => onOpen(topic.id)}
+          className={`todo-focus dsa-heading block max-w-full rounded text-left text-[0.9375rem] font-medium leading-snug transition-colors hover:lab-ink [overflow-wrap:anywhere] ${
+            checked ? 'text-muted-foreground line-through decoration-1' : 'text-foreground'
+          }`}
+        >
+          {topic.name}
+        </button>
+        <p className="mt-0.5 break-words text-[13px] leading-snug text-muted-foreground">
+          {topic.category}
+        </p>
+        <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs leading-snug text-muted-foreground">
+          {topic.difficulty && (
+            <span className="inline-flex items-center gap-1">
+              <span
+                aria-hidden
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${difficultyDotClass(topic.difficulty)}`}
+              />
+              {topic.difficulty}
+            </span>
+          )}
+          {lc !== null && (
+            <span className="tabular-nums">
+              <span className="sr-only">LeetCode </span>#{lc}
+            </span>
+          )}
+          {scheduledDate && (
+            <span
+              title={`Scheduled for ${scheduledDate}`}
+              className={`inline-flex items-center gap-1 tabular-nums ${isToday ? 'font-semibold lab-ink' : ''}`}
+            >
+              <Icon name="CalendarIcon" size={12} aria-hidden />
+              {formatDateLabel(scheduledDate, todayKey)}
+            </span>
+          )}
+          {scheduledDate && onSkipDay && (
             <button
               type="button"
-              onClick={() => onOpen(topic.id)}
-              className="todo-focus dsa-heading block max-w-full rounded text-left text-sm font-medium leading-snug text-foreground transition-colors hover:lab-ink [overflow-wrap:anywhere]"
+              onClick={() => onSkipDay(scheduledDate)}
+              title={`Skip ${formatDateShort(scheduledDate)} and move the remaining days 1 day later`}
+              className={`todo-focus -my-1 rounded px-1 py-1 font-medium lab-ink transition-opacity hover:underline ${
+                isToday
+                  ? ''
+                  : 'max-sm:hidden sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+              }`}
             >
-              {topic.name}
+              Skip day
             </button>
-            <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] font-medium leading-snug mix-text-foreground/[0.74]">
-              <span className="break-words">{topic.category}</span>
-              {lcNumber(topic.brief) !== null && <span aria-hidden="true">·</span>}
-              <LcTag brief={topic.brief} className="flex-shrink-0" />
-            </p>
-          </div>
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-            {scheduledDate && (
-              <span
-                title={`Scheduled for ${scheduledDate}`}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${
-                  isToday ? 'lab-tint lab-ink' : 'mix-bg-foreground/[0.06] text-muted-foreground'
-                }`}
-              >
-                {formatDateLabel(scheduledDate, todayKey)}
-              </span>
-            )}
-            {scheduledDate && onSkipDay && (
-              <button
-                type="button"
-                onClick={() => onSkipDay(scheduledDate)}
-                title={`Skip ${formatDateShort(scheduledDate)} and push remaining dates 1 day ahead`}
-                className="todo-focus min-h-[44px] rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:mix-bg-foreground/[0.06] hover:text-foreground"
-              >
-                Skip +1d
-              </button>
-            )}
-            <DifficultyTag difficulty={topic.difficulty} />
-            <WeekSelect topic={topic} week={week} counts={counts} onMove={onMove} />
-          </div>
-        </div>
+          )}
+        </p>
         {saveError && (
           <p role="alert" className="mt-1 break-words text-xs text-error">
             {saveError}
           </p>
         )}
+      </div>
+      <div className="shrink-0 pt-1.5 sm:pt-2">
+        <WeekSelect topic={topic} week={week} counts={counts} onMove={onMove} />
       </div>
     </li>
   );
@@ -232,55 +264,118 @@ function JumpSelect({
   );
 }
 
-/** The plan's controls: profile menu, Jump to week, Organize and AI organize. `compact` is the sticky toolbar's version. */
+/**
+ * The plan's controls: Organize and AI organize side by side, and a More menu (New plan, Your plans, Export CSV).
+ * `compact` is the sticky toolbar's version: Jump to week first, and icon-only buttons when the pane is narrow.
+ */
 function PlanActions({
   weekPlan,
   counts,
   compact = false,
-  hidden = false,
   paneWidth = 0,
   onJump,
   onOrganize,
   onAIOrganize,
+  onExport,
+  onNewPlan,
+  onOpenPlans,
 }: {
   weekPlan: WeekPlanApi;
   counts: number[];
   compact?: boolean;
-  /** The sticky toolbar is out of sight: its plan menu must not stay open over the header. */
-  hidden?: boolean;
-  /** Width of the lab's content pane (0 = not measured yet). The compact toolbar sheds labels, then the plan menu, to fit it. */
+  /** Width of the lab's content pane (0 = not measured yet). The compact toolbar sheds its labels to fit it. */
   paneWidth?: number;
   onJump: (week: number) => void;
   onOrganize: (trigger: OrganizeTrigger) => void;
   onAIOrganize: () => void;
+  onExport: () => void;
+  onNewPlan: () => void;
+  onOpenPlans: () => void;
 }) {
   const { weeks, sprintWeeks } = weekPlan.plan;
-  // The compact toolbar never wraps, so it must fit the pane: below TOOLBAR_LABELS_MIN the buttons are icon-only, below
-  // TOOLBAR_MENU_MIN the plan menu goes too (the header above still has it).
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreBtn = useRef<HTMLButtonElement>(null);
   const iconOnly = compact && paneWidth > 0 && paneWidth < TOOLBAR_LABELS_MIN;
-  const showMenu = !compact || paneWidth === 0 || paneWidth >= TOOLBAR_MENU_MIN;
+  const editable = weekPlan.loaded && !weekPlan.loadError && !weekPlan.switching;
+  const run = (fn: () => void) => {
+    setMoreOpen(false);
+    requestAnimationFrame(fn);
+  };
+  const height = compact ? 'h-9' : 'min-h-[44px]';
   return (
-    <div className={`flex items-center gap-2 ${compact ? 'ml-auto flex-shrink-0' : 'flex-wrap'}`}>
-      <div className={showMenu ? 'flex flex-wrap items-center gap-2' : 'hidden'}>
-        <PlanProfileMenu weekPlan={weekPlan} compact suspended={hidden} showNewButton={!compact} />
-      </div>
+    <div className={`flex min-w-0 items-center gap-2 ${compact ? 'ml-auto shrink-0' : ''}`}>
       {compact && <JumpSelect weeks={weeks} sprint={sprintWeeks} counts={counts} onJump={onJump} />}
-      <div className={`flex min-w-0 items-center gap-2 ${compact ? 'shrink-0' : 'flex-wrap'}`}>
+      <button
+        type="button"
+        onClick={() => onOrganize(compact ? 'toolbar' : 'header')}
+        data-organize-trigger={compact ? 'toolbar' : 'header'}
+        className={`todo-btn todo-btn-secondary ${height} ${compact ? '' : 'flex-1 sm:flex-none'}`}
+        title="Drag questions between weeks, add and reorder weeks"
+        aria-label={iconOnly ? 'Organize' : undefined}
+      >
+        <Icon name="ViewColumnsIcon" size={15} />
+        {!iconOnly && <span>Organize</span>}
+      </button>
+      <button
+        type="button"
+        onClick={onAIOrganize}
+        className={`todo-btn todo-btn-secondary ${height} ${compact ? '' : 'flex-1 sm:flex-none'}`}
+        title="Answer a few questions and let AI plan your weeks"
+        aria-label={iconOnly ? 'AI organize' : undefined}
+      >
+        <Icon name="SparklesIcon" size={15} className="lab-ink" />
+        {!iconOnly && <span>AI organize</span>}
+      </button>
+      <button
+        ref={moreBtn}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={moreOpen}
+        aria-label="More plan actions"
+        title="More"
+        onClick={() => setMoreOpen((o) => !o)}
+        className={`todo-btn todo-btn-quiet ${compact ? 'h-9 w-9' : 'h-11 w-11'} shrink-0 rounded-full px-0`}
+      >
+        <Icon name="EllipsisHorizontalIcon" size={18} />
+      </button>
+      <Popover
+        open={moreOpen}
+        anchorRef={moreBtn}
+        onClose={() => setMoreOpen(false)}
+        role="menu"
+        label="Plan actions"
+        className={`${menuPopoverClass} min-w-[13.5rem]`}
+      >
         <button
           type="button"
-          onClick={() => onOrganize(compact ? 'toolbar' : 'header')}
-          data-organize-trigger={compact ? 'toolbar' : 'header'}
-          className="todo-btn todo-btn-secondary min-h-[44px]"
-          title="Open the week organizer: drag questions between weeks, add and reorder weeks"
+          role="menuitem"
+          disabled={!editable}
+          onClick={() => run(onNewPlan)}
+          className={`${menuItemClass} items-center text-foreground`}
         >
-          <Icon name="ViewColumnsIcon" size={14} />
-          <span className={compact && iconOnly ? 'sr-only' : undefined}>Organize</span>
+          <Icon name="PlusIcon" size={16} className="text-muted-foreground" />
+          New plan
         </button>
-        <button type="button" onClick={onAIOrganize} className="todo-btn todo-btn-secondary min-h-[44px]" title="AI organize">
-          <Icon name="SparklesIcon" size={16} />
-          <span className={compact && iconOnly ? 'sr-only' : undefined}>AI organize</span>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => run(onOpenPlans)}
+          className={`${menuItemClass} items-center text-foreground`}
+        >
+          <Icon name="RectangleStackIcon" size={16} className="text-muted-foreground" />
+          Your plans
         </button>
-      </div>
+        <div role="separator" className={menuSeparatorClass} />
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => run(onExport)}
+          className={`${menuItemClass} items-center text-foreground`}
+        >
+          <Icon name="ArrowDownTrayIcon" size={16} className="text-muted-foreground" />
+          Export as CSV
+        </button>
+      </Popover>
     </div>
   );
 }
@@ -347,49 +442,55 @@ function WeekCard({
       data-week-list
       tabIndex={-1}
       aria-labelledby={`week-${week}-title`}
-      className={`flex flex-col rounded-lg border outline-none mix-bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring ${WEEK_SCROLL_MARGIN}`}
+      className={`lab-edge flex flex-col rounded-2xl bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring ${WEEK_SCROLL_MARGIN}`}
     >
-      <header className="px-4 pb-3 pt-3.5">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <h4 id={`week-${week}-title`} className="flex-shrink-0 text-sm font-semibold lab-ink">
-            Week {week}
+      <header className="px-4 pb-2 pt-4">
+        <div className="flex min-w-0 items-baseline justify-between gap-3">
+          <h4 id={`week-${week}-title`} className="flex min-w-0 items-baseline gap-2">
+            <span className="shrink-0 text-base font-semibold text-foreground">Week {week}</span>
+            {rangeLabel && (
+              <span className="text-[13px] font-normal tabular-nums text-muted-foreground">
+                {rangeLabel}
+              </span>
+            )}
           </h4>
-          {rangeLabel && (
-            <span className="flex-shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
-              {rangeLabel}
-            </span>
-          )}
-          {/* The week's focus is a name: it wraps instead of ending in an ellipsis. */}
           <span
-            data-week-focus
-            className="min-w-0 flex-1 basis-[6rem] break-words text-[13px] font-medium leading-snug mix-text-foreground/[0.74]"
-            title={focus || undefined}
-          >
-            {focus}
-          </span>
-          <span
-            className={`flex-shrink-0 text-xs font-semibold tabular-nums ${full ? 'text-foreground' : 'text-muted-foreground'}`}
+            title={`${count} of ${WEEK_CAP} slots used`}
+            className={`shrink-0 text-xs font-medium tabular-nums ${full ? 'text-foreground' : 'text-muted-foreground'}`}
           >
             {count}/{WEEK_CAP}
             {full && <span className="sr-only"> (full)</span>}
           </span>
         </div>
-        <div className="mt-2 flex items-center gap-3">
-          <div
-            aria-hidden="true"
-            className="h-1.5 flex-1 overflow-hidden rounded-full mix-bg-foreground/10"
+        {/* The week's focus is a name: it wraps instead of ending in an ellipsis. */}
+        {focus && (
+          <p
+            data-week-focus
+            className="mt-0.5 break-words text-[13px] leading-snug text-muted-foreground"
           >
+            {focus}
+          </p>
+        )}
+        {questions.length > 0 && (
+          <div className="mt-3 flex items-center gap-3">
             <div
-              className="h-full rounded-full bg-primary transition-all duration-500 motion-reduce:transition-none"
-              style={{ width: `${Math.min(100, (count / WEEK_CAP) * 100)}%` }}
-            />
-          </div>
-          {questions.length > 0 && (
-            <span className="flex-shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
-              {doneCount}/{questions.length} complete
+              role="progressbar"
+              aria-label={`Week ${week}: ${doneCount} of ${questions.length} done`}
+              aria-valuemin={0}
+              aria-valuemax={questions.length}
+              aria-valuenow={doneCount}
+              className="h-1 flex-1 overflow-hidden rounded-full mix-bg-foreground/[0.08]"
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-500 motion-reduce:transition-none"
+                style={{ width: `${(doneCount / questions.length) * 100}%` }}
+              />
+            </div>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+              {doneCount} of {questions.length} done
             </span>
-          )}
-        </div>
+          </div>
+        )}
       </header>
 
       {questions.length === 0 ? (
@@ -423,7 +524,7 @@ function WeekCard({
             : 'All questions in this week are complete.'}
         </p>
       ) : (
-        <ul className="px-1.5 pb-1.5">
+        <ul className="px-1.5 pb-1">
           {visibleQuestions.map((t) => (
             <QuestionRow
               key={t.id}
@@ -441,16 +542,19 @@ function WeekCard({
         </ul>
       )}
       {!full && (
-        <div className="px-4 pb-3">
+        <div className="mt-auto border-t px-2 py-1">
           <button
             type="button"
             disabled={!canEdit}
             onClick={() => onAdd(week)}
             aria-label={`Add questions to Week ${week}`}
-            className="todo-btn todo-btn-quiet min-h-[44px]"
+            className="todo-focus flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2.5 text-sm font-medium lab-ink transition-colors hover:mix-bg-foreground/[0.04] disabled:opacity-50"
           >
-            <Icon name="PlusIcon" size={14} />
+            <Icon name="PlusIcon" size={16} />
             Add questions
+            <span className="ml-auto text-xs font-normal tabular-nums text-muted-foreground">
+              {WEEK_CAP - count} {WEEK_CAP - count === 1 ? 'slot' : 'slots'} left
+            </span>
           </button>
         </div>
       )}
@@ -589,7 +693,9 @@ export default function WeekPlanView({
   const plannedIds = lists.flat().map((t) => t.id);
   const doneTotal = progress.countDone(plannedIds);
   const progressReady = progress.loaded && !progress.loadFailed;
-  const completionPercent = plannedIds.length ? Math.min(100, Math.round(doneTotal / plannedIds.length * 100)) : 0;
+  const completionPercent = plannedIds.length
+    ? Math.min(100, Math.round((doneTotal / plannedIds.length) * 100))
+    : 0;
   const pool = weekPlan.queue.map((id) => byId.get(id)).filter((t): t is DSATopic => !!t);
   const poolGroups = patternGroups(pool);
   const planName =
@@ -635,6 +741,27 @@ export default function WeekPlanView({
     update({ organize: 1 });
   };
   const openWizard = () => setWizardOpen(true);
+  const plansRef = useRef<PlanProfileMenuHandle>(null);
+  const exportCsv = () => {
+    if (!plannedIds.length && !pool.length) {
+      toast.info('This plan has no questions to export yet.');
+      return;
+    }
+    downloadPlanCsv({
+      planName,
+      weeks: lists,
+      // The focus each week card shows: its own label, or the patterns it covers.
+      labels: Object.fromEntries(
+        lists.map((list, i) => [
+          String(i + 1),
+          plan.labels[String(i + 1)] || weekTheme(list.map((q) => q.category)),
+        ])
+      ),
+      unplanned: pool,
+      dates: questionDates,
+      isDone: progressReady ? (id) => progress.isDone(id) : null,
+    });
+  };
 
   const jumpTo = (w: number) => {
     const el = document.getElementById(`week-${w}`);
@@ -701,6 +828,9 @@ export default function WeekPlanView({
     onJump: jumpTo,
     onOrganize: openOrganizer,
     onAIOrganize: openWizard,
+    onExport: exportCsv,
+    onNewPlan: () => plansRef.current?.newPlan(),
+    onOpenPlans: () => plansRef.current?.openPlans(),
   };
 
   return (
@@ -715,174 +845,251 @@ export default function WeekPlanView({
           }`}
         >
           <div className="flex items-center gap-2 px-5 py-2 sm:px-8">
-            <p
-              title={`My Plan · ${planName}`}
-              className={`min-w-0 flex-1 truncate text-[13px] font-medium mix-text-foreground/[0.74] ${paneWidth > 0 && paneWidth < TOOLBAR_MENU_MIN ? 'hidden' : ''}`}
+            <button
+              type="button"
+              onClick={() => plansRef.current?.openPlans()}
+              title={`Your plans · ${planName}`}
+              className={`todo-focus min-w-0 flex-1 truncate rounded text-left text-sm font-semibold text-foreground ${paneWidth > 0 && paneWidth < 480 ? 'hidden' : ''}`}
             >
-              <span className="font-semibold text-foreground">My Plan</span> · {planName}
-            </p>
-            <PlanActions {...actions} compact hidden={!barShown} paneWidth={paneWidth} />
+              {planName}
+            </button>
+            <PlanActions {...actions} compact paneWidth={paneWidth} />
           </div>
         </div>
       </div>
 
-      {/* Plan overview, checklist navigation and optional schedule settings. */}
-      <header
-        ref={headerRef}
-        className="rounded-xl border border-border bg-card p-4 sm:p-[1.5rem]"
-      >
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-          <div className="min-w-0 flex-1 basis-[15rem]">
-            <div className="flex flex-wrap items-baseline gap-x-2.5">
-              <h2 className="text-lg font-semibold leading-snug tracking-tight text-foreground">
-                My Plan
-              </h2>
-              <span role="status" className="text-xs font-medium text-muted-foreground">
-                {weekPlan.switching ? 'Updating plans…' : weekPlan.saving ? 'Saving changes…' : ''}
-              </span>
-            </div>
-            <p className="mt-1 break-words text-xl font-semibold tracking-tight text-foreground">
-              {!weekPlan.loaded
-                ? 'Loading your plan…'
-                : weekPlan.loadError && !weekPlan.activeProfile
-                  ? 'Suggested plan preview'
-                  : planName}
-            </p>
+      <PlanProfileMenu ref={plansRef} weekPlan={weekPlan} hideTrigger />
+
+      {/* Plan overview: the plan's name (opens Your plans), its actions, progress, the checklist filter and the schedule. */}
+      <header ref={headerRef} className="lab-edge rounded-2xl bg-card p-4 sm:p-[1.5rem]">
+        <p className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
+          My Plan
+          <span role="status" className="text-xs">
+            {weekPlan.switching ? 'Updating plans…' : weekPlan.saving ? 'Saving…' : ''}
+          </span>
+        </p>
+        <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-[14rem]">
+            <h2 className="text-2xl font-semibold leading-tight tracking-tight text-foreground">
+              {!weekPlan.loaded ? (
+                'Loading your plan…'
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => plansRef.current?.openPlans()}
+                  aria-haspopup="dialog"
+                  title="Switch, rename or create plans"
+                  className="todo-focus group inline-flex max-w-full items-center gap-1.5 rounded-md text-left"
+                >
+                  <span className="break-words [overflow-wrap:anywhere]">
+                    {weekPlan.loadError && !weekPlan.activeProfile
+                      ? 'Suggested plan preview'
+                      : planName}
+                  </span>
+                  <Icon
+                    name="ChevronUpDownIcon"
+                    size={18}
+                    className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                  />
+                </button>
+              )}
+            </h2>
             {weekPlan.loaded && (
-              <p className="mt-0.5 text-sm text-muted-foreground">
-                {plan.weeks} {plan.weeks === 1 ? 'week' : 'weeks'}
+              <p className="mt-1 text-sm text-muted-foreground">
+                {plan.weeks} {plan.weeks === 1 ? 'week' : 'weeks'} · {plannedIds.length}{' '}
+                {plannedIds.length === 1 ? 'question' : 'questions'}
                 {plan.sprintWeeks ? ` · ${plan.sprintWeeks}-week sprints` : ''}
               </p>
             )}
-            {weekPlan.hiddenCount > 0 && (
-              <p className="mt-0.5 text-[13px] font-medium mix-text-foreground/[0.74]">
-                {weekPlan.hiddenCount} saved{' '}
-                {weekPlan.hiddenCount === 1 ? 'question is' : 'questions are'} not in the
-                lab&rsquo;s question list right now. They stay in your plan and still count toward
-                each week&rsquo;s limit of {WEEK_CAP}.
-              </p>
-            )}
           </div>
-          <PlanActions {...actions} />
+          <div className="flex w-full sm:w-auto">
+            <PlanActions {...actions} />
+          </div>
         </div>
+        {weekPlan.hiddenCount > 0 && (
+          <p className="mt-2 text-[13px] text-muted-foreground">
+            {weekPlan.hiddenCount} saved{' '}
+            {weekPlan.hiddenCount === 1 ? 'question is' : 'questions are'} not in the lab&rsquo;s
+            question list right now. They stay in your plan and still count toward each week&rsquo;s
+            limit of {WEEK_CAP}.
+          </p>
+        )}
 
-        <div className="mt-5 rounded-xl border border-border p-3.5 sm:p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">Your progress</p>
-              <p className="mt-1 text-sm text-foreground">
-                {progressReady ? (
-                  <><span className="text-2xl font-semibold tabular-nums">{doneTotal}</span> of {plannedIds.length} questions complete</>
-                ) : progress.loadFailed ? 'Progress unavailable' : 'Loading checklist progress…'}
-              </p>
-            </div>
-            {progressReady && <span className="shrink-0 text-lg font-semibold tabular-nums lab-ink">{completionPercent}%</span>}
+        {/* Progress: one line and one bar. Completion is shared by all your DSA plans. */}
+        <div className="mt-5" title="Completion is shared by all your DSA plans">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <p className="text-muted-foreground">
+              {progressReady ? (
+                <>
+                  <span className="font-semibold tabular-nums text-foreground">{doneTotal}</span> of{' '}
+                  <span className="tabular-nums">{plannedIds.length}</span> done
+                </>
+              ) : progress.loadFailed ? (
+                'Progress unavailable'
+              ) : (
+                'Loading progress…'
+              )}
+            </p>
+            {progressReady && (
+              <span className="font-semibold tabular-nums lab-ink">{completionPercent}%</span>
+            )}
             {progress.loadFailed && (
-              <button type="button" onClick={progress.retry} className="todo-btn todo-btn-secondary min-h-[44px]">
-                Retry progress
+              <button
+                type="button"
+                onClick={progress.retry}
+                className="todo-focus rounded text-sm font-semibold lab-ink hover:underline"
+              >
+                Retry
               </button>
             )}
           </div>
-          {progressReady && (
-            <div role="progressbar" aria-label="Questions complete" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completionPercent} className="mt-3 h-2 overflow-hidden rounded-full mix-bg-foreground/[0.08]">
-              <div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${completionPercent}%` }} />
-            </div>
-          )}
-          <p className="mt-2 text-xs text-muted-foreground">Completion syncs across your DSA plans.</p>
+          <div
+            role="progressbar"
+            aria-label="Questions done"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressReady ? completionPercent : 0}
+            className="mt-2 h-1.5 overflow-hidden rounded-full mix-bg-foreground/[0.08]"
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-500 motion-reduce:transition-none"
+              style={{ width: `${progressReady ? completionPercent : 0}%` }}
+            />
+          </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div role="group" aria-label="Filter checklist" className="todo-segmented todo-segmented-quiet flex w-full sm:w-auto">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="Show"
+            className="todo-segmented todo-segmented-quiet flex w-full sm:w-auto"
+          >
             {(Object.keys(CHECKLIST_FILTERS) as ChecklistFilter[]).map((value) => (
-              <button key={value} type="button" aria-pressed={visibleFilter === value} disabled={!progressReady} onClick={() => setFilter(value)} className="todo-segment min-h-[44px] flex-1 whitespace-nowrap">
+              <button
+                key={value}
+                type="button"
+                aria-pressed={visibleFilter === value}
+                disabled={!progressReady}
+                onClick={() => setFilter(value)}
+                className="todo-segment min-h-[44px] flex-1 whitespace-nowrap sm:min-h-[36px] sm:px-[1rem]"
+              >
                 {CHECKLIST_FILTERS[value]}
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <JumpSelect weeks={plan.weeks} sprint={plan.sprintWeeks} counts={counts} onJump={jumpTo} />
-          </div>
+          <JumpSelect
+            weeks={plan.weeks}
+            sprint={plan.sprintWeeks}
+            counts={counts}
+            onJump={jumpTo}
+          />
         </div>
 
-        <div className="mt-3 border-t pt-2">
+        {/* Schedule & reminders: an inset grouped list, closed until asked for. */}
+        <div className="mt-4 border-t pt-1">
           <button
             type="button"
             aria-expanded={toolsOpen}
             aria-controls="my-plan-tools"
             onClick={() => setToolsOpen((value) => !value)}
-            className="todo-btn todo-btn-quiet flex min-h-[44px] w-full justify-between"
+            className="todo-focus -mx-1 flex min-h-[44px] w-[calc(100%+0.5rem)] items-center justify-between gap-2 rounded-lg px-1 text-sm font-medium text-foreground"
           >
-            <span className="flex items-center gap-2"><Icon name="BellAlertIcon" size={16} /> Schedule &amp; reminders</span>
-            <Icon name={toolsOpen ? 'ChevronUpIcon' : 'ChevronDownIcon'} size={16} />
+            <span className="flex items-center gap-2">
+              <Icon name="CalendarDaysIcon" size={17} className="text-muted-foreground" />
+              Schedule &amp; reminders
+            </span>
+            <span className="flex items-center gap-1.5 text-[13px] font-normal text-muted-foreground">
+              <span className="hidden sm:inline">
+                {schedule.notifyEnabled ? `Reminder at ${schedule.notifyTime}` : 'No reminder'}
+              </span>
+              <Icon
+                name="ChevronDownIcon"
+                size={16}
+                className={`transition-transform motion-reduce:transition-none ${toolsOpen ? 'rotate-180' : ''}`}
+              />
+            </span>
           </button>
-          <div id="my-plan-tools" hidden={!toolsOpen}>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Settings apply on this device only.
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-              <label className="flex items-center gap-2 font-medium text-muted-foreground">
-                <span>Start date</span>
+          <div id="my-plan-tools" hidden={!toolsOpen} className="pb-1 pt-2">
+            <div className="divide-y overflow-hidden rounded-xl mix-bg-foreground/[0.035]">
+              <label className="flex min-h-[48px] items-center justify-between gap-3 px-3.5 py-1.5 text-sm">
+                <span className="font-medium text-foreground">Start date</span>
                 <input
                   type="date"
                   value={schedule.startDate}
                   onChange={(e) => {
                     if (e.target.value) updateSchedule({ ...schedule, startDate: e.target.value });
                   }}
-                  className="todo-input todo-input-quiet min-h-[44px] w-auto max-w-full px-2 text-sm text-foreground"
+                  className="todo-input todo-input-quiet h-9 w-auto max-w-full px-2 text-sm text-foreground"
                 />
               </label>
-              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 font-medium text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={schedule.notifyEnabled}
-                  onChange={(e) => updateSchedule({ ...schedule, notifyEnabled: e.target.checked })}
-                  className="h-5 w-5 rounded-full border-border accent-primary"
-                />
-                <span>Daily reminder</span>
-              </label>
-              {schedule.notifyEnabled && (
-                <input
-                  type="time"
-                  aria-label="Daily reminder time"
-                  value={schedule.notifyTime}
-                  onChange={(e) => {
-                    if (e.target.value) updateSchedule({ ...schedule, notifyTime: e.target.value });
-                  }}
-                  className="todo-input todo-input-quiet min-h-[44px] w-auto max-w-full px-2 text-sm text-foreground"
-                />
-              )}
-              <button
-                type="button"
-                onClick={handleTestNotification}
-                className="todo-btn todo-btn-quiet min-h-[44px] px-2.5 text-xs"
-                title="Preview today's reminder notification with Do today / Skip (+1 day)"
-              >
-                <Icon name="BellAlertIcon" size={13} />
-                Test notification
-              </button>
-              {schedule.skippedDates.length > 0 && (
-                <span className="ml-auto flex items-center gap-2 text-muted-foreground">
-                  <span className="tabular-nums">
-                    {schedule.skippedDates.length}{' '}
-                    {schedule.skippedDates.length === 1 ? 'day' : 'days'} skipped
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => updateSchedule({ ...schedule, skippedDates: [] })}
-                    className="todo-focus rounded font-semibold lab-ink hover:underline"
-                  >
-                    Reset
-                  </button>
+              <div className="flex min-h-[48px] items-center justify-between gap-3 px-3.5 py-1.5 text-sm">
+                <span id="dsa-reminder-label" className="font-medium text-foreground">
+                  Daily reminder
                 </span>
-              )}
+                <span
+                  className="flex items-center gap-2"
+                  style={{ '--gp-accent': 'var(--color-primary)' } as CSSProperties}
+                >
+                  {schedule.notifyEnabled && (
+                    <input
+                      type="time"
+                      aria-label="Daily reminder time"
+                      value={schedule.notifyTime}
+                      onChange={(e) => {
+                        if (e.target.value)
+                          updateSchedule({ ...schedule, notifyTime: e.target.value });
+                      }}
+                      className="todo-input todo-input-quiet h-9 w-auto px-2 text-sm text-foreground"
+                    />
+                  )}
+                  <Switch
+                    checked={schedule.notifyEnabled}
+                    onChange={(next) => updateSchedule({ ...schedule, notifyEnabled: next })}
+                    label="Daily reminder"
+                  />
+                </span>
+              </div>
+              <div className="flex min-h-[48px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3.5 py-1.5 text-sm">
+                <button
+                  type="button"
+                  onClick={handleTestNotification}
+                  className="todo-focus rounded font-medium lab-ink hover:underline"
+                  title="Preview today's reminder with Do today / Skip (+1 day)"
+                >
+                  Send a test reminder
+                </button>
+                {schedule.skippedDates.length > 0 && (
+                  <span className="flex items-center gap-2 text-muted-foreground">
+                    <span className="tabular-nums">
+                      {schedule.skippedDates.length}{' '}
+                      {schedule.skippedDates.length === 1 ? 'day' : 'days'} skipped
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateSchedule({ ...schedule, skippedDates: [] })}
+                      className="todo-focus rounded font-semibold lab-ink hover:underline"
+                    >
+                      Reset
+                    </button>
+                  </span>
+                )}
+              </div>
             </div>
+            <p className="mt-2 px-1 text-xs text-muted-foreground">
+              These settings apply on this device only.
+            </p>
           </div>
         </div>
       </header>
 
       {weekPlan.temporaryStorage && (
-        <div role="status" className="mt-4 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
-          <strong>Temporary SQLite storage.</strong> Plans can be edited using this server’s SQLite copy. Cloud sync is pending or unavailable; a Vercel restart or another instance may not have these changes.
+        <div
+          role="status"
+          className="mt-4 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground"
+        >
+          <strong>Temporary SQLite storage.</strong> Plans can be edited using this server’s SQLite
+          copy. Cloud sync is pending or unavailable; a Vercel restart or another instance may not
+          have these changes.
         </div>
       )}
 
@@ -963,7 +1170,7 @@ export default function WeekPlanView({
                   </div>
                 </div>
                 {/* Columns follow the pane's width (the sidebars take a varying share of the window): two side by side when they fit. */}
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] gap-[1.25rem]">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(26rem,100%),1fr))] gap-[1.25rem]">
                   {blockList.map((w) => (
                     <WeekCard
                       key={w}
@@ -1008,7 +1215,7 @@ export default function WeekPlanView({
               data-week-list
               tabIndex={-1}
               aria-labelledby="week-pool-title"
-              className="rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="lab-edge rounded-2xl bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <h3 id="week-pool-title">
                 <button
@@ -1016,7 +1223,7 @@ export default function WeekPlanView({
                   onClick={() => setPoolOpen((o) => !o)}
                   aria-expanded={poolOpen}
                   aria-controls="week-pool"
-                  className="todo-focus flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg px-4 py-3.5 text-left transition-smooth hover:mix-bg-foreground/[0.04]"
+                  className="todo-focus flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 rounded-2xl px-4 py-3.5 text-left transition-smooth hover:mix-bg-foreground/[0.04]"
                 >
                   <Icon
                     name={poolOpen ? 'ChevronDownIcon' : 'ChevronRightIcon'}
