@@ -1520,27 +1520,32 @@ cd ..
 *Tip: If there are TypeScript or Webpack errors, fix them before attempting any deployment.*
 
 #### 2. How to Deploy to Production (Recommended: Git Push)
-Because Vercel is connected to GitHub and monitors the `deployments` branch for production:
+Because Vercel is connected to GitHub and monitors the `deployments` branch for production (with **Root Directory** set to `frontend`, using `frontend/vercel.json`):
 ```bash
-# 1. Switch to deployments branch and fast-forward to latest tested code
+# 1. Push development and merge into main
+git push origin development
+git checkout main
+git pull origin main
+git merge development --no-edit
+git push origin main
+
+# 2. Switch to deployments branch, merge main, and push to trigger Vercel prod deploy
 git checkout deployments
-git merge --ff-only development  # or main
+git pull origin deployments
+git merge main --no-edit
 git push origin deployments
 
-# 2. Switch back immediately to your working branch (e.g., AI-to-do)
-git checkout AI-to-do
+# 3. Switch back immediately to your working branch (e.g., development)
+git checkout development
 ```
-*Vercel will automatically trigger a production build and update `https://labs-ninja.vercel.app`.*
+*Vercel will automatically trigger a production build from GitHub and update `https://labs-ninja.vercel.app`.*
 
-#### 3. How to Deploy via Vercel CLI
-If deploying manually via the CLI, remember that Vercel's Root Directory is `frontend`:
-```bash
-# Always execute CLI commands from the frontend directory:
-cd frontend
-npx vercel --prod
-```
+#### 3. Why `vercel --prod` CLI Fails (Do Not Use CLI Directly)
 > [!WARNING]
-> Do **not** run `npx vercel --prod` from the monorepo root. Root `vercel.json` specifies build/install commands that fail if executed from within the `frontend` root directory.
+> Do **not** run `npx vercel --prod` from either `frontend/` or the monorepo root:
+> - Running from `frontend/` uploads `frontend/` as the root, and Vercel's **Root Directory = `frontend`** setting then looks for `frontend/frontend` and fails (`The specified Root Directory "frontend" does not exist`).
+> - Running from the monorepo root uses root `vercel.json` (`installCommand: "npm install && cd frontend && npm install"`), which fails after Vercel has already entered `frontend/`.
+> Always deploy by pushing to the `deployments` branch on GitHub (or trigger a redeploy in the Vercel dashboard).
 
 #### 4. Critical Serverless & Vercel Runtime Rules
 - **Filesystem is Read-Only:** Vercel functions cannot write to project directories. Use `/tmp/` for temporary files, uploaded PDFs (`/tmp/pdf_uploads`), and SQLite DB copies (`/tmp/lab_ninja.sqlite3`).
