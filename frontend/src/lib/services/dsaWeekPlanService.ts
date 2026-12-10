@@ -1,3 +1,4 @@
+import type { DSATopic } from '@/modules/labs/dsa-lab/types';
 import { apiFetch } from '@/lib/http/apiClient';
 import { defaultAIRequestFields } from '@/lib/services/settingsService';
 import { normalizePlan, type AutoRequestAnswers, type WeekPlan } from '@/modules/labs/dsa-lab/weekPlan';
@@ -136,6 +137,18 @@ export async function saveWeekPlan(plan: WeekPlan, profileId: number | null): Pr
     json('PUT', { ...planBody(plan), profileId })
   );
   return toActive(body.plan);
+}
+
+export async function addPersonalQuestion(
+  plan: WeekPlan,
+  profileId: number | null,
+  newQuestion: { name: string; brief: string; week: number }
+): Promise<{ plan: ActivePlan; question: DSATopic }> {
+  const body = await request<{ plan: unknown; question: DSATopic }>(
+    '/dsa/week-plan',
+    json('PUT', { ...planBody(plan), profileId, newQuestion })
+  );
+  return { plan: toActive(body.plan), question: body.question };
 }
 
 /** Deactivates every profile (nothing is deleted), so the suggested plan shows again. */

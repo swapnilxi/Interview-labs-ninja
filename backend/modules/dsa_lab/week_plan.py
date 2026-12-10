@@ -28,10 +28,12 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from uuid import uuid4
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional
 
 from modules.common.db import get_db_path
+from .schema import create_tables as create_topic_tables
 
 WEEK_CAP = 7  # most questions a single week may hold
 MAX_WEEKS = 24
@@ -343,7 +345,7 @@ def fetch_active_plan(user_id: int) -> Optional[dict]:
         return _active_plan(row) if row else None
 
 
-def save_active_plan(user_id: int, plan: dict, expected_id: Optional[int] = None, check_expected: bool = False) -> dict:
+def save_active_plan(user_id: int, plan: dict, expected_id: Optional[int] = None, check_expected: bool = False, *, new_question: Optional[dict] = None) -> dict:
     """Write `plan` (validated + normalised) to the active profile; with none active, create "My plan" (or the
     first free "My plan N") and activate it. With `check_expected` (the caller sent `profileId`), the active
     profile's id must equal `expected_id` (None = "no plan is active"), otherwise nothing is written and the
@@ -353,6 +355,29 @@ def save_active_plan(user_id: int, plan: dict, expected_id: Optional[int] = None
         row = _active_row(conn, user_id)
         if check_expected and (row["id"] if row else None) != expected_id:
             raise WeekPlanError(409, NOT_ACTIVE_MESSAGE)
+        question = None
+        if new_question is not None:
+            base = _plan_of(row) if row else plan
+            week = new_question["week"]
+            if not 1 <= week <= base["weeks"]:
+                raise WeekPlanError(422, "Choose a week in this plan.")
+            question_id = f"custom-{uuid4()}"
+            plan = {**base, "assignments": {**base["assignments"], question_id: week},
+                    "order": [*base["order"], question_id]}
+            problem = validate_plan(plan["weeks"], plan["assignments"], plan["order"], plan["labels"], plan.get("sprintWeeks"))
+            if problem:
+                raise WeekPlanError(422, problem)
+            create_topic_tables(conn.cursor())
+            conn.execute(
+                """INSERT INTO dsa_topics (id, name, brief, category, difficulty, is_custom, owner_id)
+                   VALUES (?, ?, ?, 'User Added', 'Medium', 1, ?)""",
+                (question_id, new_question["name"], new_question["brief"], user_id),
+            )
+            question = {
+                "id": question_id, "name": new_question["name"], "brief": new_question["brief"],
+                "category": "User Added", "difficulty": "Medium", "prerequisites": [],
+                "subtopics": [], "isCustom": True, "isShared": False,
+            }
         if row:
             profile_id = row["id"]
             conn.execute(
@@ -368,7 +393,8 @@ def save_active_plan(user_id: int, plan: dict, expected_id: Optional[int] = None
                 name = f"{DEFAULT_NAME} {n}"
             profile_id = _insert(conn, user_id, name, plan, "")
             _activate(conn, user_id, profile_id)
-        return _active_plan(_get_row(conn, user_id, profile_id))
+        active = _active_plan(_get_row(conn, user_id, profile_id))
+        return {"plan": active, "question": question} if question is not None else active
 
 
 def deactivate_all(user_id: int) -> None:

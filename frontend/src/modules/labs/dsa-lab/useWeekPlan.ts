@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DSATopic } from './types';
 import { onAuthChange } from '@/lib/auth/tokenStore';
 import * as api from '@/lib/services/dsaWeekPlanService';
 import type {
@@ -92,7 +93,10 @@ const message = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
  *
  * `topics` should be a stable array (state, not rebuilt every render).
  */
-export function useWeekPlan(topics: readonly PlanTopic[]) {
+export function useWeekPlan(
+  topics: readonly PlanTopic[],
+  onPersonalQuestionAdded?: (question: DSATopic) => void
+) {
   const progress = useLabProgress('dsa');
   const [saved, setSavedState] = useState<WeekPlan | null>(null);
   const [activeProfile, setActiveState] = useState<{ id: number; name: string } | null>(null);
@@ -485,6 +489,35 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
     }
   };
 
+  /** Save the question and its week together before showing success. */
+  const addPersonalQuestion = async (name: string, brief: string, week: number): Promise<void> => {
+    const blocked = blocker();
+    if (blocked) throw new Error(blocked);
+    const generation = accountGeneration.current;
+    const startingEpoch = epoch.current;
+    beginSwitch();
+    try {
+      const result = await enqueue(() => forAccount(generation, () => {
+        if (startingEpoch !== epoch.current) throw new Error('The plan changed. Review it and try again.');
+        return api.addPersonalQuestion(current(), activeRef.current?.id ?? null, { name, brief, week });
+      }));
+      if (generation !== accountGeneration.current) throw new Error('Your account changed.');
+      loadSeq.current++;
+      profilesSeq.current++;
+      onPersonalQuestionAdded?.(result.question);
+      showActive(result.plan);
+      void refreshProfiles();
+    } catch (error) {
+      if (generation === accountGeneration.current && error instanceof api.ApiError &&
+          error.status === 409 && error.message === api.NOT_ACTIVE_MESSAGE) {
+        await followServerPlan();
+      }
+      throw error;
+    } finally {
+      if (generation === accountGeneration.current) endSwitch();
+    }
+  };
+
   /** Deactivates every profile so the suggested plan shows; nothing is deleted. */
   const showSuggested = async (): Promise<boolean> => {
     if (switchingRef.current) return false;
@@ -722,6 +755,7 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
           live.current.rank
         )
       ),
+    addPersonalQuestion,
     swap: (a: string, b: string) => edit((p) => swapQuestions(p, a, b, live.current.rank)),
     addWeek: (after?: number) => edit((p) => addWeekTo(p, after)),
     removeWeek: (week: number) => edit((p) => removeWeekFrom(p, week)),
