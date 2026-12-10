@@ -282,7 +282,9 @@ export default function DSALabInteractive() {
     .slice(0, 2)
     .map((entry) => entry.text.slice(0, 250))
     .join('\n');
-  const weekPlan = useWeekPlan(topics);
+  const weekPlan = useWeekPlan(topics, (question) => {
+    setTopics((previous) => previous.some((topic) => topic.id === question.id) ? previous : [...previous, question]);
+  });
   const contextLabel =
     selectedTopicId === 'wiki'
       ? 'Wiki Index'

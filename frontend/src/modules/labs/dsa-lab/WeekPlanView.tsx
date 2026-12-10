@@ -1281,6 +1281,7 @@ export default function WeekPlanView({
           plan={plan}
           topics={topics}
           onAdd={addQuestion}
+          onCreate={(name, brief) => weekPlan.addPersonalQuestion(name, brief, addWeek)}
           onClose={() => setAddWeek(null)}
         />
       )}

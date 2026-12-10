@@ -75,7 +75,10 @@ function overridesTable(lab: LabConfig): string {
 let schemaReady = false;
 
 function ensureLabSchema(db: TodoDb) {
-  if (schemaReady) return;
+  // A failed snapshot commit can roll back schema work on the same worker.
+  if (schemaReady && db.all<{ name: string }>('PRAGMA table_info(dsa_topics)')
+    .some((column) => column.name === 'owner_id') &&
+    db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dsa_topic_overrides'")) return;
   for (const table of ['dsa_topics', 'cv_topics', 'communication_topics', 'finance_topics', 'python_topics', 'genai_topics']) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS ${table} (
@@ -305,6 +308,16 @@ function fetchOwned(lab: LabConfig, userId: number): Row[] {
         return out;
       });
   });
+}
+
+/** Called inside the planner transaction: the question is never globally shared. */
+export function insertPrivateDsaQuestion(db: TodoDb, userId: number, id: string, name: string, brief: string) {
+  ensureLabSchema(db);
+  db.run(
+    `INSERT INTO dsa_topics (id, name, brief, category, difficulty, is_custom, owner_id)
+     VALUES (?, ?, ?, 'User Added', 'Medium', 1, ?)`,
+    id, name, brief, userId
+  );
 }
 
 /** owned_topics.save_owned: new = the caller's own; own = updated in place (also how it moves pattern); shared = the caller's

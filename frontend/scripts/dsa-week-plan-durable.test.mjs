@@ -144,20 +144,20 @@ function fixture(t) {
       return mod.exports;
     }
     const { handleDsaLab } = load(entry);
+    const { handleLabTopics } = load(join(frontend, 'fe-apis/labs/index.ts'));
     return {
       failNextInsert: () => {
         failOnInsert = true;
       },
       aiCalls: () => aiCalls,
-      request: (method, path = route, body, token = 'test-one') =>
-        handleDsaLab(
-          new Request(`http://test.invalid/api/dsa/${path}`, {
-            method,
-            headers: { Authorization: `Bearer ${token}` },
-            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-          }),
-          path.split('/')
-        ),
+      request: (method, path = route, body, token = 'test-one') => {
+        const req = new Request(`http://test.invalid/api/dsa/${path}`, {
+          method,
+          headers: { Authorization: `Bearer ${token}` },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        return path === 'topics' ? handleLabTopics('dsa', req, [path]) : handleDsaLab(req, path.split('/'));
+      },
     };
   }
   return { worker, offline };
@@ -242,4 +242,60 @@ test('non-Vercel development still saves and reloads plans without a remote', as
   const active = await dev.request('GET', 'week-plan');
   assert.equal(active.status, 200);
   assert.equal((await active.json()).plan.name, 'Local plan');
+});
+
+
+test('a new personal question persists in the chosen week and only in its owner’s question bank', async (t) => {
+  const { worker } = fixture(t);
+  const a = worker('creator');
+  const response = await a.request('PUT', 'week-plan', {
+    ...sample, profileId: null,
+    newQuestion: { name: '  My graph variation  ', brief: 'Try it without a queue.', week: 2, shared: true, owner_id: 2 },
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  const { question, plan } = await response.json();
+  assert.equal(question.name, 'My graph variation');
+  assert.equal(question.category, 'User Added');
+  assert.equal(question.isShared, false);
+  assert.deepEqual(plan.assignments, { graphs: 1, [question.id]: 2 });
+
+  const cold = worker('reload');
+  const restored = await (await cold.request('GET', 'week-plan')).json();
+  assert.equal(restored.plan.assignments[question.id], 2);
+  const mine = await (await cold.request('GET', 'topics')).json();
+  const theirs = await (await cold.request('GET', 'topics', undefined, 'test-two')).json();
+  assert.deepEqual(mine.find((item) => item.id === question.id)?.brief, 'Try it without a queue.');
+  assert.ok(!theirs.some((item) => item.id === question.id));
+
+  // The server keeps the latest plan, even if a concurrent client submits an older version.
+  const second = await cold.request('PUT', 'week-plan', {
+    ...sample, profileId: plan.profileId,
+    newQuestion: { name: 'Another variation', week: 1 },
+  });
+  const more = await second.json();
+  assert.equal(second.status, 200);
+  assert.equal(more.plan.assignments[question.id], 2);
+  assert.equal(more.plan.assignments[more.question.id], 1);
+});
+
+test('capacity, wrong week, stale active plan and foreign account leave no orphan personal question', async (t) => {
+  const { worker } = fixture(t);
+  const a = worker('creator');
+  const full = { weeks: 2, assignments: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`q${i}`, 1])) };
+  const created = await (await a.request('PUT', 'week-plan', { ...full, profileId: null })).json();
+  for (const [expected, profileId, week, token] of [
+    [422, created.plan.profileId, 1, 'test-one'],
+    [422, created.plan.profileId, 3, 'test-one'],
+    [409, null, 2, 'test-one'],
+    [409, created.plan.profileId, 2, 'test-two'],
+  ]) {
+    const rejected = await a.request('PUT', 'week-plan', {
+      ...full, profileId, newQuestion: { name: 'Should never be saved', week },
+    }, token);
+    assert.equal(rejected.status, expected, await rejected.clone().text());
+  }
+  for (const token of ['test-one', 'test-two']) {
+    const mine = await (await a.request('GET', 'topics', undefined, token)).json();
+    assert.ok(!mine.some((item) => item.name === 'Should never be saved'));
+  }
 });

@@ -18,6 +18,8 @@ import {
   type Row,
   type TodoDb,
 } from '../todo/_shared';
+import { randomUUID } from 'node:crypto';
+import { insertPrivateDsaQuestion } from '../labs';
 import { callAIText } from '../ai';
 import type { TodoCtx, TodoRoute } from '../todo/router';
 import { cpLength, pyStrip } from '../labProjects/text';
@@ -544,6 +546,17 @@ async function askAi(prompt: string, body: Row, maxTokens: number): Promise<stri
   }
 }
 
+function privateQuestion(value: unknown) {
+  if (!isObject(value)) throw new HttpError(422, 'Enter a question title and a week.');
+  const name = typeof value.name === 'string' && !hasLoneSurrogate(value.name) ? pyStrip(value.name) : '';
+  const brief = value.brief === undefined ? '' :
+    typeof value.brief === 'string' && !hasLoneSurrogate(value.brief) ? pyStrip(value.brief) : null;
+  if (!name || cpLength(name) > 160) throw new HttpError(422, 'Question title must be 1–160 characters.');
+  if (brief === null || cpLength(brief) > 2000) throw new HttpError(422, 'Question details must be at most 2,000 characters.');
+  if (!Number.isInteger(value.week)) throw new HttpError(422, 'Choose a week in this plan.');
+  return { name, brief, week: value.week as number };
+}
+
 // ── Routes ──────────────────────────────────────────────────────────────────
 
 export const routes: TodoRoute[] = [
@@ -570,11 +583,33 @@ export const routes: TodoRoute[] = [
       const expected = body.profileId;
       if (checkExpected && expected !== null && !Number.isInteger(expected))
         throw new HttpError(422, "Field 'profileId' must be an integer or null.");
-      const plan = checkedPlan(planIn);
+      const submitted = checkedPlan(planIn);
+      const added = body.newQuestion === undefined ? null : privateQuestion(body.newQuestion);
+      if (added && !checkExpected) throw new HttpError(422, 'Choose the active plan before adding a question.');
       return inPlanTx(userId, (db) => {
         const row = activeRow(db, userId);
         if (checkExpected && (row?.id ?? null) !== expected)
           throw new HttpError(409, NOT_ACTIVE_MESSAGE);
+        let plan = submitted;
+        let question;
+        if (added) {
+          // Apply the single change to the latest saved plan, not a stale client copy.
+          const base = row ? activePlanOf(row) : submitted;
+          if (added.week < 1 || added.week > base.weeks)
+            throw new HttpError(422, 'Choose a week in this plan.');
+          const id = `custom-${randomUUID()}`;
+          plan = checkedPlan({
+            ...base,
+            assignments: { ...base.assignments, [id]: added.week },
+            order: [...base.order, id],
+            sprintWeeks: base.sprintWeeks,
+          });
+          insertPrivateDsaQuestion(db, userId, id, added.name, added.brief);
+          question = {
+            id, name: added.name, brief: added.brief, category: 'User Added', difficulty: 'Medium',
+            prerequisites: [], subtopics: [], isCustom: true, isShared: false,
+          };
+        }
         if (row) {
           db.run(
             "UPDATE dsa_week_plan_profiles SET plan_json = ?, updated_at = datetime('now') WHERE id = ?",
@@ -585,7 +620,7 @@ export const routes: TodoRoute[] = [
           assertRoomForOneMore(db, userId);
           insertProfile(db, userId, firstFreeName(db, userId, DEFAULT_NAME), plan, '', true);
         }
-        return { plan: activePlanOf(activeRow(db, userId)!) };
+        return { plan: activePlanOf(activeRow(db, userId)!), ...(question ? { question } : {}) };
       });
     },
   },

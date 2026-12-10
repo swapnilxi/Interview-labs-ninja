@@ -123,6 +123,7 @@ class ActivePlanIn(WeekPlanIn):
     active. Typed Any so a bad value gets the message below, not Pydantic's."""
 
     profileId: Any = None
+    newQuestion: Any = None
 
 
 class ProfileIn(BaseModel):
@@ -160,10 +161,10 @@ def _plain_int(value: Any) -> Any:
 ProfileId = Annotated[int, BeforeValidator(_plain_int)]
 
 
-def _store(call, *args):
+def _store(call, *args, **kwargs):
     """Run a week_plan store call, turning its refusals (404 / 409 / 422) into HTTP errors."""
     try:
-        return call(*args)
+        return call(*args, **kwargs)
     except WeekPlanError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from None
 
@@ -202,7 +203,25 @@ async def put_week_plan(payload: ActivePlanIn, user_id: int = Depends(get_curren
     if check_expected and expected is not None and (not isinstance(expected, int) or isinstance(expected, bool)):
         raise HTTPException(status_code=422, detail="Field 'profileId' must be an integer or null.")
     plan = _checked(payload)
-    return {"plan": _store(store.save_active_plan, user_id, plan, expected, check_expected)}
+    if "newQuestion" not in payload.model_fields_set:
+        return {"plan": _store(store.save_active_plan, user_id, plan, expected, check_expected)}
+    question = payload.newQuestion
+    if not isinstance(question, dict):
+        raise HTTPException(status_code=422, detail="Enter a question title and a week.")
+    name, brief, week = question.get("name"), question.get("brief", ""), question.get("week")
+    def clean(value):
+        return value.strip() if isinstance(value, str) and not any(0xD800 <= ord(c) <= 0xDFFF for c in value) else None
+    name, brief = clean(name), clean(brief)
+    if not name or len(name) > 160:
+        raise HTTPException(status_code=422, detail="Question title must be 1–160 characters.")
+    if brief is None or len(brief) > 2000:
+        raise HTTPException(status_code=422, detail="Question details must be at most 2,000 characters.")
+    if type(week) is not int:
+        raise HTTPException(status_code=422, detail="Choose a week in this plan.")
+    if not check_expected:
+        raise HTTPException(status_code=422, detail="Choose the active plan before adding a question.")
+    return _store(store.save_active_plan, user_id, plan, expected, check_expected,
+                  new_question={"name": name, "brief": brief, "week": week})
 
 
 @router.delete("/week-plan")
