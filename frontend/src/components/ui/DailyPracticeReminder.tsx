@@ -20,7 +20,43 @@ import { getPrefs, hasNotification, notify, subscribeNotifications } from '@/lib
 
 type PracticeCard = NonNullable<ReturnType<typeof dailyPracticeForDate>>;
 const LAST_NUDGE_DATE = 'labninja.daily-practice.last-nudge.v1';
+const STREAK_STORAGE_KEY = 'labninja.daily-practice.streak.v1';
 let lastNudgeDate: string | undefined;
+
+interface PracticeStreak {
+  count: number;
+  lastDate: string;
+}
+
+export function getDailyPracticeStreak(): PracticeStreak {
+  try {
+    const raw = localStorage.getItem(STREAK_STORAGE_KEY);
+    if (!raw) return { count: 0, lastDate: '' };
+    const parsed = JSON.parse(raw) as Partial<PracticeStreak>;
+    return {
+      count: typeof parsed.count === 'number' && parsed.count > 0 ? parsed.count : 0,
+      lastDate: typeof parsed.lastDate === 'string' ? parsed.lastDate : '',
+    };
+  } catch {
+    return { count: 0, lastDate: '' };
+  }
+}
+
+function recordPracticeWin(date: string): PracticeStreak {
+  const current = getDailyPracticeStreak();
+  if (current.lastDate === date) return current;
+  const yesterday = dailyPracticeDate(new Date(Date.now() - 86_400_000));
+  const next: PracticeStreak = {
+    count: current.lastDate === yesterday ? current.count + 1 : 1,
+    lastDate: date,
+  };
+  try {
+    localStorage.setItem(STREAK_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore storage limits */
+  }
+  return next;
+}
 
 function claimNudge(date: string): boolean {
   if (lastNudgeDate === date) return false;
@@ -35,8 +71,19 @@ function claimNudge(date: string): boolean {
 }
 
 /** Used on the dated Daily Sessions card and in the existing reminder stack. New cards start hidden. */
-export function DailyPracticeAnswer({ answer, id }: { answer: string; id: string }) {
+export function DailyPracticeAnswer({
+  answer,
+  id,
+  date,
+  onStreakChange,
+}: {
+  answer: string;
+  id: string;
+  date?: string;
+  onStreakChange?: (streak: number) => void;
+}) {
   const [revealed, setRevealed] = useState(false);
+  const [outcome, setOutcome] = useState<'got-it' | 'review' | null>(null);
   return (
     <>
       <button
@@ -51,9 +98,42 @@ export function DailyPracticeAnswer({ answer, id }: { answer: string; id: string
       <div
         id={id}
         hidden={!revealed}
-        className="mt-3 rounded-xl bg-muted p-3 text-sm leading-relaxed text-foreground"
+        className="mt-3 rounded-xl border border-border/70 bg-muted p-3.5 text-sm leading-relaxed text-foreground"
       >
-        {revealed ? answer : null}
+        {revealed ? (
+          <>
+            <p>{answer}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/60 pt-2.5">
+              <span className="text-xs font-medium text-muted-foreground">How did you do?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setOutcome('got-it');
+                  const next = recordPracticeWin(date || dailyPracticeDate());
+                  onStreakChange?.(next.count);
+                }}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  outcome === 'got-it'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-background text-foreground hover:bg-emerald-500/15'
+                }`}
+              >
+                {outcome === 'got-it' ? 'Nailed it ✓' : 'Got it ✓'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOutcome('review')}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  outcome === 'review'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-background text-foreground hover:bg-amber-500/15'
+                }`}
+              >
+                {outcome === 'review' ? 'Marked for review' : 'Review again ↻'}
+              </button>
+            </div>
+          </>
+        ) : null}
       </div>
     </>
   );

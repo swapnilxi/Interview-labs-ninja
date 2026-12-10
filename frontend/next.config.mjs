@@ -82,6 +82,7 @@ const nextConfig = {
     '/api/voice/stt': ['../backend/data/lab_ninja.sqlite3'],
     '/api/voice/tts': ['../backend/data/lab_ninja.sqlite3'],
     '/api/framecraft': ['../backend/data/lab_ninja.sqlite3'],
+    '/api/verify/[[...path]]': ['../backend/data/lab_ninja.sqlite3'],
   },
   typescript: {
     ignoreBuildErrors: false,

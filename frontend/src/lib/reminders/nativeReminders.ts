@@ -54,6 +54,7 @@ interface NativeTaskPlugin {
 interface PracticeJob {
   date: string;
   body: string;
+  answer?: string;
   at: number;
 }
 
@@ -78,7 +79,7 @@ function hasNativeTasks(): Promise<boolean> {
 
 /** Android keeps ~500 pending alarms per app; stay well below it (soonest first). */
 const MAX_ALARMS = 100;
-const CHANNEL_ID = 'task-reminders';
+const CHANNEL_ID = 'task-reminders-v2';
 
 export function isNativeApp(): boolean {
   try {
@@ -101,6 +102,7 @@ async function ensureChannel() {
       description: 'Fires at the exact time you set on a task',
       importance: 5,
       visibility: 1,
+      sound: 'notification.mp3',
       vibration: true,
       lights: true,
     });
@@ -436,7 +438,7 @@ export async function sendDsaPlanNativeTest(entry: {
 // LocalNotifications IDs 1,910,000,000–1,910,009,999 are reserved for Daily Practice.
 const PRACTICE_ID_BASE = 1_910_000_000;
 const PRACTICE_TEST_ID = PRACTICE_ID_BASE + 10_000;
-const PRACTICE_CHANNEL = 'daily-practice';
+const PRACTICE_CHANNEL = 'daily-practice-v2';
 let practiceChain: Promise<unknown> = Promise.resolve();
 let practiceBridge: Promise<boolean> | undefined;
 
@@ -472,6 +474,7 @@ async function ensurePracticeChannel() {
     description: 'One Labs Ninja interview question a day',
     importance: 4,
     visibility: 0,
+    sound: 'notification.mp3',
     vibration: true,
   });
 }
@@ -489,7 +492,12 @@ export function syncDailyPracticeAlarms(hour: number | null, overlay = false): P
       if (legacy.length) await LocalNotifications.cancel({ notifications: legacy });
       await NativeTasks.syncPractice({
         overlay,
-        jobs: jobs.map(({ at, date, body }) => ({ at: at.getTime(), date, body })),
+        jobs: jobs.map(({ at, date, body }) => ({
+          at: at.getTime(),
+          date,
+          body,
+          answer: overlay ? dailyPracticeForDate(date)?.answer : undefined,
+        })),
       });
       return;
     }
@@ -539,7 +547,7 @@ export async function sendDailyPracticeNativeTest(delaySeconds = 5, overlay = fa
   const date = dailyPracticeDate(at);
   const card = dailyPracticeForDate(date)!;
   if (await hasNativePracticeBridge()) {
-    await NativeTasks.testPractice({ at: at.getTime(), date, body: card.question, overlay });
+    await NativeTasks.testPractice({ at: at.getTime(), date, body: card.question, answer: card.answer, overlay });
     return true;
   }
   ensureNativeReminderTapListener();

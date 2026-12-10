@@ -199,8 +199,9 @@ function NameDialogBody({
               ))}
             </select>
             <p className="mt-2 text-xs text-muted-foreground">
-              Copies the questions and week layout. Your solved questions stay marked; reminders
-              aren’t copied.
+              {source === 'blank'
+                ? 'Starts with empty weeks: add questions yourself, or use AI organize afterwards.'
+                : 'Copies the questions and week layout. Your solved questions stay marked; reminders aren’t copied.'}
             </p>
           </div>
         )}

@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
-import { DailyPracticeAnswer } from '@/components/ui/DailyPracticeReminder';
+import { DailyPracticeAnswer, getDailyPracticeStreak } from '@/components/ui/DailyPracticeReminder';
 import { dailyPracticeDate, dailyPracticeForDate } from '@/lib/reminders/dailyPractice';
 import { DailySessionRunner, PracticeMode, UnifiedPractice } from './practice';
 import DailySessionTabSwitcher, {
@@ -73,7 +73,10 @@ function DailySessionContent() {
   const { stats } = useCompanionStats();
   const today = useToday();
   const [practiceDate, setPracticeDate] = useState<string | null>(null);
+  const [practiceOffset, setPracticeOffset] = useState(0);
+  const [practiceStreak, setPracticeStreak] = useState(0);
   useEffect(() => {
+    setPracticeStreak(getDailyPracticeStreak().count);
     const refresh = () => setPracticeDate(dailyPracticeDate());
     refresh();
     window.addEventListener('focus', refresh);
@@ -86,8 +89,10 @@ function DailySessionContent() {
     };
   }, []);
   const linkedDate = searchParams.get('daily-practice');
-  const practiceCard = (linkedDate && dailyPracticeForDate(linkedDate)) ||
-    (practiceDate ? dailyPracticeForDate(practiceDate) : null);
+  const activePracticeDate = practiceOffset > 0
+    ? dailyPracticeDate(new Date(Date.now() + practiceOffset * 86_400_000))
+    : (linkedDate || practiceDate);
+  const practiceCard = activePracticeDate ? dailyPracticeForDate(activePracticeDate) : null;
 
   const rawTab = searchParams.get('tab');
   const tabParam = (rawTab === 'session' ? 'practice' : rawTab) as DailySessionTab | null;
@@ -169,15 +174,35 @@ function DailySessionContent() {
         {activeTab === 'practice' && showWarmup && practiceCard && (
           <section id="daily-practice" aria-labelledby="daily-practice-title"
             className="mb-5 scroll-mt-24 rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-sm sm:p-5">
-            <div className="flex items-center gap-2">
-              <Icon name="AcademicCapIcon" size={20} />
-              <h2 id="daily-practice-title" className="text-sm font-bold">Daily Practice</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Icon name="AcademicCapIcon" size={20} />
+                <h2 id="daily-practice-title" className="text-sm font-bold">Daily Practice</h2>
+                {practiceStreak > 0 && (
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    🔥 {practiceStreak}-day streak
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPracticeOffset((n) => n + 1)}
+                className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-ring"
+              >
+                Try another ↻
+              </button>
             </div>
             <p className="mt-2 text-xs font-semibold text-muted-foreground">
-              {practiceCard.topic} · 1 question{linkedDate === practiceCard.date && practiceCard.date !== practiceDate ? ` · ${practiceCard.date}` : ''}
+              {practiceCard.topic} · 1 question{practiceOffset === 0 && linkedDate === practiceCard.date && practiceCard.date !== practiceDate ? ` · ${practiceCard.date}` : ''}
             </p>
             <p className="mb-3 mt-1 text-base font-semibold leading-snug">{practiceCard.question}</p>
-            <DailyPracticeAnswer key={practiceCard.date} answer={practiceCard.answer} id="daily-practice-answer" />
+            <DailyPracticeAnswer
+              key={practiceCard.date}
+              answer={practiceCard.answer}
+              date={practiceCard.date}
+              id="daily-practice-answer"
+              onStreakChange={setPracticeStreak}
+            />
           </section>
         )}
         {/* Keyed by section, so switching sections fades the new one in instead of swapping it abruptly. */}

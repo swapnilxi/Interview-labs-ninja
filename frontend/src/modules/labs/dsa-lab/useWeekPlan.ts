@@ -476,7 +476,7 @@ export function useWeekPlan(topics: readonly PlanTopic[]) {
       setError(
         e instanceof api.ApiError && e.status === 404
           ? 'That plan is no longer available. Your current plan is unchanged.'
-          : 'Could not open that plan. Your current plan is unchanged. Try again from Manage plans.'
+          : 'Could not open that plan. Your current plan is unchanged. Try again from Your plans.'
       );
       if (e instanceof api.ApiError && e.status === 404) void refreshProfiles();
       return false;

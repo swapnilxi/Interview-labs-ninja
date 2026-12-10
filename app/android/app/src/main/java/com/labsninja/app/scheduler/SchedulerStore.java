@@ -49,9 +49,10 @@ public final class SchedulerStore {
         final String scheduledFor;
         final String title;
         final String body;
+        final String answer;
         final String href;
 
-        private Job(String key, long scheduleId, String kind, long at, String scheduledFor, String title, String body, String href) {
+        private Job(String key, long scheduleId, String kind, long at, String scheduledFor, String title, String body, String answer, String href) {
             this.key = key;
             this.scheduleId = scheduleId;
             this.kind = kind;
@@ -59,6 +60,7 @@ public final class SchedulerStore {
             this.scheduledFor = scheduledFor;
             this.title = title;
             this.body = body;
+            this.answer = answer;
             this.href = href;
         }
 
@@ -74,17 +76,18 @@ public final class SchedulerStore {
             return "practice-overlay".equals(kind);
         }
 
-        static Job practice(String date, long at, String preview, boolean overlay, boolean test) {
+        static Job practice(String date, long at, String preview, String answer, boolean overlay, boolean test) {
             return new Job(
                 test ? "practice:test" : "practice:" + date, 0, overlay ? "practice-overlay" : "practice",
                 at, date, test ? "LabNinja · Daily Practice (test)" : "LabNinja · Daily Practice", preview,
+                answer == null ? "" : answer,
                 "/daily-session?daily-practice=" + date + "#daily-practice"
             );
         }
 
         /** A task reminder (kind "task"): shown like a scheduler reminder. */
         static Job task(long taskId, long at, String remindAt, String title, String href) {
-            return new Job(TASK_PREFIX + taskId + "@" + remindAt, taskId, "task", at, remindAt, title, "Reminder · due now", href);
+            return new Job(TASK_PREFIX + taskId + "@" + remindAt, taskId, "task", at, remindAt, title, "Reminder · due now", "", href);
         }
 
         /** Null for an entry the scheduler can't act on (no key, unknown kind, no time). */
@@ -107,6 +110,7 @@ public final class SchedulerStore {
                 orEmpty(str(o, "scheduledFor")),
                 orEmpty(str(o, "title")),
                 orEmpty(str(o, "body")),
+                orEmpty(str(o, "answer")),
                 href
             );
         }
@@ -121,6 +125,7 @@ public final class SchedulerStore {
                 o.put("scheduledFor", scheduledFor);
                 o.put("title", title);
                 o.put("body", body);
+                if (!answer.isEmpty()) o.put("answer", answer);
                 o.put("href", href);
             } catch (JSONException ignored) {
                 /* only thrown for non-finite numbers */

@@ -27,6 +27,7 @@ public class MainActivity extends BridgeActivity {
             getIntent().removeExtra(EXTRA_HREF);
         }
         super.onCreate(savedInstanceState);
+        SchedulerNotifier.ensureAppChannels(this);
         // Without android/app/google-services.json, FirebaseApp is never initialised and
         // PushNotifications.register() throws on a plugin thread (an uncatchable crash). Tell the web code
         // whether FCM is usable through a user-agent token it checks before registering.
@@ -56,10 +57,14 @@ public class MainActivity extends BridgeActivity {
         maybeFireDebugNotifications(intent);
     }
 
-    /** Debug-only helper to test multiple native LabNinja notifications via ADB (`--ez labninja_test_notifications true`). */
+    /** Debug-only helper to test native LabNinja notifications/overlays via ADB (`--ez labninja_test_notifications true` / `--ez labninja_test_overlay true`). */
     private void maybeFireDebugNotifications(@Nullable Intent intent) {
         if (intent == null) return;
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        if (intent.getBooleanExtra("labninja_test_overlay", false)) {
+            intent.removeExtra("labninja_test_overlay");
+            SchedulerPlugin.testOverlay(this);
+        }
         if (!intent.getBooleanExtra("labninja_test_notifications", false)) return;
         intent.removeExtra("labninja_test_notifications");
         SchedulerNotifier.show(this, "debug-test-1", "DSA Practice Reminder", "Time to review Prefix Sum & Range Queries.", "/dsa-lab?topic=ps-range-sum-query");

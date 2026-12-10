@@ -510,6 +510,8 @@ export default function Sidebar({
 
             {renderRailGroup('career', '/career', 'BriefcaseIcon', 'brown', 'Career Studio', CAREER_LINKS, isCareerRoute, isCareerLinkActive)}
 
+            {renderRailLink('/verify', 'CheckBadgeIcon', 'teal', 'Certificate Verify', pathname === '/verify' || pathname.startsWith('/verify/'))}
+
             {isAdmin && renderRailLink('/admin', 'ShieldCheckIcon', 'gray', 'Admin Portal', isActivePath('/admin'))}
           </nav>
 
@@ -764,6 +766,7 @@ export default function Sidebar({
                 { label: 'AI LMS', path: '/ai-lms', icon: 'SparklesIcon', tint: 'purple', active: isActivePath('/ai-lms') },
                 { label: 'LinkedIn', path: '/linkedin-post-generator', icon: 'PencilSquareIcon', tint: 'cyan', active: isActivePath('/linkedin-post-generator') },
                 { label: 'Career Studio', path: '/career', icon: 'BriefcaseIcon', tint: 'brown', active: isCareerRoute, submenu: 'career' },
+                { label: 'Verify', path: '/verify', icon: 'CheckBadgeIcon', tint: 'teal', active: pathname === '/verify' || pathname.startsWith('/verify/') },
                 ...(isAdmin
                   ? [{ label: 'Admin', path: '/admin', icon: 'ShieldCheckIcon', tint: 'gray' as Tint, active: isActivePath('/admin') }]
                   : []),

@@ -29,7 +29,13 @@ function fixture(t) {
   const remote = join(root, 'remote');
   const offline = join(remote, 'OFFLINE');
   const remoteDb = join(remote, 'lab_ninja.sqlite3');
-  const keys = ['VERCEL', 'NEON_DATABASE_URL', 'DATABASE_URL', 'LABNINJA_NEON_SYNC', 'LABNINJA_SYNC_REMOTE_DIR'];
+  const keys = [
+    'VERCEL',
+    'NEON_DATABASE_URL',
+    'DATABASE_URL',
+    'LABNINJA_NEON_SYNC',
+    'LABNINJA_SYNC_REMOTE_DIR',
+  ];
   const env = keys.map((key) => [key, process.env[key]]);
   t.after(() => {
     for (const [key, value] of env) {
@@ -184,36 +190,39 @@ test('a confirmed plan can be found, activated, renamed and deleted on different
   assert.equal((await a.request('GET', `${route}/${profile.id}`)).status, 404);
 });
 
-test('an outage at commit does not return a ghost plan; the warm instance can retry', async (t) => {
+test('SQLite is primary: saves during a Neon outage succeed and are served from SQLite', async (t) => {
   const { worker, offline } = fixture(t);
   const a = worker('A');
-  a.failNextInsert();
-  const failed = await a.request('POST', route, {
-    name: 'Interrupted',
+  a.failNextInsert(); // Neon goes offline right as the insert runs
+  const saved = await a.request('POST', route, {
+    name: 'Offline save',
     plan: sample,
     activate: true,
   });
-  assert.equal(failed.status, 503);
-  assert.match((await failed.json()).detail, /confirm the save/i);
+  assert.equal(saved.status, 201);
+  const { profile } = await saved.json();
+  // The same worker serves it straight from its SQLite file while Neon is down.
+  assert.equal(
+    (await (await a.request('GET', `${route}/${profile.id}`)).json()).profile.name,
+    'Offline save'
+  );
 
-  rmSync(offline);
-  const b = worker('B');
-  // Retry the same warm worker first: it may have attempted lazy schema initialization before rollback.
-  assert.deepEqual(await (await a.request('GET')).json(), { profiles: [], activeId: null });
-  assert.equal((await b.request('POST', `${route}/1/activate`)).status, 404);
-  const retry = await a.request('POST', route, { name: 'Recovered', plan: sample, activate: true });
-  assert.equal(retry.status, 201);
-  const { profile } = await retry.json();
-  const active = await b.request('GET', 'week-plan');
-  assert.equal((await active.json()).plan.profileId, profile.id);
+  // Still offline: the next save also lands in SQLite (queued behind the first for Neon).
+  const second = await a.request('POST', route, { name: 'Second', plan: sample });
+  assert.equal(second.status, 201);
+  const names = (await (await a.request('GET')).json()).profiles.map((p) => p.name).sort();
+  assert.deepEqual(names, ['Offline save', 'Second']);
+  assert.ok(offline);
 });
 
-test('auto organizer stays off the durable route; missing authority rejects plan CRUD', async (t) => {
+test('auto organizer makes no plan write; Vercel without a remote still saves to SQLite', async (t) => {
   const { worker } = fixture(t);
-  const a = worker('A');
+  const a = worker('A', { localMode: true });
   delete process.env.LABNINJA_SYNC_REMOTE_DIR;
-  assert.equal((await a.request('GET')).status, 503);
-  assert.equal((await a.request('POST', route, { name: 'Not saved', plan: sample })).status, 503);
+  assert.equal((await a.request('GET')).status, 200);
+  const created = await a.request('POST', route, { name: 'Local only', plan: sample });
+  assert.equal(created.status, 201);
+  assert.equal(created.headers.get('x-dsa-plan-storage'), 'sqlite-temporary');
   const auto = await a.request('POST', 'week-plan/auto', { answers: {}, topics: [] });
   assert.equal(auto.status, 422);
   assert.equal(a.aiCalls(), 0);

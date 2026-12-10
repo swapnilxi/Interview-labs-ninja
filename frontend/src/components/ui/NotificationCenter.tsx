@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
@@ -147,6 +147,8 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
   const [practiceBusy, setPracticeBusy] = useState(false);
   const [practiceStatus, setPracticeStatus] = useState('');
   const [overlayStatus, setOverlayStatus] = useState<{ supported: boolean; allowed: boolean } | null>(null);
+  const [nativeStatus, setNativeStatus] = useState<{ notifications: boolean; exactAlarms: boolean } | null>(null);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
     setPermission(browserPermission());
     setNative(isNativeApp());
@@ -155,12 +157,14 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
       void getDailyPracticeOverlayStatus().then((status) => { if (live) setOverlayStatus(status); });
+      void getNativeReminderStatus().then((status) => { if (live && status) setNativeStatus(status); });
     };
     refresh();
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       live = false;
+      if (countdownRef.current) clearInterval(countdownRef.current);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
@@ -200,9 +204,30 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
   const testPracticePhone = async () => {
     if (practiceBusy) return;
     setPracticeBusy(true);
+    if (countdownRef.current) {
+      clearInterval(countdownRef.current);
+      countdownRef.current = null;
+    }
     try {
+      const usingOverlay = Boolean(prefs.dailyReminderOverlay && overlayStatus?.allowed);
       const sent = await sendDailyPracticeNativeTest(5, Boolean(prefs.dailyReminderOverlay));
-      setPracticeStatus(sent ? 'Test scheduled for 5 seconds from now.' : 'Allow LabNinja notifications in Android Settings, then try again.');
+      if (!sent) {
+        setPracticeStatus('Allow LabNinja notifications in Android Settings, then try again.');
+        return;
+      }
+      let remaining = 5;
+      const hint = usingOverlay ? 'switch to your home screen to see the overlay' : 'check your notification shade';
+      setPracticeStatus(`Firing in ${remaining}s — ${hint}…`);
+      countdownRef.current = setInterval(() => {
+        remaining -= 1;
+        if (remaining > 0) {
+          setPracticeStatus(`Firing in ${remaining}s — ${hint}…`);
+        } else {
+          if (countdownRef.current) clearInterval(countdownRef.current);
+          countdownRef.current = null;
+          setPracticeStatus(usingOverlay ? 'Overlay sent! Tap Show answer to test or Practice to open.' : 'Notification sent! Tap Practice to open.');
+        }
+      }, 1000);
     } catch {
       setPracticeStatus('Could not schedule the test notification.');
     } finally {
@@ -211,12 +236,10 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
   };
 
   useEffect(() => {
-    if (!native || !prefs.dailyReminderAndroid) return;
-    void getNativeReminderStatus().then((status) => {
-      if (status && !status.notifications) setPracticeStatus('Android is blocking LabNinja notifications.');
-      else if (status && !status.exactAlarms) setPracticeStatus('Android may delay delivery unless exact alarms are allowed.');
-    });
-  }, [native, prefs.dailyReminderAndroid]);
+    if (!native || !prefs.dailyReminderAndroid || !nativeStatus) return;
+    if (!nativeStatus.notifications) setPracticeStatus('Android is blocking LabNinja notifications.');
+    else if (!nativeStatus.exactAlarms) setPracticeStatus('Android may delay delivery unless exact alarms are allowed.');
+  }, [native, prefs.dailyReminderAndroid, nativeStatus]);
 
   const setPracticeStyle = async (overlay: boolean) => {
     if (practiceBusy) return;
@@ -297,6 +320,21 @@ function SettingsView({ prefs }: { prefs: NotificationPrefs }) {
           )}
           {prefs.dailyReminderAndroid && !overlayStatus?.supported && (
             <p className="text-xs text-muted-foreground">Large overlay requires the updated LabNinja Android app.</p>
+          )}
+          {prefs.dailyReminderAndroid && nativeStatus && (
+            <div className="flex flex-wrap gap-1.5 pb-1.5 pt-0.5 text-[11px]">
+              <span className={`rounded-full px-2 py-0.5 font-medium ${nativeStatus.notifications ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-destructive/15 text-destructive'}`}>
+                {nativeStatus.notifications ? 'Notifications ✓' : 'Notifications off'}
+              </span>
+              <span className={`rounded-full px-2 py-0.5 font-medium ${nativeStatus.exactAlarms ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}`}>
+                {nativeStatus.exactAlarms ? 'Exact alarms ✓' : 'Inexact alarms'}
+              </span>
+              {prefs.dailyReminderOverlay && overlayStatus?.supported && (
+                <span className={`rounded-full px-2 py-0.5 font-medium ${overlayStatus.allowed ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'}`}>
+                  {overlayStatus.allowed ? 'Appear on top ✓' : 'Appear on top off'}
+                </span>
+              )}
+            </div>
           )}
           {prefs.dailyReminderAndroid && (
             <button type="button" disabled={practiceBusy} onClick={() => void testPracticePhone()}
