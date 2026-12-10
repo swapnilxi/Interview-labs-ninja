@@ -32,9 +32,6 @@ export interface VerifyCheckResult {
   };
   certificate: {
     serial_no: string;
-    holder_name: string;
-    title: string;
-    issued_at: string;
     status: 'valid' | 'revoked';
   } | null;
 }
@@ -86,7 +83,8 @@ export async function deleteCompany(slug: string): Promise<void> {
 
 export async function checkCertificate(slug: string, serialNo: string): Promise<VerifyCheckResult> {
   return apiJson<VerifyCheckResult>(
-    `/api/verify/companies/${encodeURIComponent(slug)}/check?sno=${encodeURIComponent(serialNo)}`
+    `/api/verify/companies/${encodeURIComponent(slug)}/check`,
+    { method: 'POST', body: JSON.stringify({ serial_no: serialNo }), cache: 'no-store' }
   );
 }
 

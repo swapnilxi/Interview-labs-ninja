@@ -13,12 +13,9 @@ import { NextResponse } from 'next/server';
 import { withTodoDb, HttpError, type TodoDb } from '../todo/_shared';
 import { getUserFromAuthHeader } from '../_shared/db';
 
-const DEFAULT_PERMISSIONS: Record<string, string[]> = {
-  editor: ['ai_lms:edit'],
-  instructor: ['ai_lms:edit'],
-  admin: ['ai_lms:edit', 'users:manage', 'users:delete'],
-  superadmin: ['ai_lms:edit', 'users:manage', 'users:delete'],
-};
+function canManageVerification(role: string, override?: { allowed: number }): boolean {
+  return (role === 'admin' || role === 'superadmin') && override?.allowed !== 0;
+}
 
 export interface VerifyCompany {
   id: number;
@@ -97,19 +94,8 @@ function ensureVerifySchema(db: TodoDb) {
     );
   }
 
-  // Seed first certificate for HireExpert.pro (idempotent)
-  const existingCert = db.get<{ id: number }>(
-    "SELECT id FROM verify_certificates WHERE company_id = ? AND LOWER(TRIM(serial_no)) = LOWER('HEP/ITP/2026/07/001')",
-    hireExpert.id
-  );
-  if (!existingCert) {
-    db.run(
-      `INSERT INTO verify_certificates (company_id, serial_no, holder_name, title, issued_at, status)
-       VALUES (?, ?, '', '', '', 'valid')`,
-      hireExpert.id,
-      'HEP/ITP/2026/07/001'
-    );
-  }
+  // Existing certificates are never recreated during schema setup.
+
 }
 
 function withVerifyDb<T>(fn: (db: TodoDb) => T): T {
@@ -130,9 +116,7 @@ function resolveOptionalAdmin(req: Request, db: TodoDb): { userId: number; isAdm
     "SELECT allowed FROM user_permissions WHERE user_id = ? AND permission = 'users:manage'",
     user.id
   );
-  const isAdmin = override
-    ? override.allowed !== 0
-    : (DEFAULT_PERMISSIONS[user.role] ?? []).includes('users:manage');
+  const isAdmin = canManageVerification(user.role, override);
 
   return { userId: user.id, isAdmin };
 }
@@ -150,11 +134,7 @@ function requireAdmin(req: Request, db: TodoDb): number {
     "SELECT allowed FROM user_permissions WHERE user_id = ? AND permission = 'users:manage'",
     user.id
   );
-  const isAdmin = override
-    ? override.allowed !== 0
-    : (DEFAULT_PERMISSIONS[user.role] ?? []).includes('users:manage');
-
-  if (!isAdmin) {
+  if (!canManageVerification(user.role, override)) {
     throw new HttpError(403, 'Admin permission required.');
   }
   return user.id;
@@ -331,8 +311,8 @@ export async function handleVerify(req: Request, segments: string[]): Promise<Ne
         const company = findCompanyBySlug(db, slug);
         if (!company) throw new HttpError(404, 'Company not found.');
 
-        const cert = db.get<VerifyCertificate>(
-          `SELECT id, serial_no, holder_name, title, issued_at, status, created_at
+        const cert = db.get<{ serial_no: string; status: VerifyCertificate['status'] }>(
+          `SELECT serial_no, status
            FROM verify_certificates
            WHERE company_id = ? AND LOWER(TRIM(serial_no)) = LOWER(TRIM(?))`,
           company.id,
@@ -350,9 +330,6 @@ export async function handleVerify(req: Request, segments: string[]): Promise<Ne
           certificate: cert
             ? {
                 serial_no: cert.serial_no,
-                holder_name: cert.holder_name,
-                title: cert.title,
-                issued_at: cert.issued_at,
                 status: cert.status,
               }
             : null,
@@ -460,7 +437,7 @@ export async function handleVerify(req: Request, segments: string[]): Promise<Ne
 
       if (method === 'PATCH') {
         const body = await readJsonBody(req);
-        const updated = withVerifyDb((db) => {
+        const updated = withVerifyDb((db) => db.transaction(() => {
           requireAdmin(req, db);
           const company = findCompanyBySlug(db, slug);
           if (!company) throw new HttpError(404, 'Company not found.');
@@ -474,6 +451,10 @@ export async function handleVerify(req: Request, segments: string[]): Promise<Ne
 
           const nextSerial = body.serial_no !== undefined ? String(body.serial_no).trim() : existing.serial_no;
           if (!nextSerial) throw new HttpError(400, 'Serial number cannot be empty.');
+          if (db.get(
+            'SELECT 1 FROM verify_certificates WHERE company_id = ? AND id <> ? AND LOWER(TRIM(serial_no)) = LOWER(TRIM(?))',
+            company.id, certId, nextSerial
+          )) throw new HttpError(409, 'That serial number is already in use.');
           const nextHolder = body.holder_name !== undefined ? String(body.holder_name).trim() : existing.holder_name;
           const nextTitle = body.title !== undefined ? String(body.title).trim() : existing.title;
           const nextIssued = body.issued_at !== undefined ? String(body.issued_at).trim() : existing.issued_at;
@@ -496,7 +477,7 @@ export async function handleVerify(req: Request, segments: string[]): Promise<Ne
             'SELECT * FROM verify_certificates WHERE id = ?',
             certId
           );
-        });
+        }));
         return NextResponse.json({ certificate: updated });
       }
 
@@ -523,7 +504,7 @@ export async function handleVerify(req: Request, segments: string[]): Promise<Ne
     }
     console.error('[fe-apis/verify] error:', err);
     return NextResponse.json(
-      { detail: err instanceof Error ? err.message : 'Internal server error' },
+      { detail: 'Could not complete the certificate request. Please try again.' },
       { status: 500 }
     );
   }

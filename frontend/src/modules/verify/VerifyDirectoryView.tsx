@@ -12,8 +12,8 @@ import {
 } from './verifyService';
 
 export default function VerifyDirectoryView() {
-  const { hasPermission } = useAuth();
-  const isAdmin = hasPermission('users:manage');
+  const { hasPermission, isAdmin: adminRole } = useAuth();
+  const isAdmin = adminRole && hasPermission('users:manage');
 
   const [companies, setCompanies] = useState<VerifyCompany[]>([]);
   const [loading, setLoading] = useState(true);
