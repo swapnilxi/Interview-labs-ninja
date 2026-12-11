@@ -71,12 +71,16 @@ def _now_iso() -> str:
 
 # ── Remote stores ─────────────────────────────────────────────────────────────────
 
-class _NeonStore:
+class NeonSnapshotStore:
+    def __init__(self, *, initialize: bool = True):
+        self.initialize = initialize
+
     def _connect(self):
         import psycopg
 
         conn = psycopg.connect(_database_url(), connect_timeout=10)
-        conn.execute(_DDL)
+        if self.initialize:
+            conn.execute(_DDL)
         return conn
 
     def version(self, db: str) -> Optional[str]:
@@ -215,7 +219,7 @@ def _remote():
         return None
     if turso_sync_enabled():
         return _turso_store(os.environ.get("TURSO_DATABASE_URL", ""), os.environ.get("TURSO_AUTH_TOKEN", ""))
-    return _NeonStore() if _database_url() else None
+    return NeonSnapshotStore() if _database_url() else None
 
 
 def sync_enabled() -> bool:
@@ -459,7 +463,7 @@ def _enqueue(db: str, entry: Optional[Dict[str, Any]]) -> None:
 
 def download_snapshot(db_name: str) -> bytes | None:
     try:
-        store = _remote() or (_NeonStore() if _database_url() else None)
+        store = _remote() or (NeonSnapshotStore() if _database_url() else None)
         if store is None:
             return None
         snap = store.fetch(db_name)
@@ -472,7 +476,7 @@ def download_snapshot(db_name: str) -> bytes | None:
 def upload_snapshot(db_name: str, file_path: str, updated_by: str = "auto-write") -> bool:
     """Unconditional overwrite of Neon's copy (the explicit admin/CLI push). Never raises."""
     try:
-        store = _remote() or (_NeonStore() if _database_url() else None)
+        store = _remote() or (NeonSnapshotStore() if _database_url() else None)
         if store is None:
             return False
         with open(file_path, "rb") as f:

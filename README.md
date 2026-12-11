@@ -1505,6 +1505,16 @@ Set server-only `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to use a Turso **lib
 
 With Turso enabled, sign-up, sign-in, approval and password changes require a confirmed shared database. If Turso is unavailable, these operations return an error so the user can retry. Other areas keep their existing sync behavior. The store transfers whole SQLite files, so larger databases will take longer to read and write.
 
+### Reconciling an older Neon snapshot with Turso and local SQLite
+
+LabNinja production runs Next.js on Vercel. The Vercel server processes requests against SQLite in `/tmp`, and Turso stores the versioned shared snapshots for `lab_ninja` and `career_studio`. Check `/api/health` on the production domain for the active backend. Neon holds the older snapshots used as a recovery source during the Turso migration.
+
+1. Export the Neon `sqlite_snapshots` rows and the Turso `labninja_snapshots` database. Decode each relevant row into a standalone SQLite file. Turso's `data` is gzip-compressed. Save the Turso version and back up the local file before changing it.
+2. Stage a separate candidate for each destination. Use `python3 backend/scripts/reconcile_sqlite.py NEON.sqlite3 DESTINATION.sqlite3 CANDIDATE.sqlite3`. Review the per-table counts. The script inserts missing rows into a copy, retains existing destination values, and reports ambiguous identity, schema, and uniqueness conflicts.
+3. Resolve identities before moving dependent rows. Match accounts by normalized email and assign fresh IDs when the same integer belongs to a different account. Apply the mapping to their profile and progress rows. Stage recovered signups as pending. Use `--include-reviewed-auth` after reviewing those account changes. For certificates, match the company and serial number and review any disagreement in holder or issue details before replacing anything.
+4. Check SQLite integrity and foreign keys. Compare row counts and verify that the candidate still contains every original destination row. Keep the original files and the conflict evidence in the ignored `backend/data/backups/` directory.
+5. Publish the production candidate to Turso only if its stored version still matches the exported version. If another write advanced it, export again and rebuild the candidate. Download the committed snapshot and verify its version and contents. With local writers stopped, install the verified local candidate after checking that the local input still matches its backup.
+
 ## Vercel Deployment & Backend Modes
 
 The application can be deployed freely on Vercel as a self-contained Next.js application or run connected to the FastAPI backend:

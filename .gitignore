@@ -140,3 +140,4 @@ frontend/fe-apis/framecraft/reference/*
 !frontend/fe-apis/framecraft/reference/README.md
 backend/modules/framecraft/reference/*
 !backend/modules/framecraft/reference/README.md
+.neon
