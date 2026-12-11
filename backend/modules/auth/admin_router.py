@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from modules.auth import db as auth_db
 from modules.auth.dependencies import (
     ADMIN_EQUIVALENT_PERMISSIONS,
+    ADMIN_ROLES,
     KNOWN_PERMISSIONS,
     effective_permissions,
     require_permission,
@@ -108,6 +109,7 @@ async def update_user_role(
     if (
         payload.role not in ("admin", "superadmin")
         and target["role"] in ("admin", "superadmin")
+        and target["status"] == "approved"
         and auth_db.count_admins() <= 1
     ):
         raise HTTPException(status_code=400, detail="Cannot demote the last remaining admin")
@@ -147,7 +149,7 @@ async def delete_user(
         raise HTTPException(status_code=404, detail="User not found")
     if target["role"] in ("admin", "superadmin") and admin["role"] != "superadmin":
         raise HTTPException(status_code=403, detail="Only a superadmin can delete an admin-level account")
-    if target["role"] in ("admin", "superadmin") and auth_db.count_admins() <= 1:
+    if target["role"] in ("admin", "superadmin") and target["status"] == "approved" and auth_db.count_admins() <= 1:
         raise HTTPException(status_code=400, detail="Cannot delete the last remaining admin")
     auth_db.delete_user(user_id)
     return {"ok": True}
@@ -158,6 +160,8 @@ async def approve_user_account(
     user_id: int,
     admin: dict = Depends(require_permission("users:manage")),
 ) -> dict:
+    if admin["role"] not in ADMIN_ROLES:
+        raise HTTPException(status_code=403, detail="Admin or superadmin role required to approve accounts")
     target = auth_db.get_user_by_id(user_id)
     if target is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -172,6 +176,8 @@ async def reject_user_account(
     user_id: int,
     admin: dict = Depends(require_permission("users:manage")),
 ) -> dict:
+    if admin["role"] not in ADMIN_ROLES:
+        raise HTTPException(status_code=403, detail="Admin or superadmin role required to reject accounts")
     if user_id == admin["id"]:
         raise HTTPException(status_code=400, detail="You cannot reject your own account here")
     target = auth_db.get_user_by_id(user_id)
@@ -179,7 +185,7 @@ async def reject_user_account(
         raise HTTPException(status_code=404, detail="User not found")
     if target["role"] in ("admin", "superadmin") and admin["role"] != "superadmin":
         raise HTTPException(status_code=403, detail="Only a superadmin can reject an admin-level account")
-    if target["role"] in ("admin", "superadmin") and auth_db.count_admins() <= 1:
+    if target["role"] in ("admin", "superadmin") and target["status"] == "approved" and auth_db.count_admins() <= 1:
         raise HTTPException(status_code=400, detail="Cannot reject the last remaining admin")
     updated = auth_db.set_user_status(user_id, "rejected")
     return {"id": updated["id"], "email": updated["email"], "status": updated["status"]}
@@ -287,7 +293,7 @@ async def push_db_to_production(admin: dict = Depends(require_permission("users:
     _require_superadmin(admin)
     ok = upload_snapshot("lab_ninja", get_db_path(), updated_by=f"admin-push:{admin['email']}")
     if not ok:
-        raise HTTPException(status_code=503, detail="NEON_DATABASE_URL isn't configured, or the push to Neon failed")
+        raise HTTPException(status_code=503, detail="Could not upload the snapshot to the shared database.")
     return {"status": "pushed"}
 
 
@@ -299,7 +305,7 @@ async def pull_db_from_production(admin: dict = Depends(require_permission("user
     _require_superadmin(admin)
     snapshot = download_snapshot("lab_ninja")
     if snapshot is None:
-        raise HTTPException(status_code=503, detail="NEON_DATABASE_URL isn't configured, or Neon has no snapshot yet")
+        raise HTTPException(status_code=503, detail="Could not find or download a snapshot from the shared database.")
     db_path = get_db_path()
     with open(db_path, "wb") as f:
         f.write(snapshot)

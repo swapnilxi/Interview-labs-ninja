@@ -46,7 +46,7 @@ export default function PendingStatusBanner() {
       className={`app-banner ${isPending ? 'app-banner-warning' : 'app-banner-error'}`}
     >
       {isPending
-        ? 'Your account is pending admin approval. You can look around, but most actions are disabled until an admin approves it.'
+        ? 'Your account is pending admin approval.'
         : 'Your account was not approved. Contact an admin if you believe this is a mistake.'}
     </div>
   );

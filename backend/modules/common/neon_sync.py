@@ -34,10 +34,14 @@ import shutil
 import time
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from modules.common.turso_snapshot import TursoSnapshotStore
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS sqlite_snapshots (
@@ -181,22 +185,41 @@ class _FolderStore:
         return self._locked(lambda: self._write(db, data))
 
 
+def _uses_test_copy() -> bool:
+    return not os.environ.get("VERCEL") and any(
+        os.environ.get(k) for k in ("LABNINJA_TEST_DB_PATH", "LABNINJA_DB_DIR", "CAREER_STUDIO_DB_PATH")
+    )
+
+
+def turso_sync_enabled() -> bool:
+    return (
+        os.environ.get("LABNINJA_NEON_SYNC") != "off"
+        and not os.environ.get("LABNINJA_SYNC_REMOTE_DIR")
+        and not _uses_test_copy()
+        and bool(os.environ.get("TURSO_DATABASE_URL") or os.environ.get("TURSO_AUTH_TOKEN"))
+    )
+
+
+@lru_cache(maxsize=1)
+def _turso_store(url: str, token: str) -> TursoSnapshotStore:
+    return TursoSnapshotStore(url, token)
+
+
 def _remote():
     if os.environ.get("LABNINJA_NEON_SYNC") == "off":
         return None
     folder = os.environ.get("LABNINJA_SYNC_REMOTE_DIR")
     if folder:
         return _FolderStore(folder)
-    if not _database_url():
+    if _uses_test_copy():
         return None
-    test_copy = any(os.environ.get(k) for k in ("LABNINJA_TEST_DB_PATH", "LABNINJA_DB_DIR", "CAREER_STUDIO_DB_PATH"))
-    if test_copy and not os.environ.get("VERCEL"):
-        return None  # a test copy must never sync with production
-    return _NeonStore()
+    if turso_sync_enabled():
+        return _turso_store(os.environ.get("TURSO_DATABASE_URL", ""), os.environ.get("TURSO_AUTH_TOKEN", ""))
+    return _NeonStore() if _database_url() else None
 
 
 def sync_enabled() -> bool:
-    return _remote() is not None
+    return turso_sync_enabled() or _remote() is not None
 
 
 # ── Local state ───────────────────────────────────────────────────────────────────
@@ -212,7 +235,8 @@ def _db_file(db: str) -> Path:
 
 
 def _state_path(db: str) -> Path:
-    return Path(f"{_db_file(db)}.sync-py.json")
+    suffix = ".sync-turso-py.json" if turso_sync_enabled() else ".sync-py.json"
+    return Path(f"{_db_file(db)}{suffix}")
 
 
 _MISSING = object()
@@ -354,16 +378,18 @@ def _backup_local(db: str, reason: str) -> None:
 
 # ── Sync steps (blocking; run in a thread under the process write lock) ───────────
 
-def sync_down(db: str, force: bool = False) -> str:
+def sync_down(db: str, force: bool = False, require_snapshot: bool = False) -> str:
     """'ok' or 'offline'. Never overwrites a file holding queued writes."""
-    store = _remote()
-    if store is None:
-        return "ok"
     st = _load(db)
     try:
+        store = _remote()
+        if store is None:
+            return "offline" if require_snapshot else "ok"
         v = store.version(db)
         foreign = _changed_outside(st, db)
         if v is None:
+            if require_snapshot:
+                return "offline"
             if "held" not in st:
                 _update(db, held=None, fp=_fingerprint(db))
             return "ok"
@@ -373,7 +399,7 @@ def sync_down(db: str, force: bool = False) -> str:
             return "ok"
         snap = store.fetch(db)
         if snap is None:
-            return "ok"
+            return "offline" if require_snapshot else "ok"
         local = _read_local(db)
         remote_hash = _sha1(snap[0])
         if local is None or _sha1(local) != remote_hash:
@@ -432,10 +458,10 @@ def _enqueue(db: str, entry: Optional[Dict[str, Any]]) -> None:
 # ── Public helpers kept for scripts/db_backup.py and the admin push/pull ──────────
 
 def download_snapshot(db_name: str) -> bytes | None:
-    store = _remote() or (_NeonStore() if _database_url() else None)
-    if store is None:
-        return None
     try:
+        store = _remote() or (_NeonStore() if _database_url() else None)
+        if store is None:
+            return None
         snap = store.fetch(db_name)
         return snap[0] if snap else None
     except Exception as exc:  # pragma: no cover - network/driver errors, never fatal
@@ -445,10 +471,10 @@ def download_snapshot(db_name: str) -> bytes | None:
 
 def upload_snapshot(db_name: str, file_path: str, updated_by: str = "auto-write") -> bool:
     """Unconditional overwrite of Neon's copy (the explicit admin/CLI push). Never raises."""
-    store = _remote() or (_NeonStore() if _database_url() else None)
-    if store is None:
-        return False
     try:
+        store = _remote() or (_NeonStore() if _database_url() else None)
+        if store is None:
+            return False
         with open(file_path, "rb") as f:
             data = f.read()
         v = store.force_put(db_name, data, updated_by)
@@ -743,8 +769,15 @@ class NeonSyncMiddleware:
             return
         self._start_timer()
         db = _db_for_path(scope["path"])
+        auth_path = scope["path"].rstrip("/")
+        email_request = scope["method"] == "POST" and auth_path.endswith("/auth/forgot-password")
+        turso_account = turso_sync_enabled() and (
+            auth_path in {"/auth/signup", "/auth/login", "/auth/me", "/auth/reset-password"}
+            or re.match(r"^/admin/(users|stats|access-requests)(?:/|$)", auth_path) is not None
+        )
+        confirm_write = auth_path.endswith("/auth/reset-password") or turso_account
 
-        if scope["method"] in ("GET", "HEAD", "OPTIONS"):
+        if scope["method"] == "OPTIONS" or (not confirm_write and (scope["method"] in ("GET", "HEAD") or email_request)):
             now = time.monotonic()
             if not _write_lock().locked() and now - self._last_read.get(db, 0) >= READ_CHECK_INTERVAL_S:
                 self._last_read[db] = now
@@ -797,6 +830,33 @@ class NeonSyncMiddleware:
                 await send(m)
 
         async with _locked(db):
+            if confirm_write:
+                # Account operations must use confirmed data and never queue passwords or reset tokens.
+                for attempt in range(MAX_WRITE_ATTEMPTS):
+                    if _load(db)["outbox"] or await asyncio.to_thread(sync_down, db, attempt > 0, turso_account) == "offline":
+                        break
+                    before = await asyncio.to_thread(_read_local, db)
+                    if before is None:
+                        break
+                    code, messages, _ = await self._run_app(scope, body, None)
+                    if code >= 400:
+                        await emit(messages)
+                        return
+                    pushed = await asyncio.to_thread(push_up, db, "auth-durable")
+                    if pushed == "pushed":
+                        await emit(messages)
+                        return
+                    await asyncio.to_thread(_write_atomic, _db_file(db), before)
+                    _update(db, fp=_fingerprint(db))
+                    if pushed == "failed":
+                        break
+                await JSONResponse(
+                    {"detail": "Could not confirm the account change or status. Please try again."},
+                    status_code=503,
+                    headers={"Cache-Control": "no-store"},
+                )(scope, receive, send)
+                return
+
             async def queue_and_run() -> None:
                 _status, messages, _streamed = await self._run_app(scope, body, send)
                 _enqueue(db, self._entry(scope, body))

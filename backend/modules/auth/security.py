@@ -44,11 +44,12 @@ def verify_password(password: str, password_hash: str) -> bool:
     return _pwd_context.verify(password, password_hash)
 
 
-def create_access_token(user_id: int, email: str) -> str:
+def create_access_token(user_id: int, email: str, session_version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     claims = {
         "sub": str(user_id),
         "email": email,
+        "sv": session_version,
         "iat": now,
         "exp": now + ACCESS_TOKEN_TTL,
     }

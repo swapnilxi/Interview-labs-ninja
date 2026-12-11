@@ -20,18 +20,25 @@ _CREDENTIALS_ERROR = HTTPException(
 )
 
 
-def get_current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
-    claims = decode_token(creds.credentials)
+def resolve_token_user(token: str) -> dict | None:
+    claims = decode_token(token)
     if claims is None:
-        raise _CREDENTIALS_ERROR
+        return None
     try:
         user_id = int(claims["sub"])
-    except (KeyError, ValueError):
-        raise _CREDENTIALS_ERROR
+    except (KeyError, ValueError, TypeError):
+        return None
     user = get_user_by_id(user_id)
+    if user is None or claims.get("sv", 0) != user["session_version"]:
+        return None
+    user["permission_overrides"] = get_permission_overrides(user_id)
+    return user
+
+
+def get_current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
+    user = resolve_token_user(creds.credentials)
     if user is None:
         raise _CREDENTIALS_ERROR
-    user["permission_overrides"] = get_permission_overrides(user_id)
     return user
 
 
@@ -55,17 +62,8 @@ def get_current_user_id(user: dict = Depends(get_current_active_user)) -> int:
 def get_optional_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(_optional_bearer)) -> Optional[dict]:
     if not creds:
         return None
-    claims = decode_token(creds.credentials)
-    if not claims or "sub" not in claims:
-        return None
-    try:
-        user_id = int(claims["sub"])
-    except (KeyError, ValueError):
-        return None
-    user = get_user_by_id(user_id)
-    if user:
-        user["permission_overrides"] = get_permission_overrides(user_id)
-    return user
+    user = resolve_token_user(creds.credentials)
+    return user if user and user["status"] == "approved" else None
 
 
 def get_optional_user_id(user: Optional[dict] = Depends(get_optional_user)) -> Optional[int]:

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -14,6 +15,7 @@ export default function LoginForm({
   feature,
   opening,
   onSuccess,
+  onRecover,
 }: {
   /** id for the heading, so the dialog or page can point aria-labelledby at it. */
   titleId: string;
@@ -22,6 +24,7 @@ export default function LoginForm({
   /** What the person is about to open after logging in ("the class you were sent"): said in the one line under the title. */
   opening?: string | null;
   onSuccess?: () => void;
+  onRecover?: () => void;
 }) {
   const { login, signup } = useAuth();
 
@@ -89,7 +92,7 @@ export default function LoginForm({
                 : `Create an account to open ${opening}.`
               : mode === 'login'
                 ? 'Log in to continue to LabNinja.'
-                : 'Create an account to get started.'}
+                : 'An admin will review your request before you can access LabNinja.'}
         </p>
       </div>
 
@@ -184,6 +187,12 @@ export default function LoginForm({
               </button>
             </div>
           </div>
+
+          {mode === 'login' && (
+            <Link href="/login/recover" onClick={onRecover} className="inline-flex min-h-11 items-center text-sm font-medium text-foreground underline underline-offset-4">
+              Forgot password?
+            </Link>
+          )}
 
           <button
             type="submit"

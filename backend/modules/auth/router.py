@@ -100,7 +100,7 @@ def _public_user(user: dict) -> dict:
 
 
 def _auth_response(user: dict) -> dict:
-    token = create_access_token(user_id=user["id"], email=user["email"])
+    token = create_access_token(user_id=user["id"], email=user["email"], session_version=user["session_version"])
     return {"access_token": token, "token_type": "bearer", "user": _public_user(user)}
 
 

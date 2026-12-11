@@ -93,7 +93,7 @@ export default function LoginModal() {
         labelledBy="login-modal-title"
         className="w-full max-w-md overflow-hidden rounded-[22px] border mix-border-foreground/10 bg-card shadow-2xl"
       >
-        <LoginForm titleId="login-modal-title" feature={feature} onSuccess={handleSuccess} />
+        <LoginForm titleId="login-modal-title" feature={feature} onSuccess={handleSuccess} onRecover={() => setIsOpen(false)} />
       </Modal>
     </>
   );

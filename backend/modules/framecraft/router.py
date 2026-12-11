@@ -16,9 +16,8 @@ from typing import Optional
 from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
 
-from modules.auth.db import get_user_by_id
-from modules.auth.dependencies import EDITOR_ROLES
-from modules.auth.security import _get_secret, decode_token
+from modules.auth.dependencies import EDITOR_ROLES, resolve_token_user
+from modules.auth.security import _get_secret
 
 from . import jsutil as js
 from .references import ReferenceLibrary
@@ -62,11 +61,7 @@ def _user(request: Request) -> Optional[dict]:
     header = request.headers.get("authorization") or ""
     if not header.startswith("Bearer "):
         return None
-    claims = decode_token(header[7:].strip())
-    try:
-        return get_user_by_id(int(claims["sub"])) if claims else None
-    except (KeyError, ValueError, TypeError):
-        return None
+    return resolve_token_user(header[7:].strip())
 
 
 def _video(request: Request, file: Path, kind: str) -> Response:

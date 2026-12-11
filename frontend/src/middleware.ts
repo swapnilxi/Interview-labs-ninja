@@ -71,7 +71,7 @@ export function middleware(req: NextRequest) {
   const ip = clientIp(req);
   let scope = 'general';
   let limit = GENERAL_LIMIT;
-  if (/^\/(api\/)?auth\/(login|signup)/.test(pathname)) {
+  if (/^\/(api\/)?auth\/(login|signup|forgot-password|reset-password)\/?$/.test(pathname)) {
     scope = 'auth';
     limit = AUTH_LIMIT;
   } else if (pathname.startsWith('/api/pdf/upload')) {

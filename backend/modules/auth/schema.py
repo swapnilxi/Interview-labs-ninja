@@ -12,6 +12,8 @@ def register(cursor) -> None:
             password_hash TEXT NOT NULL,
             display_name TEXT DEFAULT NULL,
             role TEXT NOT NULL DEFAULT 'user',
+            status TEXT NOT NULL DEFAULT 'pending',
+            session_version INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         )
@@ -30,6 +32,8 @@ def register(cursor) -> None:
     # 'pending' for a brand-new signup. See modules/auth/dependencies.py: get_current_active_user.
     if "status" not in _user_cols:
         cursor.execute("ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'approved';")
+    if "session_version" not in _user_cols:
+        cursor.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0;")
 
     # Per-user AI model/provider selection, synced across devices once logged in.
     # Deliberately holds no API keys — those stay browser-only (see modules/common/ai/settings.py).

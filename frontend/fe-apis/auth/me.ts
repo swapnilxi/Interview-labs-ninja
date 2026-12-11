@@ -10,7 +10,7 @@ import { getUserFromAuthHeader, publicUser } from '../_shared/db';
 
 export function handleMe(req: NextRequest): NextResponse {
   const authHeader = req.headers.get('authorization');
-  const user = getUserFromAuthHeader(authHeader);
+  const user = getUserFromAuthHeader(authHeader, { allowInactive: true });
 
   if (!user) {
     return NextResponse.json(
