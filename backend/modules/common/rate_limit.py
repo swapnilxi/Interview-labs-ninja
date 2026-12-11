@@ -82,7 +82,7 @@ def _identify(scope: Scope) -> tuple[Optional[str], str]:
                 user_id = None
             if user_id is not None:
                 user = get_user_by_id(user_id)
-                if user is not None:
+                if user is not None and user["session_version"] == claims.get("sv", 0):
                     role = user.get("role", "user")
                     if role in _EXEMPT_ROLES:
                         return None, role
@@ -133,9 +133,11 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # Brute-force guard: login/signup get their own small per-IP bucket on top of the
+        # Auth attempts get their own small per-IP bucket on top of the
         # general one, whoever is calling.
-        if scope["method"] == "POST" and scope["path"].rstrip("/").endswith(("/auth/login", "/auth/signup")):
+        if scope["method"] == "POST" and scope["path"].rstrip("/").endswith((
+            "/auth/login", "/auth/signup", "/auth/forgot-password", "/auth/reset-password",
+        )):
             ok, _rem, retry = _check_and_increment(f"auth:{_client_ip(scope)}")
             if not ok:
                 resp = JSONResponse(

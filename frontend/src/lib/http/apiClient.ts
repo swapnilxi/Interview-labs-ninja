@@ -57,8 +57,11 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   if (!isFormData && options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  if (isLoggedIn()) {
-    headers.set('Authorization', `Bearer ${getToken()}`);
+  const passwordRecovery = path === '/auth/forgot-password' || path === '/auth/reset-password';
+  const accountAuthority = passwordRecovery || /^\/auth\/(login|signup|me)$/.test(path);
+  const token = passwordRecovery ? null : getToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
   const baseUrl = resolveApiBaseUrl();
@@ -68,13 +71,13 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   const init: RequestInit = todoStore ? { ...options, headers, cache: 'no-store' } : { ...options, headers };
   try {
     const res = await fetch(`${baseUrl}${path}`, init);
-    if (res.status === 401 && isLoggedIn()) {
+    if (res.status === 401 && token && token === getToken()) {
       clearToken();
     }
     return res;
   } catch (err) {
     // Fall back to Next.js FE API route if primary FastAPI request fails
-    if (baseUrl !== '' && !todoStore) {
+    if (baseUrl !== '' && !todoStore && !accountAuthority) {
       let fallbackRes: Response | null = null;
       try {
         fallbackRes = await fetch(path, { ...options, headers });

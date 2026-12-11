@@ -35,6 +35,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { Client } from '@neondatabase/serverless';
 import { getWritablePath } from './sqliteReader';
+import { createTursoClient, createTursoSnapshotStore } from './tursoSnapshot.mjs';
 
 type DbName = 'lab_ninja' | 'career_studio';
 
@@ -201,10 +202,23 @@ function folderStore(dir: string): RemoteStore {
   };
 }
 
+export function tursoSyncEnabled(): boolean {
+  return process.env.LABNINJA_NEON_SYNC !== 'off' &&
+    !process.env.LABNINJA_SYNC_REMOTE_DIR &&
+    (!process.env.LABNINJA_DB_DIR || Boolean(process.env.VERCEL)) &&
+    Boolean(process.env.TURSO_DATABASE_URL || process.env.TURSO_AUTH_TOKEN);
+}
+
+let tursoStore: RemoteStore | undefined;
+
 function remote(): RemoteStore | null {
   if (process.env.LABNINJA_NEON_SYNC === 'off') return null;
   const folder = process.env.LABNINJA_SYNC_REMOTE_DIR;
   if (folder) return folderStore(folder);
+  if (tursoSyncEnabled()) {
+    tursoStore ??= createTursoSnapshotStore(createTursoClient());
+    return tursoStore;
+  }
   if (!(process.env.NEON_DATABASE_URL || process.env.DATABASE_URL)) return null;
   // A test copy (CLAUDE.md: LABNINJA_DB_DIR) must never sync with production.
   if (process.env.LABNINJA_DB_DIR && !process.env.VERCEL) return null;
@@ -212,7 +226,7 @@ function remote(): RemoteStore | null {
 }
 
 function syncEnabled(): boolean {
-  return remote() !== null;
+  return tursoSyncEnabled() || remote() !== null;
 }
 
 const onVercel = () => Boolean(process.env.VERCEL);
@@ -247,7 +261,7 @@ interface SyncState {
 }
 
 const dbFile = (dbName: DbName) => getWritablePath(dbName);
-const statePath = (dbName: DbName) => `${dbFile(dbName)}.sync.json`;
+const statePath = (dbName: DbName) => `${dbFile(dbName)}${tursoSyncEnabled() ? '.sync-turso.json' : '.sync.json'}`;
 
 function loadState(dbName: DbName): SyncState {
   try {
@@ -401,10 +415,10 @@ type DownResult = 'ok' | 'offline';
  * Never overwrites a file holding queued (unpushed) writes: flushQueue handles those.
  */
 async function syncDown(dbName: DbName, force = false): Promise<DownResult> {
-  const store = remote();
-  if (!store) return 'ok';
   const st = loadState(dbName);
   try {
+    const store = remote();
+    if (!store) return 'ok';
     const v = await store.version(dbName);
     const foreign = changedOutside(st, dbName);
     if (v === null) {
@@ -652,9 +666,9 @@ function startFlushTimer(): void {
 
 /** Latest stored bytes for dbName, or null if Neon isn't configured or holds nothing yet. */
 export async function downloadSnapshot(dbName: DbName): Promise<Buffer | null> {
-  const store = remote() ?? ((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) ? neonStore : null);
-  if (!store) return null;
   try {
+    const store = remote() ?? ((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) ? neonStore : null);
+    if (!store) return null;
     return (await store.fetch(dbName))?.data ?? null;
   } catch (err) {
     console.error(`[neonSync] downloadSnapshot(${dbName}) failed:`, err);
@@ -679,9 +693,9 @@ export async function uploadSnapshot(
   filePath: string,
   updatedBy = 'auto-write'
 ): Promise<boolean> {
-  const store = remote() ?? ((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) ? neonStore : null);
-  if (!store) return false;
   try {
+    const store = remote() ?? ((process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) ? neonStore : null);
+    if (!store) return false;
     const data = fs.readFileSync(filePath);
     const v = await store.forcePut(dbName, data, updatedBy);
     if (filePath === dbFile(dbName)) {
@@ -881,7 +895,8 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
   {
     retryConflicts = true,
     isRecordedFailure = () => false,
-  }: { retryConflicts?: boolean; isRecordedFailure?: (result: Response) => boolean } = {}
+    updatedBy = 'todo-durable',
+  }: { retryConflicts?: boolean; isRecordedFailure?: (result: Response) => boolean; updatedBy?: string } = {}
 ): (...args: A) => Promise<Response> {
   const dbName = 'lab_ninja';
   const unconfirmed = (write = false) =>
@@ -895,10 +910,15 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
     );
 
   return async (...args: A) => {
-    if (!onVercel()) return localHandler(...args);
-    const store = remote();
+    if (!onVercel() && !tursoSyncEnabled()) return localHandler(...args);
     const request = args[0];
     const isWrite = request.method !== 'GET';
+    let store: RemoteStore | null;
+    try {
+      store = remote();
+    } catch {
+      return unconfirmed(isWrite);
+    }
     if (!store) return unconfirmed(isWrite);
     const pristine = retryConflicts ? request.clone() : null;
 
@@ -948,7 +968,7 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
 
             // No retry on transport exceptions: the remote commit may have
             // succeeded even if its acknowledgement never arrived.
-            const committedVersion = await store.put(dbName, updated, baseVersion, 'todo-durable');
+            const committedVersion = await store.put(dbName, updated, baseVersion, updatedBy);
             if (committedVersion !== null) {
               finished = true;
               checkpoint(committedVersion, updatedHash);
@@ -969,12 +989,20 @@ export function withDurableVercelSnapshot<A extends [Request, ...unknown[]]>(
       }, dbName);
     } catch {
       // Don't log request bodies, connection details, or stored data.
-      console.warn('[neonSync] To-do could not confirm the shared snapshot');
+      console.warn('[neonSync] Could not confirm the shared snapshot');
       return unconfirmed(isWrite);
     } finally {
       writesInFlight -= 1;
     }
   };
+}
+
+export function withTursoAccountSnapshot<A extends [Request, ...unknown[]]>(
+  handler: (...args: A) => Promise<Response>,
+  fallback: (...args: A) => Promise<Response>
+): (...args: A) => Promise<Response> {
+  const confirmed = withDurableVercelSnapshot(handler, fallback, { updatedBy: 'auth-durable' });
+  return (...args) => tursoSyncEnabled() ? confirmed(...args) : fallback(...args);
 }
 
 /** Thrown by runSyncedWrite on a Vercel instance that never reached Neon (its file is the stale git copy). */

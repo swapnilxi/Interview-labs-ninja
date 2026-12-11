@@ -166,6 +166,12 @@ below describe the code as it still exists, but no guest reaches it any more.
   **not** counted or cascaded by the admin portal (which only touches `lab_ninja.sqlite3`) —
   a known follow-up if cross-DB admin is ever needed.
 
+### Account approval and password recovery
+
+- New accounts start as **Pending**. An admin or superadmin can review them under **Admin → Pending signups**. Role changes keep the current approval status. After approval, users can select **Check if approved** to enter the app. To suspend an existing account, select **Revoke access** in the users table.
+- **Forgot password?** on the sign-in page sends a single-use recovery link that expires within 30 minutes. Resetting the password signs out existing sessions and preserves the account's approval status.
+- Set `LABNINJA_RESEND_API_KEY`, `LABNINJA_PASSWORD_RESET_FROM` (an address on your verified Resend domain), `LABNINJA_PUBLIC_URL` (the frontend origin, such as `https://labs.example.com`), and `LABNINJA_JWT_SECRET` in the environment of the active API server. Both API modes use these settings. For local testing the frontend origin can be `http://localhost:4028`.
+
 ### Backend
 - New `backend/modules/auth/` package: JWT (PyJWT) + bcrypt (`passlib[bcrypt]`, pinned
   to `bcrypt<4.1` — newer bcrypt breaks passlib's backend detection). Set
@@ -1488,6 +1494,16 @@ writes on either side replayed exactly once, external edits backed up and not pu
 **Limits.** The unit is the whole file, so two servers' writes never merge row by row: they are serialized through
 Neon. A write queued while offline is re-applied *after* edits that reached Neon meanwhile, so if both changed the same
 field, the offline one lands last. `GET /api/push/sweep` (unused) is not wrapped: a replay would re-send notifications.
+
+### Turso as the shared SQLite store
+
+Set server-only `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to use a Turso **libSQL** database as the shared snapshot store. With these settings, both API modes use Turso in place of Neon. Next.js uses `@libsql/client` and FastAPI uses Turso's SQL-over-HTTP API. SQLite stays local to each server, with compressed copies and compare-and-set versions stored in Turso.
+
+1. Drain the existing sync queues and pause writes while taking the latest SQLite backups for `lab_ninja` and `career_studio`.
+2. From `frontend/`, with the Turso variables exported, run `node scripts/seed-turso.mjs lab_ninja /path/to/lab_ninja.sqlite3` and `node scripts/seed-turso.mjs career_studio /path/to/career_studio.sqlite3`. Each command only creates a missing snapshot.
+3. Set the same Turso variables and `LABNINJA_JWT_SECRET` on the servers that share these accounts, then restart them together. Use fresh databases and credentials when testing a separate environment.
+
+With Turso enabled, sign-up, sign-in, approval and password changes require a confirmed shared database. If Turso is unavailable, these operations return an error so the user can retry. Other areas keep their existing sync behavior. The store transfers whole SQLite files, so larger databases will take longer to read and write.
 
 ## Vercel Deployment & Backend Modes
 

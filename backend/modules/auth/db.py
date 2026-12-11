@@ -9,22 +9,6 @@ from typing import Optional
 
 from modules.common.db import get_db_path
 
-_USER_COLS = "id, email, password_hash, display_name, role, created_at, updated_at, status"
-
-
-def _row_to_user(row) -> dict:
-    return {
-        "id": row[0],
-        "email": row[1],
-        "password_hash": row[2],
-        "display_name": row[3],
-        "role": row[4],
-        "created_at": row[5],
-        "updated_at": row[6],
-        "status": row[7],
-    }
-
-
 def create_user(email: str, password_hash: str, display_name: Optional[str] = None) -> dict:
     """Create a user + an empty profile row, pending admin approval (see
     modules/auth/dependencies.py: get_current_active_user). Raises sqlite3.IntegrityError
@@ -45,29 +29,19 @@ def create_user(email: str, password_hash: str, display_name: Optional[str] = No
 
 
 def get_user_by_email(email: str) -> Optional[dict]:
-    conn = sqlite3.connect(get_db_path())
-    try:
-        cursor = conn.cursor()
-        cursor.execute(
-            f"SELECT {_USER_COLS} FROM users WHERE email = ?",
-            (email,),
-        )
-        row = cursor.fetchone()
-        return _row_to_user(row) if row else None
-    finally:
-        conn.close()
+    return _find_user("email", email)
 
 
 def get_user_by_id(user_id: int) -> Optional[dict]:
+    return _find_user("id", user_id)
+
+
+def _find_user(column: str, value: str | int) -> Optional[dict]:
     conn = sqlite3.connect(get_db_path())
     try:
-        cursor = conn.cursor()
-        cursor.execute(
-            f"SELECT {_USER_COLS} FROM users WHERE id = ?",
-            (user_id,),
-        )
-        row = cursor.fetchone()
-        return _row_to_user(row) if row else None
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(f"SELECT * FROM users WHERE {column} = ?", (value,)).fetchone()
+        return {"session_version": 0, **dict(row)} if row else None
     finally:
         conn.close()
 
@@ -178,7 +152,7 @@ def promote_admins_from_env() -> list[str]:
         for email in emails:
             cursor.execute(
                 "UPDATE users SET role = 'admin', status = 'approved', updated_at = datetime('now') "
-                "WHERE email = ? AND role NOT IN ('admin', 'superadmin')",
+                "WHERE email = ? AND role NOT IN ('admin', 'superadmin') AND status != 'rejected'",
                 (email,),
             )
             if cursor.rowcount > 0:
@@ -203,7 +177,7 @@ def promote_superadmins_from_env() -> list[str]:
         for email in emails:
             cursor.execute(
                 "UPDATE users SET role = 'superadmin', status = 'approved', updated_at = datetime('now') "
-                "WHERE email = ? AND role != 'superadmin'",
+                "WHERE email = ? AND role != 'superadmin' AND status != 'rejected'",
                 (email,),
             )
             if cursor.rowcount > 0:
@@ -218,7 +192,7 @@ def count_admins() -> int:
     conn = sqlite3.connect(get_db_path())
     try:
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM users WHERE role IN ('admin', 'superadmin')")
+        cursor.execute("SELECT COUNT(*) FROM users WHERE role IN ('admin', 'superadmin') AND status = 'approved'")
         return cursor.fetchone()[0]
     finally:
         conn.close()
@@ -339,24 +313,14 @@ def system_stats() -> dict:
 
 
 def set_user_role(user_id: int, role: str) -> Optional[dict]:
-    """Granting any role above 'user' is itself a trust signal, so it also approves the
-    account (matching promote_admins_from_env/promote_superadmins_from_env below) --
-    otherwise an admin promoting a still-pending signup to editor/admin would leave them
-    blocked by their own pending status until a separate approve call. Demoting to 'user'
-    leaves status untouched (not a rejection)."""
+    """Change permissions without changing the account's approval status."""
     conn = sqlite3.connect(get_db_path())
     try:
         cursor = conn.cursor()
-        if role == "user":
-            cursor.execute(
-                "UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?",
-                (role, user_id),
-            )
-        else:
-            cursor.execute(
-                "UPDATE users SET role = ?, status = 'approved', updated_at = datetime('now') WHERE id = ?",
-                (role, user_id),
-            )
+        cursor.execute(
+            "UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?",
+            (role, user_id),
+        )
         conn.commit()
         if cursor.rowcount == 0:
             return None
@@ -381,14 +345,25 @@ def set_user_status(user_id: int, status: str) -> Optional[dict]:
     return get_user_by_id(user_id)
 
 
-def set_user_password(user_id: int, password_hash: str) -> bool:
+def set_user_password(
+    user_id: int, password_hash: str, *, previous_hash: str | None = None, expires_at: int | None = None
+) -> bool:
     conn = sqlite3.connect(get_db_path())
     try:
         cursor = conn.cursor()
-        cursor.execute(
-            "UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?",
-            (password_hash, user_id),
-        )
+        cursor.execute("BEGIN IMMEDIATE")
+        # A shared snapshot created by an older worker may predate this column.
+        if not any(col[1] == "session_version" for col in cursor.execute("PRAGMA table_info(users)")):
+            cursor.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
+        sql = ("UPDATE users SET password_hash = ?, session_version = session_version + 1, "
+               "updated_at = datetime('now') WHERE id = ?")
+        if previous_hash is None:
+            cursor.execute(sql, (password_hash, user_id))
+        else:
+            cursor.execute(
+                sql + " AND password_hash = ? AND unixepoch('now') < ?",
+                (password_hash, user_id, previous_hash, expires_at),
+            )
         conn.commit()
         return cursor.rowcount > 0
     finally:

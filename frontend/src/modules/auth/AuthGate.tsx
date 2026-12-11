@@ -3,7 +3,6 @@
 import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { isLoggedIn } from '@/lib/auth/tokenStore';
 
 /**
  * The app is login-only (2026-11-16): every page needs a signed-in user except these. A path is public
@@ -11,7 +10,7 @@ import { isLoggedIn } from '@/lib/auth/tokenStore';
  * with the Android APK metadata, public/*.html) never pass through this component.
  */
 export const PUBLIC_PATH_PREFIXES = [
-  // The log in / sign up screen. Signing up is also how someone without an account asks for access.
+  // Sign-in, sign-up, and password recovery.
   '/login',
   // Waiting-for-approval screen for accounts that are pending or rejected.
   '/pending-approval',
@@ -59,25 +58,19 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
 
   const isPublic = isPublicPath(pathname);
-  // A stored token whose /auth/me check got no answer (backend unreachable; a rejected token is cleared)
-  // still counts as signed in, as in RequireAuth, so the offline fallbacks stay reachable.
-  const signedIn = !!user || (!loading && isLoggedIn());
-  const allowed = isPublic || signedIn;
+  const waitingForApproval = !!user && user.status !== 'approved';
 
   useEffect(() => {
-    if (loading || allowed) return;
+    if (loading || isPublic || user) return;
     const here = `${window.location.pathname}${window.location.search}`;
     router.replace(`/login?next=${encodeURIComponent(here)}`);
-  }, [loading, allowed, router]);
+  }, [loading, isPublic, user, router]);
 
   // Pending / rejected users are allowed to see public paths (login, /pending-approval) but nothing else.
   useEffect(() => {
-    if (loading || isPublic) return;
-    if (user?.status === 'pending' || user?.status === 'rejected') {
-      router.replace('/pending-approval');
-    }
-  }, [loading, user, isPublic, router]);
+    if (!loading && !isPublic && waitingForApproval) router.replace('/pending-approval');
+  }, [loading, waitingForApproval, isPublic, router]);
 
-  if (!allowed) return <AuthSkeleton />;
+  if (!isPublic && (loading || user?.status !== 'approved')) return <AuthSkeleton />;
   return <>{children}</>;
 }

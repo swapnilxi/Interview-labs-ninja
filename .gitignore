@@ -47,6 +47,7 @@ backend/data/framecraft/
 # login tokens of queued requests, never belongs in git.
 *.sqlite3.sync.json
 *.sqlite3.sync-py.json
+*.sqlite3.sync-turso*.json
 *.sqlite3.part-*
 
 # ── Node / Frontend ───────────────────────────────────────────────────────────

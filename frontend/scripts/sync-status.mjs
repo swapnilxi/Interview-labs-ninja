@@ -18,7 +18,12 @@ const args = new Set(process.argv.slice(2));
 let found = 0;
 
 for (const db of ['lab_ninja', 'career_studio']) {
-  for (const [who, suffix] of [['Next.js', '.sync.json'], ['FastAPI', '.sync-py.json']]) {
+  for (const [who, suffix] of [
+    ['Next.js (Neon)', '.sync.json'],
+    ['FastAPI (Neon)', '.sync-py.json'],
+    ['Next.js (Turso)', '.sync-turso.json'],
+    ['FastAPI (Turso)', '.sync-turso-py.json'],
+  ]) {
     const file = path.join(dir, `${db}.sqlite3${suffix}`);
     if (!fs.existsSync(file)) continue;
     found++;
@@ -26,10 +31,10 @@ for (const db of ['lab_ninja', 'career_studio']) {
     const outbox = st.outbox || [];
     const failed = st.failed || [];
     console.log(`\n${db} via ${who}  (${file})`);
-    console.log(`  Neon version held: ${st.held === undefined ? '(never synced)' : st.held ?? '(Neon empty)'}`);
+    console.log(`  version held:      ${st.held === undefined ? '(never synced)' : st.held ?? '(store empty)'}`);
     console.log(`  last sync:         ${st.lastSyncAt || '-'}`);
     if (st.lastError) console.log(`  last error:        ${st.lastError}`);
-    console.log(`  queued writes:     ${outbox.length}${outbox.length ? '  (sent automatically once Neon is reachable)' : ''}`);
+    console.log(`  queued writes:     ${outbox.length}${outbox.length ? '  (sent automatically once the store is reachable)' : ''}`);
     console.log(`  refused on replay: ${failed.length}`);
     if (args.has('--details')) {
       for (const e of outbox) console.log(`    queued  ${e.at} ${e.method} ${e.url}${e.error ? `  last error: ${e.error}` : ''}`);

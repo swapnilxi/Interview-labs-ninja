@@ -81,6 +81,7 @@ from modules.ai_todo.import_data.router import router as import_router
 
 # Auth module
 from modules.auth.router import router as auth_router
+from modules.auth.password_reset import router as password_reset_router
 from modules.auth.admin_router import router as admin_router
 from modules.auth.admin_router import db_router as admin_db_router
 from modules.auth.access_requests_router import router as access_requests_router
@@ -184,6 +185,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(password_reset_router)
 app.include_router(admin_router)
 app.include_router(admin_db_router)
 app.include_router(access_requests_router)

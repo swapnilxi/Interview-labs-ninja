@@ -5,11 +5,11 @@
  */
 
 import { handleSignup as handleSignupImpl } from './signup';
-import { withNeonSync } from '@/lib/server/neonSync';
+import { withNeonSync, withTursoAccountSnapshot } from '@/lib/server/neonSync';
 
 export { handleLogin } from './login';
 // Pushed to Neon after a successful signup creates a new user row -- see
 // src/lib/server/neonSync.ts.
-export const handleSignup = withNeonSync(handleSignupImpl);
+export const handleSignup = withTursoAccountSnapshot(handleSignupImpl, withNeonSync(handleSignupImpl));
 export { handleMe } from './me';
 export { handleLogout } from './logout';

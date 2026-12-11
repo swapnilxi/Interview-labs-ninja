@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import LoginForm from '@/components/auth/LoginForm';
 import { describeReturnTarget, resolveLoginReturnPath } from '@/components/auth/loginReturn';
 import { useAuth } from '@/contexts/AuthContext';
-import { isLoggedIn } from '@/lib/auth/tokenStore';
 
 function nextPath(): string {
   return resolveLoginReturnPath(new URLSearchParams(window.location.search).get('next'));
@@ -19,7 +18,7 @@ function nextPath(): string {
 export default function AuthModule() {
   const router = useRouter();
   const { user, loading } = useAuth();
-  const signedIn = !!user || (!loading && isLoggedIn());
+  const signedIn = !!user;
   // Read after mount (the server has no query string), so the sentence is the same on the first client render.
   const [opening, setOpening] = useState<string | null>(null);
   useEffect(() => {
@@ -27,8 +26,8 @@ export default function AuthModule() {
   }, []);
 
   useEffect(() => {
-    if (signedIn) router.replace(nextPath());
-  }, [signedIn, router]);
+    if (user) router.replace(user.status === 'approved' ? nextPath() : '/pending-approval');
+  }, [user, router]);
 
   if (loading || signedIn) {
     return (
@@ -50,7 +49,6 @@ export default function AuthModule() {
           <LoginForm
             titleId="login-title"
             opening={opening}
-            onSuccess={() => router.replace(nextPath())}
           />
         </div>
       </div>

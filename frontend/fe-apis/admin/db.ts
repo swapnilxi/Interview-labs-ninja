@@ -34,7 +34,7 @@ export async function handlePushDb(req: Request): Promise<NextResponse> {
   const ok = await uploadSnapshot('lab_ninja', getWritablePath('lab_ninja'), `admin-push:${auth.email}`);
   if (!ok) {
     return NextResponse.json(
-      { detail: "NEON_DATABASE_URL isn't configured, or the push to Neon failed" },
+      { detail: 'Could not upload the snapshot to the shared database.' },
       { status: 503 }
     );
   }
@@ -48,7 +48,7 @@ export async function handlePullDb(req: Request): Promise<NextResponse> {
   const snapshot = await downloadSnapshot('lab_ninja');
   if (!snapshot) {
     return NextResponse.json(
-      { detail: "NEON_DATABASE_URL isn't configured, or Neon has no snapshot yet" },
+      { detail: 'Could not find or download a snapshot from the shared database.' },
       { status: 503 }
     );
   }

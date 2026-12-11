@@ -485,8 +485,7 @@ export default function AdminModule() {
             Database
           </h2>
           <p className="text-sm text-muted-foreground mb-18">
-            On Vercel, lab_ninja.sqlite3 lives in Neon (see backend/modules/common/neon_sync.py)
-            so it survives cold starts. Writes push automatically; use these to sync on demand.
+            The shared database stores a snapshot of LabNinja. Changes sync automatically.
           </p>
           <div className="flex flex-wrap items-center gap-12">
             <button
@@ -506,7 +505,7 @@ export default function AdminModule() {
       )}
 
       {/* Pending signups — shown only when there are accounts waiting for approval */}
-      {users.filter((u) => u.status === 'pending').length > 0 && (
+      {isAdmin && users.some((u) => u.status === 'pending') && (
         <div className="bg-card border border-border rounded-lg shadow-sm overflow-hidden">
           <div className="p-18 border-b mix-border-warning/30 flex items-center gap-6 mix-bg-warning/5">
             <Icon name="ClockIcon" size={18} className="text-warning" />
@@ -687,6 +686,7 @@ export default function AdminModule() {
               )}
               {users.map((u) => {
                 const isMe = u.id === me?.id;
+                const canReviewAccount = isAdmin && (isSuper || (u.role !== 'admin' && u.role !== 'superadmin'));
                 return (
                   <Fragment key={u.id}>
                     <tr className="border-b border-border last:border-0 hover:mix-bg-muted/30 transition-smooth">
@@ -722,27 +722,23 @@ export default function AdminModule() {
                       </td>
                       <td className="px-18 py-12">
                         <div className="flex items-center justify-end gap-6">
-                          {u.status === 'pending' && (
-                            <>
-                              <button
-                                onClick={() => setPending({ type: 'approve-account', user: u })}
-                                className="py-6 px-12 rounded-md text-xs font-medium text-white bg-success hover:mix-bg-success/90 transition-smooth focus-ring"
-                              >
-                                Approve
-                              </button>
-                              <button
-                                onClick={() => setPending({ type: 'reject-account', user: u })}
-                                disabled={isMe}
-                                title={
-                                  isMe
-                                    ? 'You cannot reject your own account here'
-                                    : 'Reject account'
-                                }
-                                className="py-6 px-12 rounded-md text-xs font-medium border border-border bg-card hover:bg-muted text-foreground transition-smooth focus-ring disabled:opacity-30"
-                              >
-                                Reject
-                              </button>
-                            </>
+                          {canReviewAccount && u.status !== 'approved' && (
+                            <button
+                              onClick={() => setPending({ type: 'approve-account', user: u })}
+                              className="py-6 px-12 rounded-md text-xs font-medium text-white bg-success hover:mix-bg-success/90 transition-smooth focus-ring"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          {canReviewAccount && u.status !== 'rejected' && (
+                            <button
+                              onClick={() => setPending({ type: 'reject-account', user: u })}
+                              disabled={isMe}
+                              title={isMe ? 'You cannot revoke your own access' : undefined}
+                              className="py-6 px-12 rounded-md text-xs font-medium border border-border bg-card hover:bg-muted text-foreground transition-smooth focus-ring disabled:opacity-30"
+                            >
+                              {u.status === 'approved' ? 'Revoke access' : 'Reject'}
+                            </button>
                           )}
                           <select
                             data-testid={`role-select-${u.email}`}
@@ -981,12 +977,11 @@ export default function AdminModule() {
             {pending.type === 'reject-account' && (
               <>
                 <h3 className="font-heading text-lg font-semibold text-foreground">
-                  Reject this account?
+                  {pending.user.status === 'approved' ? 'Revoke access to this account?' : 'Reject this account?'}
                 </h3>
                 <p className="text-sm text-muted-foreground">
                   <span className="font-medium text-foreground">{pending.user.email}</span> will be
-                  blocked from every action except seeing their own status. You can approve them
-                  later if this was a mistake.
+                  blocked from the app until an admin approves the account again.
                 </p>
               </>
             )}
@@ -996,9 +991,7 @@ export default function AdminModule() {
                   Push local database to production?
                 </h3>
                 <p className="text-sm text-muted-foreground">
-                  Uploads this backend&apos;s current lab_ninja.sqlite3 to Neon as the latest
-                  snapshot. The next deployed instance that starts (or the next write there)
-                  will use it instead of whatever was there before.
+                  Replaces the production snapshot with this server&apos;s local database.
                 </p>
               </>
             )}
@@ -1013,7 +1006,7 @@ export default function AdminModule() {
                   </h3>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Downloads the latest production snapshot from Neon and replaces this
+                  Downloads the latest production snapshot and replaces this
                   backend&apos;s local lab_ninja.sqlite3 with it. Anything in the local file that
                   hasn&apos;t been pushed yet is lost. Back it up first if you&apos;re not sure.
                 </p>

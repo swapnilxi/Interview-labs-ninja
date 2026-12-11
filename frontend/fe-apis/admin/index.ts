@@ -16,6 +16,7 @@
 import bcryptjs from 'bcryptjs';
 import { withTodoDb, HttpError, type TodoDb, type Row } from '../todo/_shared';
 import { getUserFromAuthHeader, type UserRecord } from '../_shared/db';
+import { setUserPassword } from '@/lib/server/authHelper';
 
 // ── Permission constants (twin of backend/modules/auth/dependencies.py) ──────
 
@@ -113,7 +114,7 @@ function getUserById(db: TodoDb, userId: number): AdminUser | null {
 }
 
 function countAdmins(db: TodoDb): number {
-  return db.get<{ c: number }>("SELECT COUNT(*) as c FROM users WHERE role IN ('admin', 'superadmin')")?.c ?? 0;
+  return db.get<{ c: number }>("SELECT COUNT(*) as c FROM users WHERE role IN ('admin', 'superadmin') AND status = 'approved'")?.c ?? 0;
 }
 
 const NON_DATA_USER_TABLES = new Set(['users', 'user_profile']);
@@ -139,7 +140,7 @@ function requirePermission(
   req: Request,
   permission: string
 ): { admin: AdminUser; overrides: Record<string, boolean> } {
-  const baseUser = getUserFromAuthHeader(req.headers.get('authorization'));
+  const baseUser = getUserFromAuthHeader(req.headers.get('authorization'), { allowInactive: true });
   if (!baseUser) throw new HttpError(401, 'Log in to use this feature.');
   return withAdminDb((db) => {
     const admin = getUserById(db, baseUser.id);
@@ -311,24 +312,12 @@ async function handleSetRole(req: Request, userId: number): Promise<Response> {
       if (
         !['admin', 'superadmin'].includes(role) &&
         ['admin', 'superadmin'].includes(target.role) &&
+        target.status === 'approved' &&
         countAdmins(db) <= 1
       ) {
         throw new HttpError(400, 'Cannot demote the last remaining admin');
       }
-      // Promoting to any non-user role also approves the account (matches Python set_user_role).
-      if (role !== 'user') {
-        db.run(
-          "UPDATE users SET role = ?, status = 'approved', updated_at = datetime('now') WHERE id = ?",
-          role,
-          userId
-        );
-      } else {
-        db.run(
-          "UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?",
-          role,
-          userId
-        );
-      }
+      db.run("UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?", role, userId);
       const updated = getUserById(db, userId)!;
       return { id: updated.id, email: updated.email, display_name: updated.display_name, role: updated.role };
     });
@@ -354,11 +343,7 @@ async function handleResetPassword(req: Request, userId: number): Promise<Respon
         throw new HttpError(403, 'Only a superadmin can reset an admin-level password');
       }
       const hash = bcryptjs.hashSync(body.password!, 10);
-      db.run(
-        "UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?",
-        hash,
-        userId
-      );
+      setUserPassword(userId, hash);
       return { ok: true };
     });
   });
@@ -375,7 +360,7 @@ function handleDeleteUser(req: Request, userId: number): Response {
       if (['admin', 'superadmin'].includes(target.role) && admin.role !== 'superadmin') {
         throw new HttpError(403, 'Only a superadmin can delete an admin-level account');
       }
-      if (['admin', 'superadmin'].includes(target.role) && countAdmins(db) <= 1) {
+      if (['admin', 'superadmin'].includes(target.role) && target.status === 'approved' && countAdmins(db) <= 1) {
         throw new HttpError(400, 'Cannot delete the last remaining admin');
       }
       // Manual cascade across every user-scoped table (no FK ON DELETE CASCADE there)
@@ -395,6 +380,9 @@ function handleDeleteUser(req: Request, userId: number): Response {
 function handleApproveAccount(req: Request, userId: number): Response {
   return wrap(() => {
     const { admin } = requirePermission(req, 'users:manage');
+    if (!['admin', 'superadmin'].includes(admin.role)) {
+      throw new HttpError(403, 'Admin or superadmin role required to approve accounts');
+    }
     return withAdminDb((db) => {
       const target = getUserById(db, userId);
       if (!target) throw new HttpError(404, 'User not found');
@@ -415,6 +403,9 @@ function handleApproveAccount(req: Request, userId: number): Response {
 function handleRejectAccount(req: Request, userId: number): Response {
   return wrap(() => {
     const { admin } = requirePermission(req, 'users:manage');
+    if (!['admin', 'superadmin'].includes(admin.role)) {
+      throw new HttpError(403, 'Admin or superadmin role required to reject accounts');
+    }
     if (userId === admin.id) throw new HttpError(400, 'You cannot reject your own account here');
     return withAdminDb((db) => {
       const target = getUserById(db, userId);
@@ -422,7 +413,7 @@ function handleRejectAccount(req: Request, userId: number): Response {
       if (['admin', 'superadmin'].includes(target.role) && admin.role !== 'superadmin') {
         throw new HttpError(403, 'Only a superadmin can reject an admin-level account');
       }
-      if (['admin', 'superadmin'].includes(target.role) && countAdmins(db) <= 1) {
+      if (['admin', 'superadmin'].includes(target.role) && target.status === 'approved' && countAdmins(db) <= 1) {
         throw new HttpError(400, 'Cannot reject the last remaining admin');
       }
       db.run(
@@ -536,19 +527,7 @@ async function handleApproveRequest(req: Request, requestId: number): Promise<Re
         ) {
           throw new HttpError(403, 'Only a superadmin can change admin-level roles');
         }
-        if (role !== 'user') {
-          db.run(
-            "UPDATE users SET role = ?, status = 'approved', updated_at = datetime('now') WHERE id = ?",
-            role,
-            uid
-          );
-        } else {
-          db.run(
-            "UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?",
-            role,
-            uid
-          );
-        }
+        db.run("UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?", role, uid);
       } else if (ar.permission) {
         requireSuperadminForAdminEquivalent(admin, ar.permission as string);
         db.run(

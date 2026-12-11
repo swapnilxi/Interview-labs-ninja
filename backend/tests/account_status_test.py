@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -54,6 +55,8 @@ with TestClient(app) as client:
 
     # Promote "admin" so there's a non-superadmin admin to test the superadmin-only guard.
     call("PATCH", "super", f"/admin/users/{ids['admin']}/role", json={"role": "admin"})
+    check("role promotion does not approve a signup", call("GET", "admin", "/auth/me").json()["status"] == "pending")
+    call("POST", "super", f"/admin/users/{ids['admin']}/approve")
 
     # 1. Fresh signup -> pending.
     pending_me = call("GET", "pending", "/auth/me").json()
@@ -94,6 +97,31 @@ with TestClient(app) as client:
     stats = call("GET", "super", "/admin/stats").json()
     check("stats reports pending_users", "pending_users" in stats and isinstance(stats["pending_users"], int))
 
+    # Recover a pending account using the link sent to its email address.
+    email = "recover@status.test"
+    original = client.post("/auth/signup", json={"email": email, "password": "Passw0rd!x"}).json()
+    tokens["recover"] = original["access_token"]
+    ids["recover"] = original["user"]["id"]
+    recovery_config = {
+        "LABNINJA_JWT_SECRET": "test-only-signing-secret-for-password-reset",
+        "LABNINJA_RESEND_API_KEY": "test-key",
+        "LABNINJA_PASSWORD_RESET_FROM": "LabNinja <reset@status.test>",
+        "LABNINJA_PUBLIC_URL": "https://labninja.status.test",
+    }
+    with patch.dict(os.environ, recovery_config), patch("modules.auth.password_reset._send_email") as send_email:
+        tokens["recover"] = client.post("/auth/login", json={"email": email, "password": "Passw0rd!x"}).json()["access_token"]
+        known = client.post("/auth/forgot-password", json={"email": email})
+        unknown = client.post("/auth/forgot-password", json={"email": "no-account@status.test"})
+        check("password recovery response is the same for unknown emails", known.status_code == unknown.status_code == 202 and known.json() == unknown.json())
+        send_email.assert_called_once()
+        token = send_email.call_args.args[3].split("#token=", 1)[1]
+        recovery = {"token": token, "password": "ResetPassw0rd!x"}
+        check("reset link changes the password", client.post("/auth/reset-password", json=recovery).status_code == 200)
+        check("reset link cannot be reused", client.post("/auth/reset-password", json=recovery).status_code == 400)
+        check("reset invalidates the old session", call("GET", "recover", "/auth/me").status_code == 401)
+        check("old password is rejected", client.post("/auth/login", json={"email": email, "password": "Passw0rd!x"}).status_code == 401)
+        logged_in = client.post("/auth/login", json={"email": email, "password": recovery["password"]})
+        check("reset preserves pending approval", logged_in.status_code == 200 and logged_in.json()["user"]["status"] == "pending")
 
 print()
 if failures:

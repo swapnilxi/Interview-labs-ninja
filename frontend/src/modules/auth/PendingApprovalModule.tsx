@@ -4,8 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
-import { apiFetch } from '@/lib/http/apiClient';
-import { isLoggedIn } from '@/lib/auth/tokenStore';
 
 /**
  * Shown when a signed-in user's account is still pending or was rejected.
@@ -14,16 +12,16 @@ import { isLoggedIn } from '@/lib/auth/tokenStore';
  */
 export default function PendingApprovalModule() {
   const router = useRouter();
-  const { user, logout, loading } = useAuth();
+  const { user, logout, loading, refreshUser } = useAuth();
   const [checking, setChecking] = useState(false);
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const [statusMessage, setStatusMessage] = useState('');
 
   // Not logged in at all → go to login.
   useEffect(() => {
-    if (!loading && !isLoggedIn()) {
+    if (!loading && !user) {
       router.replace('/login');
     }
-  }, [loading, router]);
+  }, [loading, router, user]);
 
   // Approved user somehow landed here → go to app.
   useEffect(() => {
@@ -34,23 +32,10 @@ export default function PendingApprovalModule() {
 
   const checkStatus = useCallback(async () => {
     setChecking(true);
-    try {
-      const res = await apiFetch('/auth/me');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.status === 'approved') {
-          // AuthGate will pick this up via AuthContext, but we can also reload.
-          window.location.replace('/ai-todo');
-          return;
-        }
-      }
-    } catch {
-      // network error — just update the timestamp
-    } finally {
-      setChecking(false);
-      setCheckedAt(new Date());
-    }
-  }, []);
+    const current = await refreshUser();
+    setChecking(false);
+    setStatusMessage(current ? 'Status checked.' : 'Could not check your status. Please try again.');
+  }, [refreshUser]);
 
   const handleLogout = useCallback(() => {
     logout();
@@ -110,31 +95,22 @@ export default function PendingApprovalModule() {
               )}
             </p>
 
-            {checkedAt && (
-              <p className="mt-[0.5rem] text-[12px] text-muted-foreground">
-                Checked at{' '}
-                {checkedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                {' — '}
-                {isRejected ? 'still not approved' : 'still pending'}
-              </p>
-            )}
+            <p role="status" className="mt-[0.5rem] text-[12px] text-muted-foreground">{statusMessage}</p>
 
             {/* Actions */}
             <div className="mt-[1.5rem] flex flex-col gap-[0.75rem]">
-              {!isRejected && (
-                <button
-                  onClick={checkStatus}
-                  disabled={checking}
-                  className="flex h-[3rem] w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-primary-foreground transition-opacity hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
-                >
-                  {checking ? (
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                  ) : (
-                    <Icon name="ArrowPathIcon" size={16} />
-                  )}
-                  Check if approved
-                </button>
-              )}
+              <button
+                onClick={checkStatus}
+                disabled={checking}
+                className="flex h-[3rem] w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-primary-foreground transition-opacity hover:opacity-95 active:scale-[0.98] disabled:opacity-50"
+              >
+                {checking ? (
+                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                ) : (
+                  <Icon name="ArrowPathIcon" size={16} />
+                )}
+                Check if approved
+              </button>
 
               <button
                 onClick={handleLogout}

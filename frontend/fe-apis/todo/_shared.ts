@@ -6,7 +6,7 @@
  */
 
 import { statSync } from 'node:fs';
-import { getSQLiteDatabase, getUserFromAuthHeader, getDbPath } from '../_shared/db';
+import { getSQLiteDatabase, getUserFromAuthHeader } from '../_shared/db';
 import { callAIText, extractJsonItems, extractJsonObject, type AISettingsPayload } from '../ai';
 import { resolveModel } from '../ai';
 import { ensureTodoSchema } from './schema';
@@ -151,31 +151,14 @@ export function nowIso(): string {
 
 // ── Auth (mirrors modules/auth/dependencies.py get_current_user_id) ─────────
 
-/** Account status from the auth DB; 'approved' when the column/row is missing (older DBs). */
-function accountStatus(userId: number): string {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, no-eval
-    const { DatabaseSync } = eval('require')('node:sqlite');
-    const conn = new DatabaseSync(getDbPath());
-    try {
-      const row = conn.prepare('SELECT status FROM users WHERE id = ?').get(userId) as { status?: string } | undefined;
-      return row?.status || 'approved';
-    } finally {
-      conn.close();
-    }
-  } catch {
-    return 'approved';
-  }
-}
-
 /** 401 without a valid Bearer token, 403 for an account that isn't approved — same as FastAPI. */
 export function requireTodoUserId(req: Request): number {
   const header = req.headers.get('authorization');
   // HTTPBearer's own error when there's no Bearer credential at all.
   if (!header || !/^Bearer\s+\S/i.test(header)) throw new HttpError(401, 'Not authenticated');
-  const user = getUserFromAuthHeader(header);
+  const user = getUserFromAuthHeader(header, { allowInactive: true });
   if (!user) throw new HttpError(401, 'Could not validate credentials');
-  const status = accountStatus(user.id);
+  const status = user.status;
   if (status === 'pending') throw new HttpError(403, 'Your account is pending admin approval.');
   if (status !== 'approved') throw new HttpError(403, 'Your account was not approved.');
   return user.id;

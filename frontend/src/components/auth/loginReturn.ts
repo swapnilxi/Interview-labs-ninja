@@ -16,6 +16,7 @@ export const DEFAULT_LOGIN_LANDING = '/journey';
 export function isSafeReturnPath(path: unknown): path is string {
   if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return false;
   if (path === '/login' || path.startsWith('/login?') || path.startsWith('/login/')) return false;
+  if (path === '/pending-approval' || path.startsWith('/pending-approval?')) return false;
   try {
     // Catches `/\evil.com`-style tricks: browsers read the backslash as a slash.
     return new URL(path, window.location.origin).origin === window.location.origin;

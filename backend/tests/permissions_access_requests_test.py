@@ -44,11 +44,8 @@ with TestClient(app) as client:
         r = client.post("/auth/signup", json={"email": f"{role}@perms.test", "password": "Passw0rd!x"})
         tokens[role], ids[role] = r.json()["access_token"], r.json()["user"]["id"]
     promote_superadmins_from_env()
-    # The plain "user" account stays role='user' throughout this script (editor/admin are
-    # promoted below, which auto-approves them -- see set_user_role) but still needs to
-    # exercise approved-account actions (access-requests, ai_lms writes once granted), so
-    # approve it directly; account-approval itself is covered by account_status_test.py.
-    set_user_status(ids["user"], "approved")
+    for role in ("user", "editor", "admin"):
+        set_user_status(ids[role], "approved")
 
     def call(method: str, path: str, role: str | None, **kw):
         headers = {"Authorization": f"Bearer {tokens[role]}"} if role else {}

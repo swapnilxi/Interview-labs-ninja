@@ -50,6 +50,8 @@ with TestClient(app) as client:
     check("superadmin bootstrapped from env", call("GET", "/auth/me", "superadmin").json()["role"] == "superadmin")
     check("superadmin makes an editor", call("PATCH", f"/admin/users/{ids['editor']}/role", "superadmin", json={"role": "editor"}).status_code == 200)
     check("superadmin makes an admin", call("PATCH", f"/admin/users/{ids['admin']}/role", "superadmin", json={"role": "admin"}).status_code == 200)
+    for role in ("user", "editor", "admin"):
+        check(f"superadmin approves {role}", call("POST", f"/admin/users/{ids[role]}/approve", "superadmin").status_code == 200)
     check("admin cannot grant admin", call("PATCH", f"/admin/users/{ids['user']}/role", "admin", json={"role": "admin"}).status_code == 403)
     check("admin cannot touch a superadmin", call("PATCH", f"/admin/users/{ids['superadmin']}/role", "admin", json={"role": "user"}).status_code == 403)
     check("admin can grant editor", call("PATCH", f"/admin/users/{ids['user']}/role", "admin", json={"role": "editor"}).status_code == 200)

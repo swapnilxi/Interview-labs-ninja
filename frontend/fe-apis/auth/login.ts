@@ -13,7 +13,7 @@ export async function handleLogin(req: NextRequest): Promise<NextResponse> {
     const body = await req.json();
     const { email, password } = body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
       return NextResponse.json(
         { detail: 'Email and password are required' },
         { status: 400 }
@@ -28,7 +28,7 @@ export async function handleLogin(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const token = createAccessToken(user.id, user.email);
+    const token = createAccessToken(user.id, user.email, user.session_version);
 
     return NextResponse.json({
       access_token: token,

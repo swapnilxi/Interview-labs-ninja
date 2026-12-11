@@ -1,5 +1,5 @@
 import { handleAdmin } from 'fe-apis/admin';
-import { withNeonSync } from '@/lib/server/neonSync';
+import { withNeonRead, withNeonSync, withTursoAccountSnapshot } from '@/lib/server/neonSync';
 
 // Admin portal: stats, user management, permission overrides, access-request review.
 // The two DB-sync routes (db/push, db/pull) have dedicated files that take priority
@@ -7,11 +7,12 @@ import { withNeonSync } from '@/lib/server/neonSync';
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
-const writeAdmin = withNeonSync((req: Request, segments: string[]) => handleAdmin(req, segments));
+const readAdmin = withTursoAccountSnapshot(handleAdmin, withNeonRead(handleAdmin));
+const writeAdmin = withTursoAccountSnapshot(handleAdmin, withNeonSync(handleAdmin));
 
 async function handle(req: Request, { params }: Ctx) {
   const { path } = await params;
-  return req.method === 'GET' ? handleAdmin(req, path) : writeAdmin(req, path);
+  return req.method === 'GET' ? readAdmin(req, path) : writeAdmin(req, path);
 }
 
 export const GET = handle;
