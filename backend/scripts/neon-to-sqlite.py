@@ -33,6 +33,7 @@ def main() -> int:
         with closing(verified_sqlite(source)):
             pass
         if args.merge_into:
+            output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             report, staged = reconcile(source, args.merge_into, output)
             print(json.dumps({"staged": staged, "tables": report}, indent=2))
             if not staged:

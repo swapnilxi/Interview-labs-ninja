@@ -9,6 +9,7 @@ import sys
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
@@ -35,8 +36,13 @@ def backup_path(db: str, label: str) -> Path:
 
 def write_snapshot(path: Path, data: bytes) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as output:
-        output.write(data)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as output:
+            output.write(data)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def verified_sqlite(path: Path) -> sqlite3.Connection:
@@ -56,9 +62,11 @@ def sqlite_backup(source: Path, output: Path) -> None:
     # SQLite's backup API includes committed WAL transactions in the copied file.
     with closing(verified_sqlite(source)) as current, closing(sqlite3.connect(output)) as backup:
         current.backup(backup)
+    with closing(verified_sqlite(output)):
+        pass
 
 
-def run(command) -> int:
+def run(command: Callable[[], int]) -> int:
     try:
         return command()
     except (ValueError, FileExistsError) as error:
@@ -67,5 +75,8 @@ def run(command) -> int:
         print(f"Snapshot file operation failed ({type(error).__name__}).", file=sys.stderr)
     except Exception as error:
         # Driver exceptions can include connection details or database values.
-        print(f"Neon snapshot operation failed ({type(error).__name__}). Check credentials and the snapshot table.", file=sys.stderr)
+        print(
+            f"Neon snapshot operation failed ({type(error).__name__}). Check credentials and the snapshot table.",
+            file=sys.stderr,
+        )
     return 1

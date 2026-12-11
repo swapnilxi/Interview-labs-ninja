@@ -1509,6 +1509,23 @@ With Turso enabled, sign-up, sign-in, approval and password changes require a co
 
 LabNinja production runs Next.js on Vercel. The Vercel server processes requests against SQLite in `/tmp`, and Turso stores the versioned shared snapshots for `lab_ninja` and `career_studio`. Check `/api/health` on the production domain for the active backend. Neon holds the older snapshots used as a recovery source during the Turso migration.
 
+The Python commands target Neon's `sqlite_snapshots` table using `NEON_DATABASE_URL` or `DATABASE_URL`. From `backend/`, with the connection string set in the shell:
+
+```bash
+# Export and record the Neon version
+uv run python scripts/neon-to-sqlite.py --db lab_ninja --out data/backups/neon-source.sqlite3
+
+# Stage a candidate with missing rows added to a copy of local SQLite
+uv run python scripts/neon-to-sqlite.py --db lab_ninja \
+  --merge-into data/lab_ninja.sqlite3 --out data/backups/merge-candidate.sqlite3
+
+# After review, publish the candidate back to Neon
+uv run python scripts/sqlite-to-neon.py --db lab_ninja \
+  --file data/backups/merge-candidate.sqlite3 --if-version 'VERSION FROM EXPORT'
+```
+
+Both commands also accept `--db career_studio`. To create a missing Neon snapshot, use `--if-missing` in place of `--if-version`. The upload backs up the previous Neon snapshot and checks the version again when it writes. To apply an additive merge with account rows that have already been reviewed, use the reconciliation script described below.
+
 1. Export the Neon `sqlite_snapshots` rows and the Turso `labninja_snapshots` database. Decode each relevant row into a standalone SQLite file. Turso's `data` is gzip-compressed. Save the Turso version and back up the local file before changing it.
 2. Stage a separate candidate for each destination. Use `python3 backend/scripts/reconcile_sqlite.py NEON.sqlite3 DESTINATION.sqlite3 CANDIDATE.sqlite3`. Review the per-table counts. The script inserts missing rows into a copy, retains existing destination values, and reports ambiguous identity, schema, and uniqueness conflicts.
 3. Resolve identities before moving dependent rows. Match accounts by normalized email and assign fresh IDs when the same integer belongs to a different account. Apply the mapping to their profile and progress rows. Stage recovered signups as pending. Use `--include-reviewed-auth` after reviewing those account changes. For certificates, match the company and serial number and review any disagreement in holder or issue details before replacing anything.
