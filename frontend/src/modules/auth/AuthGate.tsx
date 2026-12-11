@@ -20,6 +20,8 @@ export const PUBLIC_PATH_PREFIXES = [
   '/r',
   // Public Privacy Policy & Account Deletion page (required for Google Play Store listing).
   '/privacy',
+  // Public Certificate Verification portal (/verify and /verify/<company>).
+  '/verify',
 ] as const;
 
 export function isPublicPath(pathname: string): boolean {

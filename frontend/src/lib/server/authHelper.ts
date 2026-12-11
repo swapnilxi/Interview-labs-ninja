@@ -40,7 +40,7 @@ export function findUserByEmail(email: string): UserRecord | null {
   const db = getSqliteConn();
   if (!db) return null;
   try {
-    const stmt = db.prepare('SELECT id, email, password_hash, display_name, role, created_at, updated_at FROM users WHERE email = ?');
+    const stmt = db.prepare('SELECT id, email, password_hash, display_name, role, created_at, updated_at FROM users WHERE LOWER(TRIM(email)) = ?');
     const row = stmt.get(email.toLowerCase().trim()) as UserRecord | undefined;
     return row || null;
   } catch (err) {
@@ -158,7 +158,9 @@ export function hashPassword(password: string): string {
 }
 
 export function verifyPassword(password: string, hash: string): boolean {
-  return bcrypt.compareSync(password, hash);
+  if (!hash) return false;
+  const normalized = hash.startsWith('$2y$') ? `$2a$${hash.slice(4)}` : hash;
+  return bcrypt.compareSync(password, normalized);
 }
 
 export function createAccessToken(userId: number, email: string): string {
