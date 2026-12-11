@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { aiDefaultInfo } from 'fe-apis/ai';
 import { userIdOrAuthError } from 'fe-apis/todo/_shared';
+import { withNeonRead } from '@/lib/server/neonSync';
 
 /**
  * GET /api/config/ai-default (rewritten from /config/ai-default)
@@ -12,8 +13,8 @@ import { userIdOrAuthError } from 'fe-apis/todo/_shared';
 
 export const dynamic = 'force-dynamic';
 
-export function GET(req: Request) {
+export const GET = withNeonRead(async (req: Request) => {
   const auth = userIdOrAuthError(req);
   if (auth instanceof Response) return auth;
   return NextResponse.json(aiDefaultInfo());
-}
+});

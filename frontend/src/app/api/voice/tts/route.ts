@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromAuthHeader } from '@/lib/server/authHelper';
+import { withNeonRead } from '@/lib/server/neonSync';
 import { synthesizeSpeech, getTtsContentType } from 'fe-apis/voice';
 
 /**
@@ -8,7 +9,7 @@ import { synthesizeSpeech, getTtsContentType } from 'fe-apis/voice';
  * DEEPGRAM_API_KEY never reaches the browser. Returns raw audio bytes for the
  * client to play directly.
  */
-export async function POST(req: NextRequest) {
+export const POST = withNeonRead(async (req: NextRequest) => {
   try {
     const user = getUserFromAuthHeader(req.headers.get('authorization'));
     if (!user) {
@@ -28,4 +29,4 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     return NextResponse.json({ detail: err.message || 'Failed to synthesize speech' }, { status: 500 });
   }
-}
+});

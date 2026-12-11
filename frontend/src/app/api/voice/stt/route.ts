@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromAuthHeader } from '@/lib/server/authHelper';
+import { withNeonRead } from '@/lib/server/neonSync';
 import { transcribeAudio } from 'fe-apis/voice';
 
 /**
@@ -8,7 +9,7 @@ import { transcribeAudio } from 'fe-apis/voice';
  * DEEPGRAM_API_KEY never reaches the browser. Client sends the raw recorded audio
  * blob as the request body.
  */
-export async function POST(req: NextRequest) {
+export const POST = withNeonRead(async (req: NextRequest) => {
   try {
     const user = getUserFromAuthHeader(req.headers.get('authorization'));
     if (!user) {
@@ -28,4 +29,4 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

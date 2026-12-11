@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { userIdOrAuthError } from 'fe-apis/todo/_shared';
+import { withNeonRead } from '@/lib/server/neonSync';
 
 /**
  * GET /api/config/env-prefill
@@ -41,7 +42,7 @@ const ENV_MAP = [
 
 export const dynamic = 'force-dynamic'; // never cache — env can change at deploy time
 
-export async function GET(req: Request) {
+export const GET = withNeonRead(async (req: Request) => {
   const auth = userIdOrAuthError(req);
   if (auth instanceof Response) return auth;
 
@@ -67,4 +68,4 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({ found, missing });
-}
+});

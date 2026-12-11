@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { callAnthropicText, callGeminiText, callOpenAiCompatible } from 'fe-apis/ai/providers';
 import { userIdOrAuthError } from 'fe-apis/todo/_shared';
+import { withNeonRead } from '@/lib/server/neonSync';
 
 /**
  * POST /api/config/test-key (rewritten from /config/test-key)
@@ -34,7 +35,7 @@ async function probeCompatible(baseUrl: string, apiKey: string, model: string): 
   throw new Error(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
 }
 
-export async function POST(request: Request) {
+export const POST = withNeonRead(async (request: Request) => {
   const auth = userIdOrAuthError(request);
   if (auth instanceof Response) return auth;
   const body = (await request.json().catch(() => null)) as { provider?: string; api_key?: string; base_url?: string } | null;
@@ -54,4 +55,4 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, message: err instanceof Error ? err.message : String(err) });
   }
   return NextResponse.json({ ok: true, message: 'Key works — got a response.' });
-}
+});
