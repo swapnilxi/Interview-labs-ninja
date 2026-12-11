@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
+import EditCertificateDialog from './EditCertificateDialog';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   addCertificates,
@@ -19,8 +20,8 @@ import {
 } from './verifyService';
 
 export default function VerifyCompanyView({ companySlug }: { companySlug: string }) {
-  const { hasPermission, loading: authLoading } = useAuth();
-  const isAdmin = hasPermission('users:manage');
+  const { hasPermission, isAdmin: adminRole, loading: authLoading } = useAuth();
+  const isAdmin = !authLoading && adminRole && hasPermission('users:manage');
   const searchParams = useSearchParams();
 
   const [company, setCompany] = useState<VerifyCompany | null>(null);
@@ -39,6 +40,8 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminNotice, setAdminNotice] = useState<string | null>(null);
   const [certFilter, setCertFilter] = useState('');
+  const [editingCert, setEditingCert] = useState<VerifyCertificate | null>(null);
+  const [editNotice, setEditNotice] = useState('');
 
   // Admin add serial number form
   const [addMode, setAddMode] = useState<'single' | 'bulk'>('single');
@@ -65,6 +68,7 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
     }
     setChecking(true);
     setCheckError(null);
+    setResult(null);
     try {
       const res = await checkCertificate(companySlug, clean);
       setResult(res);
@@ -111,6 +115,8 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
   useEffect(() => {
     if (authLoading || !isAdmin || !company) {
       setCertificates([]);
+      setEditingCert(null);
+      setEditNotice('');
       return;
     }
     let active = true;
@@ -264,7 +270,7 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <div className="mb-6 flex items-center justify-between">
+      {isAdmin && <div className="mb-6 flex items-center justify-between">
         <Link
           href="/verify"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -283,7 +289,7 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
             <span>{editingCompany ? 'Close Edit' : 'Edit Profile'}</span>
           </button>
         )}
-      </div>
+      </div>}
 
       {/* Public Verify Card — Users ONLY see this verify box */}
       <section className="rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm">
@@ -349,6 +355,7 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
 
         {result && (
           <div
+            role="status"
             className={`mt-6 rounded-xl border p-5 ${
               result.valid
                 ? 'border-emerald-500/30 bg-emerald-500/10'
@@ -368,28 +375,6 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
                     Serial No. <span className="font-mono font-semibold">{result.certificate.serial_no}</span> is
                     verified by <span className="font-semibold">{result.company.name}</span>.
                   </p>
-                  {(result.certificate.holder_name || result.certificate.title || result.certificate.issued_at) && (
-                    <dl className="mt-3 grid grid-cols-1 gap-2 border-t border-emerald-500/20 pt-3 text-xs sm:grid-cols-3">
-                      {result.certificate.holder_name && (
-                        <div>
-                          <dt className="text-muted-foreground">Recipient</dt>
-                          <dd className="font-medium text-foreground">{result.certificate.holder_name}</dd>
-                        </div>
-                      )}
-                      {result.certificate.title && (
-                        <div>
-                          <dt className="text-muted-foreground">Certificate</dt>
-                          <dd className="font-medium text-foreground">{result.certificate.title}</dd>
-                        </div>
-                      )}
-                      {result.certificate.issued_at && (
-                        <div>
-                          <dt className="text-muted-foreground">Issued Date</dt>
-                          <dd className="font-medium text-foreground">{result.certificate.issued_at}</dd>
-                        </div>
-                      )}
-                    </dl>
-                  )}
                 </div>
               </div>
             ) : result.found && result.certificate ? (
@@ -630,6 +615,7 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
               />
             </div>
 
+            {editNotice && <p role="status" className="mt-3 text-sm text-emerald-600 dark:text-emerald-400">{editNotice}</p>}
             {loadingCerts ? (
               <div className="py-8 flex justify-center">
                 <div className="h-7 w-7 animate-spin rounded-full border-4 border-primary/25 border-t-primary" />
@@ -672,6 +658,15 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
                         <td className="py-2.5 text-right whitespace-nowrap">
                           <button
                             type="button"
+                            aria-label={`Edit certificate ${cert.serial_no}`}
+                            onClick={() => { setEditNotice(''); setEditingCert(cert); }}
+                            className="mr-2 inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-muted"
+                          >
+                            <Icon name="PencilSquareIcon" size={14} />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleToggleStatus(cert)}
                             className="mr-2 rounded-lg border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted"
                           >
@@ -694,6 +689,21 @@ export default function VerifyCompanyView({ companySlug }: { companySlug: string
             )}
           </div>
         </section>
+      )}
+      {isAdmin && editingCert && (
+        <EditCertificateDialog
+          key={editingCert.id}
+          certificate={editingCert}
+          onClose={() => setEditingCert(null)}
+          onSave={async (changes) => {
+            const updated = await updateCertificate(company.slug, editingCert.id, changes);
+            setCertificates((previous) => previous.map((c) => c.id === updated.id ? updated : c));
+            setCertFilter('');
+            setResult(null);
+            setEditNotice('Certificate updated.');
+            setEditingCert(null);
+          }}
+        />
       )}
     </main>
   );

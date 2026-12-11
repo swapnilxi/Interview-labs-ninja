@@ -5,11 +5,17 @@ from __future__ import annotations
 import re
 from typing import Optional, Union
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel
 
 from modules.auth.dependencies import get_optional_user, has_permission, require_permission
 from modules.verify import db as verify_db
+
+def require_verify_admin(user: dict = Depends(require_permission("users:manage"))) -> dict:
+    if user.get("role") not in ("admin", "superadmin"):
+        raise HTTPException(status_code=403, detail="Admin permission required.")
+    return user
+
 
 router = APIRouter(prefix="/api/verify", tags=["verify"])
 
@@ -50,13 +56,14 @@ class CertificateUpdateRequest(BaseModel):
 
 
 @router.get("/companies")
-def list_companies(user: Optional[dict] = Depends(get_optional_user)) -> dict:
-    is_admin = bool(user and user.get("status", "approved") == "approved" and has_permission(user, "users:manage"))
+def list_companies(response: Response, user: Optional[dict] = Depends(get_optional_user)) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    is_admin = bool(user and user.get("status", "approved") == "approved" and user.get("role") in ("admin", "superadmin") and has_permission(user, "users:manage"))
     return {"companies": verify_db.list_companies(include_counts=is_admin)}
 
 
 @router.post("/companies", status_code=status.HTTP_201_CREATED)
-def create_company(body: CompanyCreateRequest, admin: dict = Depends(require_permission("users:manage"))) -> dict:
+def create_company(body: CompanyCreateRequest, admin: dict = Depends(require_verify_admin)) -> dict:
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Company name is required.")
@@ -97,7 +104,7 @@ def get_company(slug: str) -> dict:
 def update_company(
     slug: str,
     body: CompanyUpdateRequest,
-    _admin: dict = Depends(require_permission("users:manage")),
+    _admin: dict = Depends(require_verify_admin),
 ) -> dict:
     company = verify_db.get_company_by_slug(slug)
     if not company:
@@ -112,7 +119,7 @@ def update_company(
 
 
 @router.delete("/companies/{slug}")
-def delete_company(slug: str, _admin: dict = Depends(require_permission("users:manage"))) -> dict:
+def delete_company(slug: str, _admin: dict = Depends(require_verify_admin)) -> dict:
     company = verify_db.get_company_by_slug(slug)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found.")
@@ -139,9 +146,6 @@ def _run_check(slug: str, serial_no: str) -> dict:
         "certificate": (
             {
                 "serial_no": cert["serial_no"],
-                "holder_name": cert["holder_name"],
-                "title": cert["title"],
-                "issued_at": cert["issued_at"],
                 "status": cert["status"],
             }
             if cert
@@ -153,22 +157,27 @@ def _run_check(slug: str, serial_no: str) -> dict:
 @router.get("/companies/{slug}/check")
 def check_certificate_get(
     slug: str,
+    response: Response,
     sno: Optional[str] = Query(default=None),
     serial_no: Optional[str] = Query(default=None),
 ) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
     return _run_check(slug, sno or serial_no or "")
 
 
 @router.post("/companies/{slug}/check")
-def check_certificate_post(slug: str, body: CheckRequest) -> dict:
+def check_certificate_post(slug: str, body: CheckRequest, response: Response) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
     return _run_check(slug, body.serial_no or body.sno or "")
 
 
 @router.get("/companies/{slug}/certificates")
 def list_certificates(
     slug: str,
-    _admin: dict = Depends(require_permission("users:manage")),
+    response: Response,
+    _admin: dict = Depends(require_verify_admin),
 ) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
     company = verify_db.get_company_by_slug(slug)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found.")
@@ -179,7 +188,7 @@ def list_certificates(
 def add_certificates(
     slug: str,
     body: CertificateCreateRequest,
-    admin: dict = Depends(require_permission("users:manage")),
+    admin: dict = Depends(require_verify_admin),
 ) -> dict:
     company = verify_db.get_company_by_slug(slug)
     if not company:
@@ -215,22 +224,25 @@ def update_certificate(
     slug: str,
     cert_id: int,
     body: CertificateUpdateRequest,
-    _admin: dict = Depends(require_permission("users:manage")),
+    _admin: dict = Depends(require_verify_admin),
 ) -> dict:
     company = verify_db.get_company_by_slug(slug)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found.")
     if body.serial_no is not None and not body.serial_no.strip():
         raise HTTPException(status_code=400, detail="Serial number cannot be empty.")
-    updated = verify_db.update_certificate(
-        company["id"],
-        cert_id,
-        body.serial_no,
-        body.holder_name,
-        body.title,
-        body.issued_at,
-        body.status,
-    )
+    try:
+        updated = verify_db.update_certificate(
+            company["id"],
+            cert_id,
+            body.serial_no,
+            body.holder_name,
+            body.title,
+            body.issued_at,
+            body.status,
+        )
+    except verify_db.DuplicateSerialError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail="Certificate not found.")
     return {"certificate": updated}
@@ -240,7 +252,7 @@ def update_certificate(
 def delete_certificate(
     slug: str,
     cert_id: int,
-    _admin: dict = Depends(require_permission("users:manage")),
+    _admin: dict = Depends(require_verify_admin),
 ) -> dict:
     company = verify_db.get_company_by_slug(slug)
     if not company:

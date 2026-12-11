@@ -23,6 +23,8 @@ export const PUBLIC_PATH_PREFIXES = [
 ] as const;
 
 export function isPublicPath(pathname: string): boolean {
+  // A certificate recipient should never need a Labs Ninja account. Keep the directory protected.
+  if (pathname === '/verify/hireexpert' || pathname === '/verify/hireexpert/') return true;
   return PUBLIC_PATH_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );

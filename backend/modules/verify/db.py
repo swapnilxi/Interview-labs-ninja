@@ -85,18 +85,7 @@ def init_verify_db() -> None:
                     (hire_expert_id,),
                 )
 
-        existing_cert = conn.execute(
-            "SELECT id FROM verify_certificates WHERE company_id = ? AND LOWER(TRIM(serial_no)) = LOWER('HEP/ITP/2026/07/001')",
-            (hire_expert_id,),
-        ).fetchone()
-        if not existing_cert:
-            conn.execute(
-                """
-                INSERT INTO verify_certificates (company_id, serial_no, holder_name, title, issued_at, status)
-                VALUES (?, ?, '', '', '', 'valid')
-                """,
-                (hire_expert_id, "HEP/ITP/2026/07/001"),
-            )
+        # Do not reissue a certificate an admin edited or removed.
         conn.commit()
     finally:
         conn.close()
@@ -278,6 +267,10 @@ def add_certificates(
         conn.close()
 
 
+class DuplicateSerialError(ValueError):
+    pass
+
+
 def update_certificate(
     company_id: int,
     cert_id: int,
@@ -289,6 +282,7 @@ def update_certificate(
 ) -> Optional[dict]:
     conn = _connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
             "SELECT * FROM verify_certificates WHERE id = ? AND company_id = ?",
             (cert_id, company_id),
@@ -296,6 +290,12 @@ def update_certificate(
         if not existing:
             return None
         next_serial = serial_no.strip() if serial_no is not None else existing["serial_no"]
+        duplicate = conn.execute(
+            "SELECT 1 FROM verify_certificates WHERE company_id = ? AND id <> ? AND LOWER(TRIM(serial_no)) = LOWER(TRIM(?))",
+            (company_id, cert_id, next_serial),
+        ).fetchone()
+        if duplicate:
+            raise DuplicateSerialError("That serial number is already in use.")
         next_holder = holder_name.strip() if holder_name is not None else existing["holder_name"]
         next_title = title.strip() if title is not None else existing["title"]
         next_issued = issued_at.strip() if issued_at is not None else existing["issued_at"]
