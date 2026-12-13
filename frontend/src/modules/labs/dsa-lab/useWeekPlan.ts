@@ -686,19 +686,33 @@ export function useWeekPlan(
     const a = normalizeAutoAnswers(answers);
     const { topics: all, order: ids, isDone: done, known: knownIds } = live.current;
     const byId = new Map(all.map((t) => [t.id, t]));
-    const list: AutoPlanTopic[] = ids
-      .filter((id) => a.includeDone || !done(id))
-      .slice(0, 400)
-      .map((id) => {
-        const t = byId.get(id);
-        return {
-          id,
-          name: t.name.trim().slice(0, 200) || id,
-          category: t.category.trim().slice(0, 120),
-          difficulty: t.difficulty.trim().slice(0, 40),
-          done: done(id),
-        };
-      });
+    const priority = new Set([...a.focus, ...a.weak].map((s) => s.toLowerCase()));
+    const candidates = ids.filter((id) => a.includeDone || !done(id));
+    // Keep the prompt compact so the AI responds quickly without timing out on Vercel.
+    const cap = Math.min(200, Math.max(80, a.weeks * a.perWeek * 4));
+    const prioritized =
+      candidates.length > cap
+        ? [
+            ...candidates.filter((id) => {
+              const cat = byId.get(id)?.category.toLowerCase() ?? '';
+              return !done(id) && priority.has(cat);
+            }),
+            ...candidates.filter((id) => {
+              const cat = byId.get(id)?.category.toLowerCase() ?? '';
+              return !(!done(id) && priority.has(cat));
+            }),
+          ].slice(0, cap)
+        : candidates;
+    const list: AutoPlanTopic[] = prioritized.map((id) => {
+      const t = byId.get(id);
+      return {
+        id,
+        name: t.name.trim().slice(0, 200) || id,
+        category: t.category.trim().slice(0, 120),
+        difficulty: t.difficulty.trim().slice(0, 40),
+        done: done(id),
+      };
+    });
     if (!list.length)
       throw new Error(
         all.length

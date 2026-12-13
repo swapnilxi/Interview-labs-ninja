@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StrictInt
 
-from modules.auth.dependencies import get_current_user_id
+from modules.auth.dependencies import get_current_active_user, get_current_user_id
 from modules.common.ai import AISettings, call_ai_text, extract_json_items
 from modules.lab_projects.knowledge import generation_ref, load_project_context, quiz_prompt_parts, section_prompt_parts
 
@@ -37,9 +37,12 @@ from .store import (
     fetch_saved_sections,
     fetch_section_project,
     fetch_settings,
+    fetch_shared_section,
+    fetch_shared_section_ids,
     reset_settings,
     save_section,
     save_settings,
+    save_shared_section,
     set_progress,
 )
 
@@ -106,6 +109,8 @@ class GenerateSectionPayload(AISettings):
     # The Labs Project to write for (None = no project: the lab's general behaviour). The project's text is
     # loaded here from the database, scoped to the user, never taken from the request.
     project_id: Optional[StrictInt] = Field(default=None, ge=1)
+    # When true (default), a plain Generate with no custom settings/project serves an admin-generated DB copy if present.
+    prefer_shared: bool = True
 
 
 def _knowledge_query(*parts: str) -> str:
@@ -195,12 +200,33 @@ async def get_saved_sections(
     user_id: int = Depends(get_current_user_id),
 ) -> dict:
     """Saved (AI-generated) sections for one topic/subtopic page, keyed by section id."""
-    return {"sections": fetch_saved_sections(user_id, lab, topic_id, subtopic_id)}
+    return {
+        "sections": fetch_saved_sections(user_id, lab, topic_id, subtopic_id),
+        "sharedSectionIds": fetch_shared_section_ids(lab, topic_id, subtopic_id),
+    }
 
 
 @router.post("/generate")
-async def generate_section(payload: GenerateSectionPayload, user_id: int = Depends(get_current_user_id)) -> dict:
+async def generate_section(payload: GenerateSectionPayload, user: dict = Depends(get_current_active_user)) -> dict:
+    user_id = user["id"]
+    is_admin = user.get("role") in ("admin", "superadmin")
     context = payload.context.strip()
+
+    # Plain Generate (no learner context, no project, no custom prompt override) serves from DB if an admin generated it.
+    if payload.mode == "generate" and payload.project_id is None and not context and payload.prefer_shared:
+        shared = fetch_shared_section(payload.lab, payload.topic_id, payload.subtopic_id, payload.section_id)
+        if shared is not None:
+            return save_section(
+                user_id,
+                payload.lab,
+                payload.topic_id,
+                payload.subtopic_id,
+                payload.section_id,
+                shared["content"],
+                "",
+                "generate",
+                None,
+            )
     # A regenerate with nothing new to say is fine when the section has instructions or standing context
     # to write from (the user changed their lab settings and wants the page redone); an update never is.
     # A selected project is something to write from too: regenerating for it needs no extra words.
@@ -261,6 +287,8 @@ async def generate_section(payload: GenerateSectionPayload, user_id: int = Depen
         payload.mode,
         payload.project_id,
     )
+    if is_admin and payload.project_id is None:
+        save_shared_section(payload.lab, payload.topic_id, payload.subtopic_id, payload.section_id, content)
     return saved
 
 

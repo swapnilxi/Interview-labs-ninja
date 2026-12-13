@@ -562,8 +562,12 @@
     transform: scale(0.92);
   }
 
-  /* Sidebar rail mode: shifts main page content and header on desktop (md+) */
+  /* Sidebar rail & expanded modes: shift main page content and header on desktop (md+) without overlapping */
   @media (min-width: 768px) {
+    :root {
+      --sidebar-expanded-w: clamp(260px, 30vw, 360px);
+    }
+
     html.has-sidebar-rail body,
     body.has-sidebar-rail {
       padding-left: calc(60px + var(--safe-left));
@@ -576,9 +580,35 @@
       left: calc(60px + var(--safe-left));
     }
 
-    /* The header's left edge already clears the cutout here (it starts after the rail). */
-    html.has-sidebar-rail .app-header {
+    html.has-sidebar-expanded body,
+    body.has-sidebar-expanded {
+      padding-left: calc(var(--sidebar-expanded-w) + var(--safe-left));
+    }
+
+    html.has-sidebar-expanded .app-header,
+    body.has-sidebar-expanded .app-header,
+    html.has-sidebar-expanded .app-banner,
+    body.has-sidebar-expanded .app-banner {
+      left: calc(var(--sidebar-expanded-w) + var(--safe-left));
+    }
+
+    /* The header's left edge already clears the cutout here (it starts after the sidebar). */
+    html.has-sidebar-rail .app-header,
+    html.has-sidebar-expanded .app-header {
       padding-left: 0;
+    }
+
+    html.has-sidebar-expanded .app-drawer {
+      width: calc(var(--sidebar-expanded-w) + var(--safe-left));
+      max-width: none;
+      transform: none;
+      visibility: visible;
+      box-shadow: none;
+      z-index: 110;
+    }
+
+    html.has-sidebar-expanded .app-drawer-backdrop {
+      display: none;
     }
 
     /* Slide only on user toggles: `sidebar-animate` is added after the first paint, so the

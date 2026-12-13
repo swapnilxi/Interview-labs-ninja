@@ -761,7 +761,8 @@ export const routes: TodoRoute[] = [
         topics.map((t) => t.id),
         answers.weeks,
         answers.perWeek,
-        answers.sprintWeeks
+        answers.sprintWeeks,
+        topics
       );
       if (!result.stats.placed)
         throw new HttpError(502, "The AI didn't return a usable plan. Try again.");

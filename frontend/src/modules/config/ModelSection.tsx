@@ -153,12 +153,14 @@ const TONE_ICON: Record<Tone, string> = {
 
 export default function ModelSection() {
   const { settings, edit, aiDefault, ollama, sameModel, setSameModel, goTo } = useConfig();
-  const [mainTab, setMainTabState] = useState<ProviderTab>(() =>
-    tabOf(settings.textGenerationModel, settings)
-  );
-  const [scoreTab, setScoreTabState] = useState<ProviderTab>(() =>
-    tabOf(settings.answerModel, settings)
-  );
+  const [mainTab, setMainTabState] = useState<ProviderTab>(() => {
+    const t = tabOf(settings.textGenerationModel, settings);
+    return t === 'Default' ? 'Google' : t;
+  });
+  const [scoreTab, setScoreTabState] = useState<ProviderTab>(() => {
+    const t = tabOf(settings.answerModel, settings);
+    return t === 'Default' ? 'Google' : t;
+  });
   const touched = useRef({ main: false, scoring: false });
   const setMainTab = (tab: ProviderTab) => {
     touched.current.main = true;

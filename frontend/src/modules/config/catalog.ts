@@ -80,20 +80,35 @@ export const PROVIDERS: ProviderEntry[] = [
         tier: 'pro',
       },
       {
-        id: 'gemini-3.5-flash',
-        name: 'Gemini 3.5 Flash',
-        note: 'Newest generation',
+        id: 'gemini-4-hydrogen',
+        name: 'Gemini 4 Hydrogen',
+        note: 'Fast frontier model for coding & structured tasks',
         tier: 'cheap',
       },
       {
-        id: 'gemini-3.1-pro-preview',
-        name: 'Gemini 3.1 Pro',
-        note: 'Preview, most capable',
+        id: 'gemini-4-carbon',
+        name: 'Gemini 4 Carbon',
+        note: 'Heavy-duty frontier reasoning',
         tier: 'pro',
       },
-      { id: 'gemini-3-pro-preview', name: 'Gemini 3 Pro', note: 'Preview', tier: 'pro' },
-      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', note: 'Stable', tier: 'free' },
-      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', note: 'Stable, higher quality', tier: 'pro' },
+      {
+        id: 'gemini-4-neon',
+        name: 'Gemini 4 Neon',
+        note: 'Most capable frontier reasoning',
+        tier: 'pro',
+      },
+      {
+        id: 'gemini-3.8-flash',
+        name: 'Gemini 3.8 Flash',
+        note: 'High-performance Flash',
+        tier: 'cheap',
+      },
+      {
+        id: 'gemini-3.5-flash-lite',
+        name: 'Gemini 3.5 Flash-Lite',
+        note: 'Ultra-low latency, lightweight',
+        tier: 'free',
+      },
     ],
   },
   {
@@ -305,7 +320,7 @@ export const PROVIDER_OF_SLUG = Object.fromEntries(
 
 /** What the add-model form suggests typing, per provider. */
 export const MODEL_ID_EXAMPLES: Record<ProviderKey, string> = {
-  Google: 'gemini-2.5-flash-lite',
+  Google: 'gemini-3.5-flash-lite',
   Vertex: 'gemini-2.5-flash-lite',
   DeepSeek: 'deepseek-v4-pro',
   Groq: 'qwen/qwen3-32b',

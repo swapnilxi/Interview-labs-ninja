@@ -304,7 +304,7 @@ async def auto_week_plan(payload: AutoPlanPayload, user_id: int = Depends(get_cu
         raise HTTPException(status_code=502, detail=f"The AI response couldn't be parsed. Try again. ({exc})")
 
     plan, summary, stats = normalize_auto_plan(
-        raw, [t["id"] for t in topics], answers["weeks"], answers["perWeek"], answers["sprintWeeks"]
+        raw, [t["id"] for t in topics], answers["weeks"], answers["perWeek"], answers["sprintWeeks"], topics
     )
     if not plan["assignments"]:
         raise HTTPException(status_code=502, detail="The AI didn't return a usable plan. Try again.")

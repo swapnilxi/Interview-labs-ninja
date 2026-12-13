@@ -1644,6 +1644,10 @@
   body.has-sidebar-rail .ds-skin .ds-dock {
     left: calc(60px + var(--safe-left));
   }
+  html.has-sidebar-expanded .ds-skin .ds-dock,
+  body.has-sidebar-expanded .ds-skin .ds-dock {
+    left: calc(var(--sidebar-expanded-w) + var(--safe-left));
+  }
 }
 @media (min-width: 1024px) {
   /* The same two columns as the screen's grid, so the capsule is centred under the question column. */

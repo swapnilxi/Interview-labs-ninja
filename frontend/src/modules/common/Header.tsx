@@ -53,11 +53,6 @@ const navigationItems: NavigationItem[] = [
     icon: 'FolderOpenIcon',
   },
   {
-    label: 'Verify',
-    path: '/verify',
-    icon: 'CheckBadgeIcon',
-  },
-  {
     label: 'Config',
     path: '/config',
     icon: 'Cog6ToothIcon',
@@ -226,7 +221,7 @@ export default function Header() {
   const pathname = usePathname();
   const { isAdmin } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('icon-only');
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('expanded');
   const [theme, setTheme] = useState<'light' | 'dark' | null>(null);
 
   useEffect(() => {
@@ -282,15 +277,12 @@ export default function Header() {
     if (path === '/swipe-learn') {
       return pathname === '/swipe-learn' || pathname === '/swipelearn';
     }
-    if (path === '/verify') {
-      return pathname === '/verify' || pathname.startsWith('/verify/');
-    }
     return pathname === path;
   };
 
   const toggleSidebar = () => {
     if (sidebarMode === 'hidden') {
-      handleModeChange('icon-only');
+      handleModeChange('expanded');
     } else {
       setSidebarOpen((prev) => !prev);
     }

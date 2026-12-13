@@ -25,7 +25,7 @@ PROVIDER_DEFAULT_MODELS = {
     "custom": "custom",
 }
 AI_PROVIDERS = tuple(PROVIDER_DEFAULT_MODELS)
-FALLBACK_MODEL = "deepseek-flash"
+FALLBACK_MODEL = "gemini-flash-latest"
 
 
 def _env_provider() -> Optional[str]:

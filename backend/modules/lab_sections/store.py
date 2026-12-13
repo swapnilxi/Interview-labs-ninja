@@ -9,6 +9,10 @@ from typing import Dict, List, Optional
 from modules.common.db import get_db_path
 
 
+# Sentinel user_id for admin-published sections shared across all users (real users start at 1).
+SHARED_SECTION_USER_ID = 0
+
+
 def _row_to_dict(row: sqlite3.Row) -> dict:
     return {
         "content": row["content"],
@@ -51,6 +55,46 @@ def fetch_saved_sections(user_id: int, lab: str, topic_id: str, subtopic_id: str
         return {r["section_id"]: _row_to_dict(r) for r in rows}
     finally:
         conn.close()
+
+
+def fetch_shared_section_ids(lab: str, topic_id: str, subtopic_id: str) -> List[str]:
+    """Section ids on this page that have an admin-generated shared body in the DB."""
+    conn = sqlite3.connect(get_db_path())
+    try:
+        rows = conn.execute(
+            """
+            SELECT section_id
+            FROM lab_section_content
+            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?
+            """,
+            (SHARED_SECTION_USER_ID, lab, topic_id, subtopic_id),
+        ).fetchall()
+        return [r[0] for r in rows]
+    finally:
+        conn.close()
+
+
+def fetch_shared_section(lab: str, topic_id: str, subtopic_id: str, section_id: str) -> Optional[dict]:
+    """Return the admin-generated shared body for one page-section, or None."""
+    conn = sqlite3.connect(get_db_path())
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute(
+            """
+            SELECT content, context, mode, updated_at, project_id
+            FROM lab_section_content
+            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND section_id = ?
+            """,
+            (SHARED_SECTION_USER_ID, lab, topic_id, subtopic_id, section_id),
+        ).fetchone()
+        return _row_to_dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def save_shared_section(lab: str, topic_id: str, subtopic_id: str, section_id: str, content: str) -> dict:
+    """Publish an admin-generated section body globally so any user clicking Generate receives it from DB."""
+    return save_section(SHARED_SECTION_USER_ID, lab, topic_id, subtopic_id, section_id, content, "", "generate", None)
 
 
 def save_section(

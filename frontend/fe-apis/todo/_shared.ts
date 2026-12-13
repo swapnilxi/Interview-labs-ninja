@@ -152,7 +152,7 @@ export function nowIso(): string {
 // ── Auth (mirrors modules/auth/dependencies.py get_current_user_id) ─────────
 
 /** 401 without a valid Bearer token, 403 for an account that isn't approved — same as FastAPI. */
-export function requireTodoUserId(req: Request): number {
+export function requireTodoUser(req: Request) {
   const header = req.headers.get('authorization');
   // HTTPBearer's own error when there's no Bearer credential at all.
   if (!header || !/^Bearer\s+\S/i.test(header)) throw new HttpError(401, 'Not authenticated');
@@ -161,7 +161,11 @@ export function requireTodoUserId(req: Request): number {
   const status = user.status;
   if (status === 'pending') throw new HttpError(403, 'Your account is pending admin approval.');
   if (status !== 'approved') throw new HttpError(403, 'Your account was not approved.');
-  return user.id;
+  return user;
+}
+
+export function requireTodoUserId(req: Request): number {
+  return requireTodoUser(req).id;
 }
 
 /**

@@ -994,11 +994,20 @@ export default function AutoOrganizerWizard({
         )}
 
         {error && (
-          <div role="alert" className="todo-alert todo-alert-error">
-            <Icon name="ExclamationTriangleIcon" size={14} className="mt-px shrink-0" />
-            <p className="flex-1 leading-relaxed">
-              {error}
-            </p>
+          <div role="alert" className="todo-alert todo-alert-error flex-col items-start gap-2.5 sm:flex-row sm:items-center">
+            <div className="flex flex-1 items-start gap-2">
+              <Icon name="ExclamationTriangleIcon" size={14} className="mt-0.5 shrink-0" />
+              <p className="flex-1 leading-relaxed">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={quickPlan}
+              disabled={busy || !weeksValid}
+              className="todo-btn todo-btn-secondary shrink-0 text-xs"
+            >
+              <Icon name="BoltIcon" size={13} />
+              Use Quick Plan instead
+            </button>
           </div>
         )}
       </div>

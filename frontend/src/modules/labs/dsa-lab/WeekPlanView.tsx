@@ -870,42 +870,129 @@ export default function WeekPlanView({
         </p>
         <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1 basis-[14rem]">
-            <h2 className="text-2xl font-semibold leading-tight tracking-tight text-foreground">
+            <h2 className="flex flex-wrap items-center gap-2 text-2xl font-semibold leading-tight tracking-tight text-foreground">
               {!weekPlan.loaded ? (
                 'Loading your plan…'
               ) : (
-                <button
-                  type="button"
-                  onClick={() => plansRef.current?.openPlans()}
-                  aria-haspopup="dialog"
-                  title="Switch, rename or create plans"
-                  className="todo-focus group inline-flex max-w-full items-center gap-1.5 rounded-md text-left"
-                >
-                  <span className="break-words [overflow-wrap:anywhere]">
-                    {weekPlan.loadError && !weekPlan.activeProfile
-                      ? 'Suggested plan preview'
-                      : planName}
-                  </span>
-                  <Icon
-                    name="ChevronUpDownIcon"
-                    size={18}
-                    className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-                  />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => plansRef.current?.openPlans()}
+                    aria-haspopup="dialog"
+                    title="Switch, rename or create plans"
+                    className="todo-focus group inline-flex max-w-full items-center gap-2 rounded-xl border mix-border-primary/40 lab-tint lab-ink px-3 py-1.5 text-left text-lg font-semibold transition-colors hover:mix-bg-primary/[0.18]"
+                  >
+                    <span className="break-words [overflow-wrap:anywhere]">
+                      {weekPlan.loadError && !weekPlan.activeProfile
+                        ? 'Suggested plan preview'
+                        : planName}
+                    </span>
+                    <Icon
+                      name="ChevronUpDownIcon"
+                      size={18}
+                      className="shrink-0 opacity-80 transition-opacity group-hover:opacity-100"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => plansRef.current?.newPlan()}
+                    title="Create and save another plan"
+                    className="todo-btn todo-btn-secondary h-9 gap-1.5 px-3 text-xs font-semibold"
+                  >
+                    <Icon name="PlusIcon" size={14} />
+                    Add plan
+                  </button>
+                </>
               )}
             </h2>
             {weekPlan.loaded && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {plan.weeks} {plan.weeks === 1 ? 'week' : 'weeks'} · {plannedIds.length}{' '}
-                {plannedIds.length === 1 ? 'question' : 'questions'}
-                {plan.sprintWeeks ? ` · ${plan.sprintWeeks}-week sprints` : ''}
-              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+                <span>
+                  {plan.weeks} {plan.weeks === 1 ? 'week' : 'weeks'} · {plannedIds.length}{' '}
+                  {plannedIds.length === 1 ? 'question' : 'questions'}
+                  {plan.sprintWeeks ? ` · ${plan.sprintWeeks}-week sprints` : ''}
+                </span>
+                <label className="inline-flex items-center gap-1.5 text-xs">
+                  <Icon name="CalendarDaysIcon" size={14} className="text-muted-foreground" />
+                  <span className="text-muted-foreground">Starts</span>
+                  <input
+                    type="date"
+                    aria-label="Plan start date"
+                    value={schedule.startDate}
+                    onChange={(e) => {
+                      if (e.target.value) updateSchedule({ ...schedule, startDate: e.target.value });
+                    }}
+                    className="todo-input todo-input-quiet h-7 w-auto cursor-pointer rounded-md px-2 text-xs font-medium text-foreground"
+                  />
+                </label>
+              </div>
             )}
           </div>
           <div className="flex w-full sm:w-auto">
             <PlanActions {...actions} />
           </div>
         </div>
+
+        {/* Visible plan switcher: lets users see, switch between, or create multiple plans in 1 click. */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
+          <span className="mr-1 text-xs font-medium text-muted-foreground">Plans:</span>
+          <button
+            type="button"
+            disabled={weekPlan.switching}
+            onClick={() => void weekPlan.useSuggested()}
+            aria-pressed={!weekPlan.activeProfile}
+            className={`todo-focus inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+              !weekPlan.activeProfile
+                ? 'border-primary/40 lab-tint lab-ink'
+                : 'border-border bg-card text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Suggested plan
+          </button>
+          {weekPlan.profiles.map((p) => {
+            const active = weekPlan.activeProfile?.id === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                disabled={weekPlan.switching}
+                onClick={() => void weekPlan.switchProfile(p.id)}
+                aria-pressed={active}
+                className={`todo-focus inline-flex min-h-[32px] max-w-[14rem] items-center gap-1.5 truncate rounded-full border px-3 text-xs font-medium transition-colors ${
+                  active
+                    ? 'border-primary/40 lab-tint lab-ink'
+                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <span className="truncate">{p.name}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={() => plansRef.current?.newPlan()}
+            className="todo-focus inline-flex min-h-[32px] items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
+          >
+            <Icon name="PlusIcon" size={12} />
+            New plan
+          </button>
+          {weekPlan.profiles.length > 0 && (
+            <button
+              type="button"
+              onClick={() => plansRef.current?.openPlans()}
+              className="todo-focus inline-flex min-h-[32px] items-center gap-1 rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Manage
+            </button>
+          )}
+        </div>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {weekPlan.activeProfile
+            ? `Editing “${weekPlan.activeProfile.name}” — changes save automatically. Switch plans or create a new one above.`
+            : 'Viewing the default Suggested plan — switch plans above, create a new plan, or use AI organize to build a custom schedule.'}
+        </p>
         {weekPlan.hiddenCount > 0 && (
           <p className="mt-2 text-[13px] text-muted-foreground">
             {weekPlan.hiddenCount} saved{' '}

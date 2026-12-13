@@ -1,23 +1,23 @@
 'use client';
 
-export type SidebarMode = 'hidden' | 'icon-only';
+export type SidebarMode = 'hidden' | 'icon-only' | 'expanded';
 
 const STORAGE_KEY = 'labninja.sidebar_mode.v1';
 const EVENT_NAME = 'labninja:sidebar-mode-change';
 
 /**
- * Gets the stored sidebar mode. Defaults to 'icon-only' so the user has immediate
- * access to the icon menu rather than it being completely hidden.
+ * Gets the stored sidebar mode. Defaults to 'expanded' so the user has the full
+ * navigation sidebar open beside the content by default.
  */
 export function getStoredSidebarMode(): SidebarMode {
-  if (typeof window === 'undefined') return 'icon-only';
+  if (typeof window === 'undefined') return 'expanded';
   try {
     const val = localStorage.getItem(STORAGE_KEY);
-    if (val === 'hidden' || val === 'icon-only') return val;
+    if (val === 'hidden' || val === 'icon-only' || val === 'expanded') return val;
   } catch (e) {
     // ignore
   }
-  return 'icon-only';
+  return 'expanded';
 }
 
 /**
@@ -40,9 +40,12 @@ export function setStoredSidebarMode(mode: SidebarMode): void {
 export function applySidebarMode(mode: SidebarMode): void {
   if (typeof document === 'undefined') return;
   const isIconOnly = mode === 'icon-only';
+  const isExpanded = mode === 'expanded';
   document.documentElement.classList.toggle('has-sidebar-rail', isIconOnly);
+  document.documentElement.classList.toggle('has-sidebar-expanded', isExpanded);
   if (document.body) {
     document.body.classList.toggle('has-sidebar-rail', isIconOnly);
+    document.body.classList.toggle('has-sidebar-expanded', isExpanded);
   }
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { mode } }));
 }

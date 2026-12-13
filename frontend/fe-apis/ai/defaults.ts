@@ -35,7 +35,7 @@ export const PROVIDER_DEFAULT_MODELS: Record<AIProvider, string> = {
   custom: 'custom',
 };
 
-export const FALLBACK_MODEL = 'deepseek-flash';
+export const FALLBACK_MODEL = 'gemini-flash-latest';
 
 export interface AIDefaultInfo {
   provider: AIProvider | null;

@@ -55,7 +55,7 @@ export default function AppearanceSettingsCard({
 }: { hideHeader?: boolean } = {}) {
   const [accentHex, setAccentHex] = useState<string | null>(null);
   const [customHex, setCustomHex] = useState('#7131CC');
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('icon-only');
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('expanded');
   const [hydrated, setHydrated] = useState(false);
   const [theme, setTheme] = useState('system');
   const { applied, fallbackDefault } = useAppliedAccent();
@@ -228,12 +228,47 @@ export default function AppearanceSettingsCard({
           <div>
             <h4 className="font-heading text-sm font-semibold text-foreground">Left-Hand Menu Layout</h4>
             <p className="text-xs text-muted-foreground">
-              Choose whether the left-hand navigation is completely hidden or kept visible as a compact icon-only menu
+              Choose whether the left-hand navigation is expanded beside content, kept as a compact icon rail, or hidden
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          {/* Expanded Mode Option */}
+          <button
+            type="button"
+            onClick={() => handleSidebarModeChange('expanded')}
+            aria-pressed={sidebarMode === 'expanded'}
+            className={`todo-focus flex items-start gap-3 p-3.5 rounded-lg border text-left transition-smooth ${
+              sidebarMode === 'expanded'
+                ? 'mix-border-primary/60 mix-bg-primary/[0.08]'
+                : 'border-border hover:mix-border-primary/30 bg-card'
+            }`}
+          >
+            <div
+              className={`w-9 h-9 rounded-md flex items-center justify-center flex-shrink-0 transition-smooth ${
+                sidebarMode === 'expanded'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground'
+              }`}
+            >
+              <Icon name="ViewColumnsIcon" size={18} variant="outline" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-semibold text-foreground">Expanded Sidebar</span>
+                {sidebarMode === 'expanded' && (
+                  <span className="lab-ink lab-tint rounded-full px-2 py-0.5 text-xs font-semibold">
+                    Active
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                Keeps the full navigation panel open on the left (~30% width) beside your workspace without overlapping.
+              </p>
+            </div>
+          </button>
+
           {/* Icon-Only Mode Option */}
           <button
             type="button"

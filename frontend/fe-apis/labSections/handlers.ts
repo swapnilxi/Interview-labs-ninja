@@ -5,7 +5,7 @@
  * codes and error texts match the Python so both backends answer alike -- keep the two in sync.
  */
 
-import { aiSettings, callAi, extractJsonItems, HttpError, type Row } from '../todo/_shared';
+import { aiSettings, callAi, extractJsonItems, HttpError, requireTodoUser, type Row } from '../todo/_shared';
 import type { TodoRoute } from '../todo/router';
 import {
   addQuizQuestions,
@@ -15,9 +15,12 @@ import {
   fetchSavedSections,
   fetchSectionProject,
   fetchSettings,
+  fetchSharedSection,
+  fetchSharedSectionIds,
   resetSettings,
   saveSection,
   saveSettings,
+  saveSharedSection,
   setProgress,
 } from './db';
 import { buildQuizPrompt, normalizeQuestions } from './quiz';
@@ -152,6 +155,7 @@ interface SectionPayload {
   promptAddon: string;
   /** The Labs Project to write for (null = none). Its text is loaded from the database, never from the request. */
   projectId: number | null;
+  preferShared: boolean;
 }
 
 /** Pydantic's `Optional[StrictInt] = Field(ge=1)`: absent/null is fine, anything else must be a JSON integer >= 1. */
@@ -187,6 +191,7 @@ function parseSectionPayload(body: Row): SectionPayload {
     standingContext: strField(body, 'standing_context', 6500, { def: '' }),
     promptAddon: strField(body, 'prompt_addon', 4000, { def: '' }),
     projectId: projectIdField(body),
+    preferShared: body.prefer_shared === undefined || body.prefer_shared === null ? true : Boolean(body.prefer_shared),
   };
 }
 
@@ -297,7 +302,10 @@ export const routes: TodoRoute[] = [
     path: '/',
     handler: ({ userId, query }) => {
       const { lab, topicId, subtopicId } = queryPage(query);
-      return { sections: fetchSavedSections(userId, lab, topicId, subtopicId) };
+      return {
+        sections: fetchSavedSections(userId, lab, topicId, subtopicId),
+        sharedSectionIds: fetchSharedSectionIds(lab, topicId, subtopicId),
+      };
     },
   },
   {
@@ -353,10 +361,19 @@ Be accurate and concrete. Keep it short (under 200 words unless the task needs m
   {
     method: 'POST',
     path: '/generate',
-    handler: async ({ userId, json }) => {
+    handler: async ({ req, userId, json }) => {
+      const user = requireTodoUser(req);
+      const isAdmin = user.role === 'admin' || user.role === 'superadmin';
       const body = await json();
       let p = parseSectionPayload(body);
       const context = p.context.trim();
+
+      if (p.mode === 'generate' && p.projectId === null && !context && p.preferShared) {
+        const shared = fetchSharedSection(p.lab, p.topicId, p.subtopicId, p.sectionId);
+        if (shared) {
+          return saveSection(userId, p.lab, p.topicId, p.subtopicId, p.sectionId, shared.content, '', 'generate', null);
+        }
+      }
       // A regenerate with nothing new to say is fine when the section has instructions or standing context
       // to write from (the user changed their lab settings and wants the page redone); an update never is.
       // A selected project is something to write from too.
@@ -409,7 +426,7 @@ Be accurate and concrete. Keep it short (under 200 words unless the task needs m
       if (!content) throw new HttpError(502, 'The AI returned an empty response. Try again.');
 
       // Only a good response is saved, so a failed attempt never overwrites the previous content.
-      return saveSection(
+      const savedSection = saveSection(
         userId,
         p.lab,
         p.topicId,
@@ -420,6 +437,10 @@ Be accurate and concrete. Keep it short (under 200 words unless the task needs m
         p.mode,
         p.projectId
       );
+      if (isAdmin && p.projectId === null) {
+        saveSharedSection(p.lab, p.topicId, p.subtopicId, p.sectionId, content);
+      }
+      return savedSection;
     },
   },
   {

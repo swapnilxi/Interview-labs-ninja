@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  fetchSavedSections,
+  fetchSavedSectionsWithShared,
   generateSectionWithContext,
   type ContextMode,
   type LabName,
@@ -95,6 +95,7 @@ export function useLabSections({
   // Sections are stored with the page they belong to, so the first render after navigating can't
   // briefly show the previous page's content.
   const [store, setStore] = useState(() => ({ key, sections: initSections() }));
+  const [sharedIds, setSharedIds] = useState<Set<string>>(() => new Set());
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -116,12 +117,14 @@ export function useLabSections({
   useEffect(() => {
     setLoadedKey(null);
     setFailedKey(null);
+    setSharedIds(new Set());
     setStore((previous) => (previous.key === key ? previous : { key, sections: initSections() }));
     if (!topicId) return;
     let cancelled = false;
-    fetchSavedSections(lab, topicId, subtopicId)
-      .then((saved) => {
+    fetchSavedSectionsWithShared(lab, topicId, subtopicId)
+      .then(({ sections: saved, sharedSectionIds }) => {
         if (cancelled) return;
+        setSharedIds(new Set(sharedSectionIds));
         setLoadedKey(key);
         setStore((prev) => {
           if (prev.key !== key) return prev;
@@ -163,7 +166,9 @@ export function useLabSections({
     void (async () => {
       try {
         const project = await resolveSelectedProject();
-        if (forceAi || def.aiGenerated || settings.usesAi(sectionId, topicId) || project) {
+        const usesCustom = settings.usesAi(sectionId, topicId);
+        const hasShared = sharedIds.has(sectionId);
+        if (forceAi || def.aiGenerated || usesCustom || project || hasShared) {
           const instructions = instructionsFor(def);
           const saved = await generateSectionWithContext({
             lab,
@@ -175,6 +180,7 @@ export function useLabSections({
             context: '',
             existingContent: '',
             projectId: project?.id ?? null,
+            preferShared: !forceAi && !usesCustom && !project,
           });
           patch(forKey, sectionId, {
             generated: true,

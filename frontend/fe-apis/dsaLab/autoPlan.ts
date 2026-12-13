@@ -324,17 +324,20 @@ export function normalizeAutoPlan(
   topicIds: string[],
   weeks: number,
   perWeek: number,
-  sprintWeeks = 0
+  sprintWeeks = 0,
+  topics: readonly Pick<AutoTopic, 'id' | 'name'>[] = []
 ): AutoPlanResult {
   const cap = Math.min(perWeek, WEEK_CAP);
   const known = new Set(topicIds);
+  const byName = new Map(topics.map((t) => [t.name.trim().toLowerCase(), t.id]));
   const entries: unknown[] = isObject(raw) && Array.isArray(raw.weeks) ? raw.weeks : [];
 
   const valid: { week: number; idx: number; entry: Obj }[] = [];
   let dropped = 0;
   entries.forEach((entry, idx) => {
     if (!isObject(entry)) return;
-    const w = entry.week;
+    const rawWeek = entry.week;
+    const w = typeof rawWeek === 'string' && /^\d+$/.test(rawWeek.trim()) ? Number(rawWeek.trim()) : rawWeek;
     const nQ = Array.isArray(entry.questions) ? entry.questions.length : 0;
     if (!isInt(w) || w < 1 || w > weeks) {
       dropped += nQ;
@@ -355,8 +358,17 @@ export function normalizeAutoPlan(
       if (focus && !labels.has(String(week))) labels.set(String(week), focus);
     }
     if (!Array.isArray(entry.questions)) continue;
-    for (const q of entry.questions) {
-      if (typeof q !== 'string' || !known.has(q) || assignments.has(q)) {
+    for (const rawQ of entry.questions) {
+      let q = typeof rawQ === 'string' ? rawQ.trim() : '';
+      if (q && !known.has(q)) {
+        const prefix = q.split('|')[0]?.trim();
+        if (prefix && known.has(prefix)) q = prefix;
+        else {
+          const byTitle = byName.get(q.toLowerCase());
+          if (byTitle && known.has(byTitle)) q = byTitle;
+        }
+      }
+      if (!q || !known.has(q) || assignments.has(q)) {
         dropped += 1;
         continue;
       }

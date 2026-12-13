@@ -21,6 +21,9 @@ export function withLabDb<T>(fn: (db: TodoDb) => T): T {
   });
 }
 
+// Sentinel user_id for admin-published sections shared across all users (real users start at 1).
+export const SHARED_SECTION_USER_ID = 0;
+
 export interface SavedSection {
   content: string;
   context: string;
@@ -88,6 +91,50 @@ export function fetchSavedSections(
     );
     return Object.fromEntries(rows.map((r) => [r.section_id as string, sectionRow(r)]));
   });
+}
+
+export function fetchSharedSectionIds(lab: string, topicId: string, subtopicId: string): string[] {
+  return withLabDb((db) => {
+    const rows = db.all(
+      `SELECT section_id FROM lab_section_content
+       WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?`,
+      SHARED_SECTION_USER_ID,
+      lab,
+      topicId,
+      subtopicId
+    );
+    return rows.map((r) => r.section_id as string);
+  });
+}
+
+export function fetchSharedSection(
+  lab: string,
+  topicId: string,
+  subtopicId: string,
+  sectionId: string
+): SavedSection | null {
+  return withLabDb((db) => {
+    const row = db.get(
+      `SELECT content, context, mode, updated_at, project_id FROM lab_section_content
+       WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND section_id = ?`,
+      SHARED_SECTION_USER_ID,
+      lab,
+      topicId,
+      subtopicId,
+      sectionId
+    );
+    return row ? sectionRow(row) : null;
+  });
+}
+
+export function saveSharedSection(
+  lab: string,
+  topicId: string,
+  subtopicId: string,
+  sectionId: string,
+  content: string
+): SavedSection {
+  return saveSection(SHARED_SECTION_USER_ID, lab, topicId, subtopicId, sectionId, content, '', 'generate', null);
 }
 
 export function saveSection(

@@ -29,16 +29,34 @@ async function errorMessage(res: Response): Promise<string> {
   return typeof detail === 'string' ? detail : `Server error ${res.status}`;
 }
 
+export interface SavedSectionsResponse {
+  sections: Record<string, SavedSection>;
+  sharedSectionIds: string[];
+}
+
+/** Sections the user previously generated for this topic page, plus ids of admin-shared sections in DB. */
+export async function fetchSavedSectionsWithShared(
+  lab: LabName,
+  topicId: string,
+  subtopicId: string
+): Promise<SavedSectionsResponse> {
+  const qs = new URLSearchParams({ lab, topic_id: topicId, subtopic_id: subtopicId });
+  const res = await apiFetch(`/lab-sections?${qs}`);
+  if (!res.ok) throw new Error(await errorMessage(res));
+  const data = await res.json();
+  return {
+    sections: data.sections ?? {},
+    sharedSectionIds: Array.isArray(data.sharedSectionIds) ? data.sharedSectionIds : [],
+  };
+}
+
 /** Sections the user previously generated with context for this topic page, keyed by section id. */
 export async function fetchSavedSections(
   lab: LabName,
   topicId: string,
   subtopicId: string
 ): Promise<Record<string, SavedSection>> {
-  const qs = new URLSearchParams({ lab, topic_id: topicId, subtopic_id: subtopicId });
-  const res = await apiFetch(`/lab-sections?${qs}`);
-  if (!res.ok) throw new Error(await errorMessage(res));
-  return (await res.json()).sections ?? {};
+  return (await fetchSavedSectionsWithShared(lab, topicId, subtopicId)).sections;
 }
 
 /** Generates (and saves, server-side) a section body from the topic and, for update/regenerate, the learner's context. Throws with a readable message. */
@@ -58,6 +76,8 @@ export async function generateSectionWithContext(args: {
   customGuidance?: string;
   /** Write for this Labs Project (its context and relevant saved sections are added server-side). */
   projectId?: number | null;
+  /** When true (default), a plain Generate with no custom settings/project serves an admin-generated DB copy if present. */
+  preferShared?: boolean;
 }): Promise<SavedSection> {
   const {
     lab,
@@ -71,6 +91,7 @@ export async function generateSectionWithContext(args: {
     promptAddon,
     customGuidance,
     projectId,
+    preferShared,
   } = args;
   const res = await apiFetch('/lab-sections/generate', {
     method: 'POST',
@@ -92,6 +113,7 @@ export async function generateSectionWithContext(args: {
       context,
       existing_content: mode === 'update' ? existingContent : '',
       ...(projectId ? { project_id: projectId } : {}),
+      ...(preferShared !== undefined ? { prefer_shared: preferShared } : {}),
       ...defaultAIRequestFields(),
     }),
   });

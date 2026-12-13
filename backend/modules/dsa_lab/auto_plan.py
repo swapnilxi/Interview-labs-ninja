@@ -237,7 +237,12 @@ def _collapse(text: str) -> str:
 
 
 def normalize_auto_plan(
-    raw: Any, topic_ids: List[str], weeks: int, per_week: int, sprint_weeks: int = 0
+    raw: Any,
+    topic_ids: List[str],
+    weeks: int,
+    per_week: int,
+    sprint_weeks: int = 0,
+    topics: Optional[List[dict]] = None,
 ) -> Tuple[dict, str, dict]:
     """Turn the model's reply into (plan, summary, stats), keeping only what fits the request.
 
@@ -247,13 +252,19 @@ def normalize_auto_plan(
     """
     cap = min(per_week, WEEK_CAP)
     known = set(topic_ids)
+    by_name = {
+        str(t.get("name", "")).strip().lower(): str(t["id"])
+        for t in (topics or [])
+        if isinstance(t, dict) and t.get("id") and t.get("name")
+    }
     entries = raw.get("weeks") if isinstance(raw, dict) and isinstance(raw.get("weeks"), list) else []
     valid: List[Tuple[int, int, dict]] = []
     dropped = 0
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             continue
-        week, questions = entry.get("week"), entry.get("questions")
+        raw_week, questions = entry.get("week"), entry.get("questions")
+        week = int(raw_week.strip()) if isinstance(raw_week, str) and raw_week.strip().isdigit() else raw_week
         if not _is_int(week) or week < 1 or week > weeks:
             dropped += len(questions) if isinstance(questions, list) else 0
             continue
@@ -273,8 +284,17 @@ def normalize_auto_plan(
         questions = entry.get("questions")
         if not isinstance(questions, list):
             continue
-        for q in questions:
-            if not isinstance(q, str) or q not in known or q in assignments:
+        for raw_q in questions:
+            q = raw_q.strip() if isinstance(raw_q, str) else ""
+            if q and q not in known:
+                prefix = q.split("|")[0].strip()
+                if prefix in known:
+                    q = prefix
+                else:
+                    by_title = by_name.get(q.lower())
+                    if by_title and by_title in known:
+                        q = by_title
+            if not q or q not in known or q in assignments:
                 dropped += 1
                 continue
             if counts.get(week, 0) >= cap:

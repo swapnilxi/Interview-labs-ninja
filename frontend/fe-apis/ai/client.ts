@@ -131,7 +131,7 @@ export async function callAIText(
         const key = settings.geminiKey || process.env.GEMINI_API_KEY || '';
         if (key) {
           const geminiModel =
-            exact || model.startsWith('gemini') || model.startsWith('gemma') ? model : 'gemini-2.5-flash';
+            exact || model.startsWith('gemini') || model.startsWith('gemma') ? model : 'gemini-flash-latest';
           return await callGeminiText(prompt, key, geminiModel, timeoutMs, maxTokens);
         }
       } else if (provider === 'openrouter') {

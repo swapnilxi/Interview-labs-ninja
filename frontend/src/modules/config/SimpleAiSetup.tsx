@@ -42,8 +42,10 @@ export default function SimpleAiSetup({
   const provider =
     providerDraft ??
     (keyShortcut && currentProvider === 'Default'
-      ? (fromServer?.providerKey ?? 'Default')
-      : currentProvider);
+      ? (fromServer?.providerKey ?? 'Google')
+      : currentProvider === 'Default'
+        ? (fromServer?.providerKey ?? 'Google')
+        : currentProvider);
   const selected = provider === 'Default' ? null : PROVIDER_BY_KEY[provider];
   const keyField = provider === 'Default' ? undefined : KEY_FIELD_BY_PROVIDER[provider];
 

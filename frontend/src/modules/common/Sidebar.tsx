@@ -213,7 +213,7 @@ export default function Sidebar({
   const search = useLocationSearch();
   const locationParams = new URLSearchParams(search);
   const { user, isGuest, isAdmin, logout } = useAuth();
-  const [internalMode, setInternalMode] = useState<SidebarMode>('icon-only');
+  const [internalMode, setInternalMode] = useState<SidebarMode>('expanded');
 
   const mode = propMode ?? internalMode;
   const setMode = (newMode: SidebarMode) => {
@@ -478,7 +478,7 @@ export default function Sidebar({
           <div className="flex items-center justify-center w-full h-[60px] border-b border-[color:var(--color-separator)] flex-shrink-0">
             <button
               type="button"
-              onClick={onOpenDrawer ?? onClose}
+              onClick={() => setMode('expanded')}
               className="rail-item rail-item-quiet"
               aria-label="Expand full sidebar"
               {...tip('Expand sidebar')}
@@ -635,7 +635,12 @@ export default function Sidebar({
         aria-hidden="true"
       />
 
-      <aside className="app-drawer" data-open={isOpen ? 'true' : 'false'} aria-hidden={!isOpen} aria-label="Menu">
+      <aside
+        className="app-drawer"
+        data-open={isOpen || mode === 'expanded' ? 'true' : 'false'}
+        aria-hidden={!isOpen && mode !== 'expanded'}
+        aria-label="Menu"
+      >
         <div className="app-drawer-grabber md:hidden" aria-hidden="true">
           <span />
         </div>
