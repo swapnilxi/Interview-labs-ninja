@@ -45,7 +45,7 @@ export function studioMarkup() {
                 <label>Folder<select id="studio-reference-upload-folder" aria-label="Upload folder"></select></label>
                 <label>Upload videos<input type="file" id="studio-reference-upload" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" multiple></label>
               </div>
-              <form id="studio-reference-new-folder" class="scene-tools"><input type="text" id="studio-reference-new-folder-name" maxlength="60" placeholder="New folder name" aria-label="New folder name" required><button class="button secondary">Create folder</button></form>
+              <div id="studio-reference-new-folder" class="scene-tools"><input type="text" id="studio-reference-new-folder-name" maxlength="60" placeholder="New folder name" aria-label="New folder name"><button id="studio-reference-new-folder-submit" type="button" class="button secondary">Create folder</button></div>
             </details>
             <p id="studio-reference-status" class="mode-hint" role="status"></p>
           </div>

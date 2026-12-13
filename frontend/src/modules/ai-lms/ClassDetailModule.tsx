@@ -252,14 +252,13 @@ export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps)
                 </button>
               )}
               {!isOtherClass && (
-                <button
-                  type="button"
-                  onClick={() => setIsProjectModalOpen(true)}
+                <Link
+                  href={`/ai-lms/classes/${lmsClass.slug}/projects/new`}
                   className={LMS_TOOLBAR_BTN_ACCENT}
                 >
                   <Icon name="CodeBracketSquareIcon" size={14} />
                   <span>Add Project</span>
-                </button>
+                </Link>
               )}
               {isOtherClass && (
                 <button
@@ -379,7 +378,7 @@ export default function ClassDetailModule({ classSlug }: ClassDetailModuleProps)
               } : undefined}
               secondaryAction={emptyActions ? {
                 label: 'Add Project',
-                onClick: () => setIsProjectModalOpen(true),
+                onClick: () => router.push(`/ai-lms/classes/${lmsClass.slug}/projects/new`),
                 icon: 'CodeBracketSquareIcon',
               } : undefined}
             />

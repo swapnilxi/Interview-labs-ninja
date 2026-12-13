@@ -6,6 +6,8 @@ The group screen lists shared Lab questions first, then questions explicitly con
 
 Both API modes implement the same /dsa/study-groups contract and lazily create additive SQLite tables; no bundled database changes. On Vercel/Turso, the group endpoint uses the confirmed shared-snapshot wrapper (returns an error rather than confirming an isolated worker's save). Existing Lab progress writes keep their original sync semantics.
 
+The activity week starts Monday at midnight IST. A fire lights up on a date when the member has at least one completed group question recorded for that date. The member score divides their weekly completions by the current number of group questions. The group score divides all weekly completions by the current number of member-question pairs, and its daily grid counts members with at least one completion. Both weeks use the current approved roster and shared question set. Undoing a completion removes it from the tracker.
+
 ## Verification
 - Synthetic backend: cd backend && uv run python -m unittest discover -s tests -p study_groups_test.py
 - Before merge: type-check, Next build, Tailwind check, browser checks at 390px/1440px and both themes.

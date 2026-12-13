@@ -158,18 +158,34 @@ export function mountReferenceLibrary($,client,{useReference,clearReference}) {
   $('studio-reference-upload').onchange=event=>upload(filesOf(event),uploadFolder.value);
   $('reference-library-drop').ondragover=event=>event.preventDefault();
   $('reference-library-drop').ondrop=event=>{event.preventDefault();upload(Array.from(event.dataTransfer.files),researchFolder.value);};
-  for(const prefix of ['reference-library','studio-reference']){
-    $(prefix+'-new-folder').onsubmit=event=>{
+  const createNewFolder=prefix=>{
+    const input=$(prefix+'-new-folder-name');
+    if(!input||!input.value.trim())return;
+    task(async()=>{
+      const {folder}=await client.references({operation:'createFolder',folder:input.value});
+      input.value='';
+      if(chosen&&!chosen.includes(folder))chosen=[...chosen,folder];
+      researchFolder.value=folder;uploadFolder.value=folder;
+      await refresh(folder+'/');
+      status('Folder '+folder+' created.');
+    });
+  };
+  const researchFolderForm=$('reference-library-new-folder');
+  if(researchFolderForm){
+    researchFolderForm.onsubmit=event=>{
       event.preventDefault();
-      const input=$(prefix+'-new-folder-name');
-      task(async()=>{
-        const {folder}=await client.references({operation:'createFolder',folder:input.value});
-        input.value='';
-        if(chosen&&!chosen.includes(folder))chosen=[...chosen,folder];
-        researchFolder.value=folder;uploadFolder.value=folder;
-        await refresh(folder+'/');
-        status('Folder '+folder+' created.');
-      });
+      createNewFolder('reference-library');
+    };
+  }
+  const studioFolderBtn=$('studio-reference-new-folder-submit');
+  if(studioFolderBtn)studioFolderBtn.onclick=()=>createNewFolder('studio-reference');
+  const studioFolderInput=$('studio-reference-new-folder-name');
+  if(studioFolderInput){
+    studioFolderInput.onkeydown=event=>{
+      if(event.key==='Enter'){
+        event.preventDefault();
+        createNewFolder('studio-reference');
+      }
     };
   }
   $('reference-library-rename').onsubmit=event=>{

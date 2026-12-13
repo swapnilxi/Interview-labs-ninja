@@ -6,7 +6,7 @@
  * function signatures, so handlers and other modules can rely on them).
  */
 
-import { withTodoDb, type Row } from '../_shared';
+import { withTodoDb, type Row, type TodoDb } from '../_shared';
 
 /** Python `d.get(key, default)`: the default only when the key is absent. */
 function getOr(obj: Row, key: string, fallback: unknown): any {
@@ -61,9 +61,44 @@ export function createProject(userId: number, title: string, opts: { description
   });
 }
 
+function ensureLabProjectSync(db: TodoDb, userId: number): void {
+  const cols = db.all<{ name: string }>('PRAGMA table_info(projects)').map((c: { name: string }) => c.name);
+  if (!cols.includes('lab_project_id')) {
+    db.exec('ALTER TABLE projects ADD COLUMN lab_project_id INTEGER DEFAULT NULL');
+  }
+  const hasLabProjects = db.get<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name = 'lab_projects'",
+  )?.c;
+  if (!hasLabProjects) return;
+  const missing = db.all<{ id: number; name: string; description: string; context: string; status: string }>(
+    `SELECT lp.id, lp.name, lp.description, lp.context, lp.status
+     FROM lab_projects lp
+     WHERE lp.user_id = ?
+       AND NOT EXISTS (
+         SELECT 1 FROM projects p WHERE p.user_id = ? AND p.lab_project_id = lp.id
+       )`,
+    userId,
+    userId,
+  );
+  for (const lp of missing) {
+    const desc = (lp.description || lp.context || '').slice(0, 500) || null;
+    const status = lp.status === 'archived' ? 'archived' : 'active';
+    db.run(
+      `INSERT INTO projects (user_id, title, description, status, lab_project_id)
+       VALUES (?, ?, ?, ?, ?)`,
+      userId,
+      lp.name,
+      desc,
+      status,
+      lp.id,
+    );
+  }
+}
+
 /** Port of `get_all_projects` (newest first, each with `node_count` and `exported_count`). */
 export function getAllProjects(userId: number): Row[] {
   return withTodoDb((db) => {
+    ensureLabProjectSync(db, userId);
     const projects = db
       .all(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE user_id = ? ORDER BY id DESC`, userId)
       .map(projectRowToDict);

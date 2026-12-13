@@ -73,7 +73,7 @@ def cards(db,uid):
         COALESCE((SELECT status FROM dsa_study_group_members WHERE group_id=g.id AND user_id=?),'none') AS status
         FROM dsa_study_groups g JOIN users u ON u.id=g.host_id WHERE u.status='approved' ORDER BY g.name,g.id""",uid)
 
-def detail(db, uid, gid):
+def detail(db, uid, gid, *, now="now"):
     g=group(db,gid)
     status=membership(db,gid,uid)
     can_manage=manager(db,g,uid)
@@ -90,11 +90,25 @@ def detail(db, uid, gid):
         UNION ALL SELECT t.id,t.name,t.brief,t.category,t.difficulty,s.user_id AS addedBy FROM dsa_study_group_questions s
         JOIN dsa_topics t ON t.id=s.topic_id AND t.owner_id=s.user_id JOIN dsa_study_group_members m ON m.group_id=s.group_id AND m.user_id=s.user_id AND m.status='approved'
         JOIN users u ON u.id=m.user_id AND u.status='approved' WHERE s.group_id=? ORDER BY addedBy,category,name""",gid)
-    done=rows(db,"""SELECT p.topic_id,p.user_id FROM lab_page_progress p JOIN dsa_study_group_members m ON m.user_id=p.user_id
+    # SQLite stores completion times in UTC. Use the IST calendar date for
+    # both the Monday rollover and the individual activity cells.
+    weeks = one(db, """WITH clock(today) AS (SELECT date(?, '+05:30'))
+        SELECT today, date(today, 'weekday 0', '-6 days') AS thisWeekStart,
+               date(today, 'weekday 0', '-13 days') AS lastWeekStart FROM clock""", now)
+    done=rows(db,"""SELECT p.topic_id,p.user_id,date(p.completed_at, '+05:30') AS completedOn
+        FROM lab_page_progress p JOIN dsa_study_group_members m ON m.user_id=p.user_id
         JOIN users u ON u.id=m.user_id AND u.status='approved' WHERE m.group_id=? AND m.status='approved' AND p.lab_name='dsa' AND p.subtopic_id=''""",gid)
-    by_topic={}
+    visible_topics = {question["id"] for question in questions}
+    by_topic = {}
+    by_member = {}
     for row in done:
+        if row["topic_id"] not in visible_topics:
+            continue
         by_topic.setdefault(row["topic_id"],[]).append(row["user_id"])
+        day = row["completedOn"]
+        if day and weeks["lastWeekStart"] <= day <= weeks["today"]:
+            days = by_member.setdefault(str(row["user_id"]), {})
+            days[day] = days.get(day, 0) + 1
     for q in questions:
         q["doneBy"]=by_topic.get(q["id"],[])
     shareable=rows(db,"SELECT id,name FROM dsa_topics WHERE owner_id=? AND id NOT IN (SELECT topic_id FROM dsa_study_group_questions WHERE group_id=?) ORDER BY name",uid,gid)
@@ -106,7 +120,9 @@ def detail(db, uid, gid):
                 plan=json.loads(r["plan_json"])
             except (TypeError,ValueError):
                 pass
-    result.update(members=members,questions=questions,shareable=shareable,myPlanIds=list(plan.get("assignments",{})) if isinstance(plan,dict) else [])
+    result.update(members=members,questions=questions,shareable=shareable,
+                  myPlanIds=list(plan.get("assignments",{})) if isinstance(plan,dict) else [],
+                  weeklyActivity={**weeks, "byMember": by_member})
     return result
 
 def field(value, max_len, required=True):

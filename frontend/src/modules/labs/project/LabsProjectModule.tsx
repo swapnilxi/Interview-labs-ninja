@@ -10,6 +10,7 @@ import { toast } from '@/lib/ui/toast';
 import { useLabProjects } from '@/modules/labs/common/project/useLabProjects';
 import ProjectScreen, { type ProjectTab } from '@/modules/labs/project/ProjectScreen';
 import ProjectsList, { type StatusFilter } from '@/modules/labs/project/ProjectsList';
+import CompanySimulationView from '@/modules/labs/project/CompanySimulationView';
 import SectionDetail from '@/modules/labs/project/SectionDetail';
 import { ErrorBlock, LoadingBlock, primaryButton } from '@/modules/labs/project/ui';
 
@@ -34,6 +35,7 @@ export default function LabsProjectModule() {
   const projectId = positiveInt(get('project'));
   const sectionId = positiveInt(get('section'));
   const tab: ProjectTab = get('tab') === 'context' ? 'context' : 'sections';
+  const view = get('view') === 'simulation' ? 'simulation' : 'projects';
   const statusParam = get('status');
   const status: StatusFilter =
     statusParam === 'archived' || statusParam === 'all' ? statusParam : 'active';
@@ -75,23 +77,54 @@ export default function LabsProjectModule() {
   } else {
     body = (
       <>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-xl text-[0.9375rem] leading-relaxed mix-text-foreground/[0.68]">
-            Pick a project in any lab — its context is woven into every answer. Save the answers
-            you want to keep; they become knowledge future generations can build on.
-          </p>
-          <Link href="/labs-project/new" className={primaryButton}>
-            <Icon name="PlusIcon" size={15} />
-            New project
-          </Link>
+        <div
+          role="group"
+          aria-label="Labs Project view"
+          className="mb-6 todo-segmented todo-segmented-quiet todo-segmented-accent"
+        >
+          <button
+            type="button"
+            aria-pressed={view === 'projects'}
+            onClick={() => update({ view: null }, 'replace')}
+            className="todo-segment"
+          >
+            <Icon name="FolderOpenIcon" size={14} />
+            My Projects
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === 'simulation'}
+            onClick={() => update({ view: 'simulation' }, 'replace')}
+            className="todo-segment"
+          >
+            <Icon name="BuildingOffice2Icon" size={14} />
+            Company Simulation
+          </button>
         </div>
-        <ProjectsList
-          projects={allProjects}
-          selectedId={selectedId}
-          status={status}
-          onStatusChange={(next) => update({ status: next === 'active' ? null : next }, 'replace')}
-          onNew={() => router.push('/labs-project/new')}
-        />
+
+        {view === 'simulation' ? (
+          <CompanySimulationView />
+        ) : (
+          <>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="max-w-xl text-[0.9375rem] leading-relaxed mix-text-foreground/[0.68]">
+                Pick a project in any lab — its context is woven into every answer. Save the answers
+                you want to keep; they become knowledge future generations can build on.
+              </p>
+              <Link href="/labs-project/new" className={primaryButton}>
+                <Icon name="PlusIcon" size={15} />
+                New project
+              </Link>
+            </div>
+            <ProjectsList
+              projects={allProjects}
+              selectedId={selectedId}
+              status={status}
+              onStatusChange={(next) => update({ status: next === 'active' ? null : next }, 'replace')}
+              onNew={() => router.push('/labs-project/new')}
+            />
+          </>
+        )}
       </>
     );
   }

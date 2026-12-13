@@ -57,14 +57,32 @@ function detail(db: TodoDb, uid: number, gid: string) {
     UNION ALL SELECT t.id,t.name,t.brief,t.category,t.difficulty,s.user_id AS addedBy FROM dsa_study_group_questions s
     JOIN dsa_topics t ON t.id=s.topic_id AND t.owner_id=s.user_id JOIN dsa_study_group_members m ON m.group_id=s.group_id AND m.user_id=s.user_id AND m.status='approved'
     JOIN users u ON u.id=m.user_id AND u.status='approved' WHERE s.group_id=? ORDER BY addedBy,category,name`,gid);
-  const done=db.all(`SELECT p.topic_id,p.user_id FROM lab_page_progress p JOIN dsa_study_group_members m ON m.user_id=p.user_id
+  // Match the FastAPI week boundaries and use IST dates for completion cells.
+  const weeks = db.get(`WITH clock(today) AS (SELECT date('now', '+05:30'))
+    SELECT today, date(today, 'weekday 0', '-6 days') AS thisWeekStart,
+           date(today, 'weekday 0', '-13 days') AS lastWeekStart FROM clock`)!;
+  const done=db.all(`SELECT p.topic_id,p.user_id,date(p.completed_at, '+05:30') AS completedOn
+    FROM lab_page_progress p JOIN dsa_study_group_members m ON m.user_id=p.user_id
     JOIN users u ON u.id=m.user_id AND u.status='approved' WHERE m.group_id=? AND m.status='approved' AND p.lab_name='dsa' AND p.subtopic_id=''`,gid);
-  const byTopic = new Map<string,number[]>();
-  for(const row of done) { const users=byTopic.get(row.topic_id)??[]; users.push(row.user_id); byTopic.set(row.topic_id,users); }
+  const visibleTopics = new Set(questions.map(question => question.id));
+  const byTopic = new Map<string, number[]>();
+  const byMember: Record<number, Record<string, number>> = {};
+  for (const row of done) {
+    if (!visibleTopics.has(row.topic_id)) continue;
+    const users = byTopic.get(row.topic_id) ?? [];
+    users.push(row.user_id);
+    byTopic.set(row.topic_id, users);
+    const day = row.completedOn;
+    if (day && day >= weeks.lastWeekStart && day <= weeks.today) {
+      const days = byMember[row.user_id] ??= {};
+      days[day] = (days[day] ?? 0) + 1;
+    }
+  }
   const shareable=db.all('SELECT id,name FROM dsa_topics WHERE owner_id=? AND id NOT IN (SELECT topic_id FROM dsa_study_group_questions WHERE group_id=?) ORDER BY name',uid,gid);
   const hasPlan=db.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dsa_week_plan_profiles'");
   const plan=hasPlan ? parseJson<Row>(db.get('SELECT plan_json FROM dsa_week_plan_profiles WHERE user_id=? AND is_active=1',uid)?.plan_json,{}) : {};
-  return {...result,members,questions:questions.map(q=>({...q,doneBy:byTopic.get(q.id)??[]})),shareable,myPlanIds:Object.keys(plan.assignments??{})};
+  return {...result,members,questions:questions.map(q=>({...q,doneBy:byTopic.get(q.id)??[]})),shareable,
+    myPlanIds:Object.keys(plan.assignments??{}),weeklyActivity:{...weeks,byMember}};
 }
 function field(value: unknown, max: number, required=true): string {
   if(typeof value!=='string' || value.trim().length>max || (required&&!value.trim())) throw new HttpError(422,'Invalid text field');

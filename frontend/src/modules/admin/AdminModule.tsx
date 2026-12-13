@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
 import { notify } from '@/lib/ui/notifications';
+import { initialsFor } from '@/lib/ui/initials';
 import {
   fetchStats,
   fetchUsers,
@@ -674,37 +675,48 @@ export default function AdminModule() {
                   </button>
                 </th>
                 <th className="px-18 py-12 font-medium text-right">Actions</th>
+                {canDelete && (
+                  <th scope="col" className="sticky right-0 z-10 border-l border-border bg-card px-12 py-12">
+                    <span className="sr-only">Delete account</span>
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {users.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-18 py-24 text-center text-muted-foreground">
+                  <td colSpan={canDelete ? 7 : 6} className="px-18 py-24 text-center text-muted-foreground">
                     No users found.
                   </td>
                 </tr>
               )}
               {users.map((u) => {
                 const isMe = u.id === me?.id;
-                const canReviewAccount = isAdmin && (isSuper || (u.role !== 'admin' && u.role !== 'superadmin'));
+                const isAdminLevel = u.role === 'admin' || u.role === 'superadmin';
+                const canReviewAccount = isAdmin && (isSuper || !isAdminLevel);
+                const deleteBlockedReason = isMe
+                  ? 'You cannot delete your own account here'
+                  : !isSuper && isAdminLevel
+                    ? 'Only a superadmin can delete an admin-level account'
+                    : undefined;
                 return (
                   <Fragment key={u.id}>
                     <tr className="border-b border-border last:border-0 hover:mix-bg-muted/30 transition-smooth">
                       <td className="px-18 py-12">
                         <div className="flex items-center gap-12">
-                          <div className="w-36 h-36 rounded-full mix-bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
-                            {(u.display_name || u.email).charAt(0).toUpperCase()}
+                          <div aria-hidden="true" className="w-36 h-36 rounded-full mix-bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
+                            {initialsFor(u.display_name || u.email)}
                           </div>
-                          <div className="min-w-0">
-                            <div className="font-medium text-foreground truncate flex items-center gap-6">
-                              {u.display_name || u.email.split('@')[0]}
+                          <div className="min-w-0 max-w-[135px] sm:max-w-[260px]">
+                            <div className="flex items-center gap-6 font-medium text-foreground">
+                              <span className="truncate" title={u.display_name || u.email}>{u.display_name || u.email.split('@')[0]}</span>
                               {isMe && (
-                                <span className="text-[10px] text-muted-foreground font-normal">
+                                <span className="shrink-0 text-[10px] text-muted-foreground font-normal">
                                   (you)
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-muted-foreground truncate">{u.email}</div>
+                            <div className="text-xs text-muted-foreground truncate" title={u.email}>{u.email}</div>
                           </div>
                         </div>
                       </td>
@@ -778,26 +790,27 @@ export default function AdminModule() {
                           >
                             <Icon name="AdjustmentsHorizontalIcon" size={18} />
                           </button>
-                          <button
-                            onClick={() => setPending({ type: 'delete', user: u })}
-                            disabled={isMe || !canDelete}
-                            title={
-                              isMe
-                                ? 'You cannot delete yourself here'
-                                : !canDelete
-                                  ? 'You do not have the users:delete permission'
-                                  : 'Delete user'
-                            }
-                            className="p-6 rounded-md hover:mix-bg-error/10 text-muted-foreground hover:text-error transition-smooth focus-ring disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                          >
-                            <Icon name="TrashIcon" size={18} />
-                          </button>
                         </div>
                       </td>
+                      {canDelete && (
+                        <td className="sticky right-0 z-10 border-l border-border bg-card px-12 py-12">
+                          <button
+                            type="button"
+                            onClick={() => setPending({ type: 'delete', user: u })}
+                            disabled={Boolean(deleteBlockedReason)}
+                            title={deleteBlockedReason || `Delete ${u.email}`}
+                            aria-label={`Delete ${u.email}`}
+                            className="inline-flex min-h-10 items-center justify-center gap-6 whitespace-nowrap rounded-md border mix-border-error/35 px-12 text-xs font-medium text-error transition-smooth focus-ring enabled:hover:mix-bg-error/10 disabled:opacity-40"
+                          >
+                            <Icon name="TrashIcon" size={16} aria-hidden="true" />
+                            Delete
+                          </button>
+                        </td>
+                      )}
                     </tr>
                     {expandedUserId === u.id && (
                       <tr className="border-b border-border mix-bg-muted/20">
-                        <td colSpan={6} className="px-18 py-18">
+                        <td colSpan={canDelete ? 7 : 6} className="px-18 py-18">
                           <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-12">
                             Permissions for {u.email}
                           </div>
@@ -867,6 +880,9 @@ export default function AdminModule() {
           onClick={() => !working && setPending(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={pending.type === 'delete' ? 'Delete user?' : CONFIRM_BUTTON_LABEL[pending.type]}
             className="w-full max-w-[440px] bg-card border border-border rounded-lg shadow-lg p-24 flex flex-col gap-18"
             onClick={(e) => e.stopPropagation()}
           >

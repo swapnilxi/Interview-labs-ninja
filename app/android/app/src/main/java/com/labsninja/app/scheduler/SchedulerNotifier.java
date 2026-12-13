@@ -88,23 +88,11 @@ public final class SchedulerNotifier {
         );
     }
 
-    private static void show(Context ctx, String key, String title, String text, String href, boolean practice) {
-        if (!allowed(ctx)) return;
-        NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
-        // No-op below Android 8 and when the channel exists (the user's own changes to it are kept).
-        if (practice) {
-            ensurePracticeChannel(ctx);
-        } else {
-            manager.deleteNotificationChannel("scheduled-jobs");
-            manager.createNotificationChannel(
-                new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
-                    .setName(CHANNEL_NAME)
-                    .setSound(NotificationSoundPlayer.soundUri(ctx), NotificationSoundPlayer.notificationAudioAttributes())
-                    .setVibrationEnabled(true)
-                    .build()
-            );
-        }
+    static Notification buildPracticeNotification(Context ctx, SchedulerStore.Job job) {
+        return buildNotification(ctx, job.key, job.title, job.body, job.href, true);
+    }
 
+    private static Notification buildNotification(Context ctx, String key, String title, String text, String href, boolean practice) {
         int id = SchedulerStore.idFor(key);
         Intent tap = new Intent(ctx, MainActivity.class)
             .setAction(ACTION_OPEN)
@@ -138,7 +126,28 @@ public final class SchedulerNotifier {
         } else {
             builder.setSound(NotificationSoundPlayer.soundUri(ctx));
         }
-        Notification notification = builder.build();
+        return builder.build();
+    }
+
+    private static void show(Context ctx, String key, String title, String text, String href, boolean practice) {
+        if (!allowed(ctx)) return;
+        NotificationManagerCompat manager = NotificationManagerCompat.from(ctx);
+        // No-op below Android 8 and when the channel exists (the user's own changes to it are kept).
+        if (practice) {
+            ensurePracticeChannel(ctx);
+        } else {
+            manager.deleteNotificationChannel("scheduled-jobs");
+            manager.createNotificationChannel(
+                new NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
+                    .setName(CHANNEL_NAME)
+                    .setSound(NotificationSoundPlayer.soundUri(ctx), NotificationSoundPlayer.notificationAudioAttributes())
+                    .setVibrationEnabled(true)
+                    .build()
+            );
+        }
+
+        int id = SchedulerStore.idFor(key);
+        Notification notification = buildNotification(ctx, key, title, text, href, practice);
         try {
             manager.notify(NOTIFICATION_TAG, id, notification);
         } catch (SecurityException e) {

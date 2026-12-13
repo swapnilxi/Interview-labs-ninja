@@ -53,7 +53,17 @@ final class DailyPracticeOverlay {
         if (lateMs > ("practice:test".equals(job.key) ? 120_000 : 3_600_000)) return;
         if (!SchedulerNotifier.allowed(context)) return;
         SchedulerNotifier.ensurePracticeChannel(context);
-        if (!job.wantsOverlay() || !show(context, job)) SchedulerNotifier.showPractice(context, job);
+        if (!job.wantsOverlay() || !overlayAllowed(context)) {
+            SchedulerNotifier.showPractice(context, job);
+            return;
+        }
+        // Host the overlay in a short-lived foreground service so Android 14+ / Samsung One UI doesn't
+        // freeze the BroadcastReceiver process and tear down the overlay on the home screen.
+        try {
+            DailyPracticeOverlayService.start(context, job);
+        } catch (RuntimeException unavailable) {
+            if (!show(context, job, null)) SchedulerNotifier.showPractice(context, job);
+        }
     }
 
     private static boolean overlayAllowed(Context context) {
@@ -62,25 +72,36 @@ final class DailyPracticeOverlay {
         KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (power == null || keyguard == null || !power.isInteractive() || keyguard.isKeyguardLocked()
-            || notifications == null || notifications.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL) {
+            || notifications == null) {
+            return false;
+        }
+        int filter = notifications.getCurrentInterruptionFilter();
+        if (filter != NotificationManager.INTERRUPTION_FILTER_ALL
+            && filter != NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
             return false;
         }
         NotificationChannel channel = notifications.getNotificationChannel(SchedulerNotifier.PRACTICE_CHANNEL);
         return channel != null && channel.getImportance() >= NotificationManager.IMPORTANCE_HIGH;
     }
 
-    private static boolean show(Context app, Job job) {
+    static boolean show(Context app, Job job, Runnable onFinished) {
         if (!overlayAllowed(app)) return false;
         if (closeCurrent != null) closeCurrent.run();
         try {
             Context context = app;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                DisplayManager displays = app.getSystemService(DisplayManager.class);
-                Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
-                if (display == null) return false;
-                context = app.createDisplayContext(display).createWindowContext(
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null
-                );
+                try {
+                    DisplayManager displays = app.getSystemService(DisplayManager.class);
+                    Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
+                    if (display != null) {
+                        context = app.createDisplayContext(display).createWindowContext(
+                            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null
+                        );
+                    }
+                } catch (RuntimeException ignored) {
+                    // Fall back to the Service/Application context if createWindowContext fails on OEM ROMs.
+                    context = app;
+                }
             }
             WindowManager manager = context.getSystemService(WindowManager.class);
             if (manager == null) return false;
@@ -158,7 +179,7 @@ final class DailyPracticeOverlay {
                 PixelFormat.TRANSLUCENT
             );
             params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            params.y = dp(context, 24);
+            params.y = dp(context, 44);
             params.setTitle("LabNinja Daily Practice");
             manager.addView(card, params);
             pulse(app, 35);
@@ -184,6 +205,7 @@ final class DailyPracticeOverlay {
                 NotificationSoundPlayer.stop();
                 try { manager.removeViewImmediate(card); } catch (RuntimeException ignored) { /* already gone */ }
                 closeCurrent = null;
+                if (onFinished != null) onFinished.run();
             };
             removeRef[0] = remove;
             closeCurrent = remove;

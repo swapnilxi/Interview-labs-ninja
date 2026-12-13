@@ -41,6 +41,10 @@
         <receiver
             android:name=".scheduler.SchedulerReceiver"
             android:exported="false" />
+        <service
+            android:name=".scheduler.DailyPracticeOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
         <receiver
             android:name=".scheduler.SchedulerBootReceiver"
             android:exported="false">
@@ -62,6 +66,7 @@
          if that plugin is ever removed (the manifest merger folds duplicates into one). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Optional Daily Practice overlay. Off by default; only Android Settings can grant this special access. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />

@@ -76,6 +76,10 @@ public final class SchedulerStore {
             return "practice-overlay".equals(kind);
         }
 
+        static Job overlayCopy(String key, long at, String scheduledFor, String title, String body, String answer, String href) {
+            return new Job(key, 0, "practice-overlay", at, scheduledFor, title, body, answer, href);
+        }
+
         static Job practice(String date, long at, String preview, String answer, boolean overlay, boolean test) {
             return new Job(
                 test ? "practice:test" : "practice:" + date, 0, overlay ? "practice-overlay" : "practice",
