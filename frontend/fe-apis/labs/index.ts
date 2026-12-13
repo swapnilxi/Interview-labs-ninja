@@ -74,7 +74,7 @@ function overridesTable(lab: LabConfig): string {
 
 let schemaReady = false;
 
-function ensureLabSchema(db: TodoDb) {
+export function ensureLabSchema(db: TodoDb) {
   // A failed snapshot commit can roll back schema work on the same worker.
   if (schemaReady && db.all<{ name: string }>('PRAGMA table_info(dsa_topics)')
     .some((column) => column.name === 'owner_id') &&
