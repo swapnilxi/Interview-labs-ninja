@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import { WIKI_CARD, WIKI_CARD_TITLE_HOVER, WikiHero, WikiIndexNav, WikiSectionHeading } from '@/modules/labs/common/WikiParts';
 import { type WeekPlanApi } from './useWeekPlan';
@@ -91,6 +92,10 @@ export default function WikiIndex({
             {v === MY_PLAN_VIEW ? 'By weekly plan' : 'By pattern'}
           </button>
         ))}
+        <Link href="/dsa-lab/study-groups" className="todo-segment">
+          <Icon name="UserGroupIcon" size={14} />
+          Study groups
+        </Link>
       </div>
 
       {view === MY_PLAN_VIEW ? (
