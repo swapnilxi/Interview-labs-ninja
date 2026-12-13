@@ -1,0 +1,36 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.6in]{geometry}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{@@ACCENT@@}
+\hypersetup{colorlinks=true, urlcolor=accent, linkcolor=accent}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+
+\titleformat{\section}{\large\bfseries\color{accent}}{}{0em}{}[\vspace{-5pt}\rule{\textwidth}{0.5pt}]
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\setlist[itemize]{leftmargin=15pt, itemsep=2pt, topsep=2pt, parsep=0pt}
+
+\newcommand{\resumeSubheading}[4]{%
+  \textbf{#1}\hfill #2\\%
+  \textit{#3}\hfill \textit{#4}\vspace{1pt}}
+
+\begin{document}
+
+\begin{center}
+  {\Huge\bfseries @@NAME@@}\\[3pt]
+  {\large @@TITLE@@}\\[3pt]
+  @@CONTACT@@
+\end{center}
+\vspace{2pt}
+{\color{accent}\rule{\textwidth}{0.7pt}}
+
+@@BODY@@
+
+\end{document}

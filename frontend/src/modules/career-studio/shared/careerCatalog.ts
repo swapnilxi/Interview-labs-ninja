@@ -8,6 +8,7 @@ export type CareerServiceTab =
   | 'match'
   | 'coverletters'
   | 'resumes'
+  | 'latex'
   | 'portfolios'
   | 'templates';
 
@@ -81,6 +82,19 @@ export const CAREER_SERVICES: readonly CareerServiceItem[] = [
     secondaryColor: '#818CF8',
     features: ['10+ Professional Templates', 'PDF & DOCX Export', 'Live Visual Preview'],
     actionLabel: 'Open Resumes',
+  },
+  {
+    id: 'latex',
+    tab: 'latex',
+    category: 'document',
+    title: 'LaTeX to CV',
+    badge: 'Converter',
+    hint: 'LaTeX, JSON, or form',
+    description: 'Upload a LaTeX resume or build one with a starter template. Preview the CV, download it, or save its contents as a Career Studio profile.',
+    icon: 'CodeBracketIcon',
+    color: '#0D9488',
+    features: ['Six Templates', 'PDF & LaTeX Export', 'Profile Import'],
+    actionLabel: 'Open Converter',
   },
   {
     id: 'coverletters',

@@ -1544,6 +1544,8 @@ The application can be deployed freely on Vercel as a self-contained Next.js app
 - **Vercel Monorepo Settings**:
   - Includes root `package.json` with Node 20/22 engine declaration and root `vercel.json` / `frontend/vercel.json` routing.
 
+The LaTeX to CV editor is available in **Career Studio → Resumes**. It accepts LaTeX, structured JSON, or form input and can save the CV contents as a Career Studio profile. In local Next.js development, run FastAPI alongside Next.js for conversion and use the same `LABNINJA_JWT_SECRET` in both processes. On Vercel, the hosted converter uses the project's `LABNINJA_JWT_SECRET`.
+
 ### Agent Guide: Building and Deploying to Vercel
 
 > [!IMPORTANT]

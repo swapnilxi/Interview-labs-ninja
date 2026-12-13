@@ -11,6 +11,7 @@ import { openLoginModal } from '@/components/auth/LoginModal';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import Icon from '@/components/ui/AppIcon';
 import { isLoggedIn } from '@/lib/auth/tokenStore';
 import { careerService } from '@/lib/services/careerService';
@@ -37,7 +38,11 @@ import CareerStudioIndex from './CareerStudioIndex';
 import JobFinderPanel from '../job-finder/JobFinderPanel';
 import TrackerPanel from '../tracker/TrackerPanel';
 
-const TAB_IDS = ['overview', 'jobfinder', 'tracker', 'profiles', 'analyzer', 'generate', 'match', 'coverletters', 'resumes', 'portfolios', 'templates'] as const;
+const LatexCvGenerator = dynamic(() => import('../resume/latex/LatexCvGenerator'), {
+  loading: () => <p className="text-sm text-muted-foreground">Loading CV editor…</p>,
+});
+
+const TAB_IDS = ['overview', 'jobfinder', 'tracker', 'profiles', 'analyzer', 'generate', 'match', 'coverletters', 'resumes', 'latex', 'portfolios', 'templates'] as const;
 type Tab = (typeof TAB_IDS)[number];
 const isTab = (v: string | null): v is Tab => !!v && (TAB_IDS as readonly string[]).includes(v);
 type Toast = { message: string; type: 'success' | 'error' } | null;
@@ -146,6 +151,7 @@ export default function CareerStudioTabs() {
     { id: 'tracker', label: 'Tracker', icon: 'ViewColumnsIcon' },
     { id: 'profiles', label: 'Profiles', icon: 'IdentificationIcon' },
     { id: 'resumes', label: 'Resumes', icon: 'DocumentTextIcon' },
+    { id: 'latex', label: 'LaTeX to CV', icon: 'CodeBracketIcon' },
     { id: 'coverletters', label: 'Cover Letters', icon: 'EnvelopeIcon' },
     { id: 'analyzer', label: 'Analyzer', icon: 'MagnifyingGlassCircleIcon' },
     { id: 'match', label: 'Job Matcher', icon: 'ScaleIcon' },
@@ -236,7 +242,15 @@ export default function CareerStudioTabs() {
       {tab === 'generate' && <GenerateTab profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => goToTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
       {tab === 'match' && <JobMatchPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => goToTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
       {tab === 'coverletters' && <CoverLetterPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => goToTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
-      {tab === 'resumes' && <ViewsTab kind="resume" profiles={profiles} onProfilesChanged={loadProfiles} showToast={showToast} />}
+      {tab === 'resumes' && (
+        <>
+          <button type="button" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold text-foreground focus-ring hover:bg-muted" onClick={() => goToTab('latex')}>
+            <Icon name="CodeBracketIcon" size={16} /> LaTeX to CV
+          </button>
+          <ViewsTab kind="resume" profiles={profiles} onProfilesChanged={loadProfiles} showToast={showToast} />
+        </>
+      )}
+      {tab === 'latex' && <LatexCvGenerator profiles={profiles} showToast={showToast} onProfilesChanged={loadProfiles} />}
       {tab === 'portfolios' && <ViewsTab kind="portfolio" profiles={profiles} onProfilesChanged={loadProfiles} showToast={showToast} />}
       {tab === 'templates' && <TemplatesTab profiles={profiles} onUse={startCreateView} showToast={showToast} />}
 

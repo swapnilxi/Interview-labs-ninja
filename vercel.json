@@ -7,7 +7,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "includeFiles": "backend/**"
+      "includeFiles": "{backend/**,frontend/latex_cv/**}"
     }
   },
   "rewrites": [

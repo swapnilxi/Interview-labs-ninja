@@ -193,6 +193,11 @@ const nextConfig = {
       { source: '/access-requests/:path*', destination: '/api/access-requests/:path*' },
       // Career Studio API (fe-apis/career). Prefix-specific on purpose: /career and
       // /career/view/[id] are pages, so a blanket /career/:path* would hijack them.
+      // The production path is served by frontend/api/career-latex.py. In local Next dev,
+      // send it to the existing FastAPI server, which imports the same converter.
+      ...(process.env.NODE_ENV === 'development' && !process.env.VERCEL
+        ? [{ source: '/api/career-latex', destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8082'}/career/latex-cv` }]
+        : []),
       { source: '/career/profiles/:path*', destination: '/api/career/profiles/:path*' },
       { source: '/career/resumes/:path*', destination: '/api/career/resumes/:path*' },
       { source: '/career/views/:path*', destination: '/api/career/views/:path*' },

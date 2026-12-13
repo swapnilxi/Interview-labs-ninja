@@ -96,7 +96,7 @@ function installLegacyPolyfills(): void {
   }
 }
 
-function loadPdfJs(): Promise<PdfJsLib> {
+export function loadPdfJs(): Promise<PdfJsLib> {
   if (!pdfJsPromise) {
     installLegacyPolyfills();
     pdfJsPromise = import('pdfjs-dist/legacy/build/pdf.mjs')

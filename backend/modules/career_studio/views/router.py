@@ -198,6 +198,7 @@ def _coerce_item(raw_item, notes: list[str], section_label: str) -> dict:
         "subtitle": str(raw_item.get("subtitle") or ""),
         "date": str(raw_item.get("date") or ""),
         "bullets": bullets,
+        **({"location": str(raw_item["location"])} if raw_item.get("location") else {}),
     }
 
 
@@ -215,7 +216,16 @@ def _coerce_content(section_type: str, raw_content: dict, notes: list[str], sect
             "email": str(raw_content.get("email") or ""),
             "phone": str(raw_content.get("phone") or ""),
             "location": str(raw_content.get("location") or ""),
-            "links": [str(l) for l in links if isinstance(l, (str, int, float))],
+            "links": [
+                {"label": str(link.get("label") or link["url"]), "url": str(link["url"])}
+                if isinstance(link, dict) else str(link)
+                for link in links
+                if isinstance(link, (str, int, float))
+                or (
+                    isinstance(link, dict) and isinstance(link.get("url"), str)
+                    and link["url"].lower().startswith(("https://", "http://"))
+                )
+            ],
         }
     if section_type == "summary":
         text = raw_content.get("text")

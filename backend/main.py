@@ -15,6 +15,10 @@ from pathlib import Path
 _BACKEND_DIR = Path(__file__).resolve().parent
 _VENV_DIR = _BACKEND_DIR / ".venv"
 
+# Import the CV converter shared with the frontend-root deployment.
+if str(_BACKEND_DIR.parent) not in sys.path:
+    sys.path.append(str(_BACKEND_DIR.parent))
+
 # Re-exec under `uv run` whenever this file is launched directly (e.g. `python
 # main.py`) with an interpreter that isn't the project's uv-managed venv, so
 # dependencies are always resolved correctly regardless of the ambient python.
@@ -111,6 +115,7 @@ from modules.verify.router import router as verify_router
 # CAREER STUDIO INTEGRATION — self-contained module with its own sqlite DB
 from modules.career_studio.shared.db import init_career_db
 from modules.career_studio.resume.router import router as career_router
+from modules.career_studio.resume.latex_router import router as career_latex_router
 from modules.career_studio.analysis.router import router as career_analysis_router
 from modules.career_studio.portfolio.router import router as career_portfolio_router
 from modules.career_studio.portfolio.router import public_router as career_public_router
@@ -225,6 +230,7 @@ app.include_router(verify_router)
 
 # CAREER STUDIO INTEGRATION
 app.include_router(career_router)
+app.include_router(career_latex_router)
 app.include_router(career_analysis_router)
 app.include_router(career_portfolio_router)
 app.include_router(career_public_router)  # unauthenticated shared-portfolio reader
