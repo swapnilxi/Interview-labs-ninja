@@ -172,4 +172,11 @@ export function useLabProgress(lab: LabName) {
   );
 }
 
+/** A group completion uses the same server table; reload on the next Lab mount. */
+export function invalidateLabProgress(lab: LabName) {
+  const store = storeFor(lab);
+  store.forToken = undefined;
+  setSnap(store, EMPTY);
+}
+
 export type LabProgressApi = ReturnType<typeof useLabProgress>;

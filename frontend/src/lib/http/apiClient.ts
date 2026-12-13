@@ -67,7 +67,7 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   const baseUrl = resolveApiBaseUrl();
   // The other backend can point at a different store. Never use it as a fallback
   // for To-do/Pareto reads, or repeat a mutation whose outcome is unknown.
-  const todoStore = /^\/(?:api\/)?(?:todo|pareto)(?:[/?]|$)/.test(path);
+  const todoStore = /^\/(?:api\/)?(?:todo|pareto)(?:[/?]|$)/.test(path) || /^\/(?:api\/)?dsa\/study-groups(?:[/?]|$)/.test(path);
   const init: RequestInit = todoStore ? { ...options, headers, cache: 'no-store' } : { ...options, headers };
   try {
     const res = await fetch(`${baseUrl}${path}`, init);

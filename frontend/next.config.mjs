@@ -169,6 +169,7 @@ const nextConfig = {
       // DSA lab: only the week plan has a Next.js twin (fe-apis/dsaLab: the active plan, profiles, AI
       // organizer). ':path*' also matches the bare /dsa/week-plan; /dsa/topics etc. stay untouched.
       { source: '/dsa/week-plan/:path*', destination: '/api/dsa/week-plan/:path*' },
+      { source: '/dsa/study-groups', destination: '/api/dsa/study-groups' },
       // Lab topics and sections (fe-apis/labs), Daily Session data (fe-apis/dailySession), the account's profile and
       // access requests (fe-apis/account). No page lives under these paths (the pages are /dsa-lab, /cv-lab, ...).
       { source: '/dsa/topics', destination: '/api/dsa/topics' },
