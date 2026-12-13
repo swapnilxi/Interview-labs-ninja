@@ -309,3 +309,15 @@ async def auto_week_plan(payload: AutoPlanPayload, user_id: int = Depends(get_cu
     if not plan["assignments"]:
         raise HTTPException(status_code=502, detail="The AI didn't return a usable plan. Try again.")
     return {"plan": plan, "summary": summary, "stats": stats}
+
+
+# Study groups share the existing DSA progress store.
+from . import study_groups
+
+@router.get("/study-groups")
+async def list_study_groups(group: Optional[str] = None, user_id: int = Depends(get_current_user_id)):
+    return study_groups.get_groups(user_id, group)
+
+@router.post("/study-groups")
+async def mutate_study_groups(payload: Dict[str, Any], user_id: int = Depends(get_current_user_id)):
+    return study_groups.post_groups(user_id, payload)
