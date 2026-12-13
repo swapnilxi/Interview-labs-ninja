@@ -526,6 +526,12 @@ export default function DSALabInteractive() {
                 </button>
               </div>
 
+              <div className="px-1.5">
+                <Link href="/dsa-lab/study-groups" className="lab-row lab-row-tall">
+                  <Icon name="UserGroupIcon" size={16} className="text-muted-foreground"/>
+                  <span className="flex-1">Study groups</span>
+                </Link>
+              </div>
               {/* Recently opened: a collapsible list (the stored ten, the newest four shown) */}
               {recentTopics.length > 0 && (
                 <div className="mt-2">
