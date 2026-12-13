@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import BackButton from '@/components/ui/BackButton';
 import { type LabProject } from '@/lib/services/labProjectsService';
@@ -91,6 +92,13 @@ export default function ProjectScreen({
               {inUse ? 'Stop using in labs' : 'Use in labs'}
             </button>
           )}
+          <Link
+            href={project.todoProjectId ? `/ai-todo?tab=plan&project=${project.todoProjectId}` : '/ai-todo?tab=plan'}
+            className={quietButton}
+          >
+            <Icon name="MapIcon" size={14} />
+            Open in Plan &amp; To-Do
+          </Link>
           <button
             type="button"
             className={quietButton}

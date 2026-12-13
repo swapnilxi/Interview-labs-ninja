@@ -19,6 +19,7 @@ export interface LabProject {
   createdAt: string;
   updatedAt: string;
   sectionCount: number;
+  todoProjectId?: number | null;
 }
 
 export interface ProjectSection {

@@ -637,7 +637,7 @@ export default function Sidebar({
 
       <aside
         className="app-drawer"
-        data-open={isOpen || mode === 'expanded' ? 'true' : 'false'}
+        data-open={isOpen ? 'true' : 'false'}
         aria-hidden={!isOpen && mode !== 'expanded'}
         aria-label="Menu"
       >

@@ -24,6 +24,7 @@ def _connect() -> sqlite3.Connection:
 
 
 def _project_row(row: sqlite3.Row) -> dict:
+    keys = set(row.keys())
     return {
         "id": row["id"],
         "name": row["name"],
@@ -33,12 +34,52 @@ def _project_row(row: sqlite3.Row) -> dict:
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
         "sectionCount": row["section_count"],
+        "todoProjectId": row["todo_project_id"] if "todo_project_id" in keys else None,
     }
+
+
+def _sync_todo_projects(conn: sqlite3.Connection, user_id: int) -> bool:
+    has_projects = conn.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'projects'"
+    ).fetchone()[0]
+    if not has_projects:
+        return False
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(projects)").fetchall()}
+    if "lab_project_id" not in cols:
+        conn.execute("ALTER TABLE projects ADD COLUMN lab_project_id INTEGER DEFAULT NULL")
+    missing = conn.execute(
+        """
+        SELECT lp.id, lp.name, lp.description, lp.context, lp.status
+        FROM lab_projects lp
+        WHERE lp.user_id = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM projects pr WHERE pr.user_id = ? AND pr.lab_project_id = lp.id
+          )
+        """,
+        (user_id, user_id),
+    ).fetchall()
+    for lp in missing:
+        desc = ((lp["description"] or lp["context"] or "")[:500]) or None
+        status = "archived" if lp["status"] == "archived" else "active"
+        conn.execute(
+            "INSERT INTO projects (user_id, title, description, status, lab_project_id) VALUES (?, ?, ?, ?, ?)",
+            (user_id, lp["name"], desc, status, lp["id"]),
+        )
+    if missing:
+        conn.commit()
+    return True
 
 
 _PROJECT_SELECT = """
     SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
            (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count
+    FROM lab_projects p
+"""
+
+_PROJECT_SELECT_WITH_TODO = """
+    SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
+           (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count,
+           (SELECT pr.id FROM projects pr WHERE pr.lab_project_id = p.id AND pr.user_id = p.user_id LIMIT 1) AS todo_project_id
     FROM lab_projects p
 """
 
@@ -75,11 +116,13 @@ def _section_row(row: sqlite3.Row, *, with_content: bool) -> dict:
 def list_projects(user_id: int, status: str = "all") -> List[dict]:
     conn = _connect()
     try:
+        has_todo = _sync_todo_projects(conn, user_id)
+        select = _PROJECT_SELECT_WITH_TODO if has_todo else _PROJECT_SELECT
         where, args = "WHERE p.user_id = ?", [user_id]
         if status in STATUSES:
             where += " AND p.status = ?"
             args.append(status)
-        rows = conn.execute(f"{_PROJECT_SELECT} {where} ORDER BY p.updated_at DESC, p.id DESC", args).fetchall()
+        rows = conn.execute(f"{select} {where} ORDER BY p.updated_at DESC, p.id DESC", args).fetchall()
         return [_project_row(r) for r in rows]
     finally:
         conn.close()
@@ -88,7 +131,9 @@ def list_projects(user_id: int, status: str = "all") -> List[dict]:
 def get_project(user_id: int, project_id: int) -> Optional[dict]:
     conn = _connect()
     try:
-        row = conn.execute(f"{_PROJECT_SELECT} WHERE p.user_id = ? AND p.id = ?", (user_id, project_id)).fetchone()
+        has_todo = _sync_todo_projects(conn, user_id)
+        select = _PROJECT_SELECT_WITH_TODO if has_todo else _PROJECT_SELECT
+        row = conn.execute(f"{select} WHERE p.user_id = ? AND p.id = ?", (user_id, project_id)).fetchone()
         return _project_row(row) if row else None
     finally:
         conn.close()

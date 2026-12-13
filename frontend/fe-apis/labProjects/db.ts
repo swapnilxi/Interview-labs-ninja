@@ -39,6 +39,7 @@ export interface Project {
   createdAt: string;
   updatedAt: string;
   sectionCount: number;
+  todoProjectId?: number | null;
 }
 
 export interface ProjectSection {
@@ -65,12 +66,55 @@ function projectRow(row: Row): Project {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     sectionCount: row.section_count,
+    todoProjectId: row.todo_project_id ?? null,
   };
 }
 
-const PROJECT_SELECT = `
+function syncTodoProjectsForLabProjects(db: TodoDb, userId: number): boolean {
+  const hasProjects = db.get<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name = 'projects'"
+  )?.c;
+  if (!hasProjects) return false;
+  const cols = db.all<{ name: string }>('PRAGMA table_info(projects)').map((c) => c.name);
+  if (!cols.includes('lab_project_id')) {
+    db.exec('ALTER TABLE projects ADD COLUMN lab_project_id INTEGER DEFAULT NULL');
+  }
+  const missing = db.all<{ id: number; name: string; description: string; context: string; status: string }>(
+    `SELECT lp.id, lp.name, lp.description, lp.context, lp.status
+     FROM lab_projects lp
+     WHERE lp.user_id = ?
+       AND NOT EXISTS (
+         SELECT 1 FROM projects pr WHERE pr.user_id = ? AND pr.lab_project_id = lp.id
+       )`,
+    userId,
+    userId
+  );
+  for (const lp of missing) {
+    const desc = (lp.description || lp.context || '').slice(0, 500) || null;
+    const status = lp.status === 'archived' ? 'archived' : 'active';
+    db.run(
+      `INSERT INTO projects (user_id, title, description, status, lab_project_id)
+       VALUES (?, ?, ?, ?, ?)`,
+      userId,
+      lp.name,
+      desc,
+      status,
+      lp.id
+    );
+  }
+  return true;
+}
+
+const PROJECT_SELECT_BASE = `
   SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
          (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count
+  FROM lab_projects p
+`;
+
+const PROJECT_SELECT_WITH_TODO = `
+  SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
+         (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count,
+         (SELECT pr.id FROM projects pr WHERE pr.lab_project_id = p.id AND pr.user_id = p.user_id LIMIT 1) AS todo_project_id
   FROM lab_projects p
 `;
 
@@ -104,6 +148,8 @@ function sectionRow(row: Row, withContent: boolean): ProjectSection {
 
 export function listProjects(userId: number, status: string = 'all'): Project[] {
   return withLabProjectsDb((db) => {
+    const hasTodo = syncTodoProjectsForLabProjects(db, userId);
+    const select = hasTodo ? PROJECT_SELECT_WITH_TODO : PROJECT_SELECT_BASE;
     let where = 'WHERE p.user_id = ?';
     const args: unknown[] = [userId];
     if ((STATUSES as readonly string[]).includes(status)) {
@@ -111,14 +157,16 @@ export function listProjects(userId: number, status: string = 'all'): Project[] 
       args.push(status);
     }
     return db
-      .all(`${PROJECT_SELECT} ${where} ORDER BY p.updated_at DESC, p.id DESC`, ...args)
+      .all(`${select} ${where} ORDER BY p.updated_at DESC, p.id DESC`, ...args)
       .map(projectRow);
   });
 }
 
 export function getProject(userId: number, projectId: number): Project | undefined {
   return withLabProjectsDb((db) => {
-    const row = db.get(`${PROJECT_SELECT} WHERE p.user_id = ? AND p.id = ?`, userId, projectId);
+    const hasTodo = syncTodoProjectsForLabProjects(db, userId);
+    const select = hasTodo ? PROJECT_SELECT_WITH_TODO : PROJECT_SELECT_BASE;
+    const row = db.get(`${select} WHERE p.user_id = ? AND p.id = ?`, userId, projectId);
     return row ? projectRow(row) : undefined;
   });
 }

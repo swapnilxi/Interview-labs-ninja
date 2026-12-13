@@ -200,6 +200,14 @@ export default function ProjectsList({
                       {inUse ? 'Stop using' : 'Use in labs'}
                     </button>
                   )}
+                  <Link
+                    href={p.todoProjectId ? `/ai-todo?tab=plan&project=${p.todoProjectId}` : '/ai-todo?tab=plan'}
+                    className={actionBtn}
+                    title="Open this project in AI To-Do Plan & Project"
+                  >
+                    <Icon name="MapIcon" size={12} />
+                    Plan &amp; To-Do
+                  </Link>
                   <button
                     type="button"
                     className={actionBtn}

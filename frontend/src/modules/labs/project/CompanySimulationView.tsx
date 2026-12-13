@@ -157,6 +157,10 @@ export default function CompanySimulationView() {
   };
 
   const openAttachDialog = async (project: CompanySimulationProject) => {
+    if (attachTarget?.id === project.id) {
+      setAttachTarget(null);
+      return;
+    }
     setAttachTarget(project);
     setNewFolderName(project.title);
     setSelectedTodoId(project.linkedTodoProjectId ? String(project.linkedTodoProjectId) : '__new__');
@@ -456,64 +460,8 @@ export default function CompanySimulationView() {
         ))}
       </div>
 
-      {/* Attach to To-Do Plan Folder Panel */}
-      {attachTarget && (
-        <form onSubmit={handleAttachToPlan} className="lab-edge rounded-2xl border-primary/40 bg-card p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">
-                Attach “{attachTarget.title}” to To-Do Plan
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Links this simulation project and exports its {attachTarget.tasks.length} tasks into a folder in{' '}
-                <span className="font-medium text-foreground">AI To-Do → Plan &amp; Project</span>.
-              </p>
-            </div>
-            <button type="button" onClick={() => setAttachTarget(null)} className="text-xs text-muted-foreground hover:text-foreground">
-              Close
-            </button>
-          </div>
-          {todoLoading ? (
-            <p className="text-xs text-muted-foreground">Loading your To-Do Plan folders…</p>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <select
-                value={selectedTodoId}
-                onChange={(e) => setSelectedTodoId(e.target.value)}
-                className="todo-input px-3 py-2 text-sm"
-              >
-                <option value="__new__">+ Create new To-Do Plan folder</option>
-                {todoProjects.map((tp) => (
-                  <option key={tp.id} value={String(tp.id)}>
-                    {tp.title}
-                  </option>
-                ))}
-              </select>
-              {selectedTodoId === '__new__' && (
-                <input
-                  type="text"
-                  required
-                  placeholder="New folder name"
-                  value={newFolderName}
-                  onChange={(e) => setNewFolderName(e.target.value)}
-                  className="todo-input px-3 py-2 text-sm"
-                />
-              )}
-            </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setAttachTarget(null)} className="todo-btn todo-btn-ghost text-xs">
-              Cancel
-            </button>
-            <button type="submit" disabled={attaching || todoLoading} className={primaryButton}>
-              {attaching ? 'Attaching…' : 'Attach to Plan Folder'}
-            </button>
-          </div>
-        </form>
-      )}
-
       {/* Simulation Projects Grid */}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 items-start">
         {filteredProjects.map((project) => {
           const company = state.companies.find((c) => c.id === project.companyId);
           const style = ACCENT_STYLES[company?.accent ?? 'indigo'];
@@ -587,12 +535,72 @@ export default function CompanySimulationView() {
                 <button
                   type="button"
                   onClick={() => void openAttachDialog(project)}
+                  aria-expanded={attachTarget?.id === project.id}
                   className="todo-btn todo-btn-secondary h-8 px-3 text-xs font-semibold"
                 >
                   <Icon name="LinkIcon" size={13} />
                   {project.linkedTodoProjectId ? 'Sync / Re-attach' : 'Attach to To-Do Plan'}
                 </button>
               </div>
+
+              {attachTarget?.id === project.id && (
+                <form onSubmit={handleAttachToPlan} className="border-t pt-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-semibold text-foreground">
+                        Attach to To-Do Plan Folder
+                      </h4>
+                      <p className="text-[11px] text-muted-foreground">
+                        Exports {attachTarget.tasks.length} tasks into{' '}
+                        <span className="font-medium text-foreground">AI To-Do → Plan &amp; Project</span>.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAttachTarget(null)}
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {todoLoading ? (
+                    <p className="text-xs text-muted-foreground">Loading your To-Do Plan folders…</p>
+                  ) : (
+                    <div className="grid gap-2.5">
+                      <select
+                        value={selectedTodoId}
+                        onChange={(e) => setSelectedTodoId(e.target.value)}
+                        className="todo-input px-3 py-2 text-xs"
+                      >
+                        <option value="__new__">+ Create new To-Do Plan folder</option>
+                        {todoProjects.map((tp) => (
+                          <option key={tp.id} value={String(tp.id)}>
+                            {tp.title}
+                          </option>
+                        ))}
+                      </select>
+                      {selectedTodoId === '__new__' && (
+                        <input
+                          type="text"
+                          required
+                          placeholder="New folder name"
+                          value={newFolderName}
+                          onChange={(e) => setNewFolderName(e.target.value)}
+                          className="todo-input px-3 py-2 text-xs"
+                        />
+                      )}
+                    </div>
+                  )}
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => setAttachTarget(null)} className="todo-btn todo-btn-ghost h-8 px-3 text-xs">
+                      Cancel
+                    </button>
+                    <button type="submit" disabled={attaching || todoLoading} className="todo-btn todo-btn-primary h-8 px-3 text-xs">
+                      {attaching ? 'Attaching…' : 'Attach to Plan Folder'}
+                    </button>
+                  </div>
+                </form>
+              )}
             </article>
           );
         })}

@@ -384,7 +384,7 @@ export default function AdminModule() {
   }
 
   return (
-    <div className="max-w-[1160px] mx-auto px-[4vw] md:px-24 py-24 flex flex-col gap-24">
+    <div className="w-full max-w-[1520px] mx-auto px-4 sm:px-6 py-24 flex flex-col gap-24">
       {/* Header */}
       <div className="flex items-start justify-between gap-18 flex-wrap">
         <div>
@@ -624,7 +624,7 @@ export default function AdminModule() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground border-b border-border mix-bg-muted/40">
-                <th className="px-18 py-12 font-medium">
+                <th className="px-12 py-12 font-medium">
                   <button
                     type="button"
                     onClick={() => handleSort('display_name')}
@@ -634,7 +634,7 @@ export default function AdminModule() {
                     User <SortIcon col="display_name" />
                   </button>
                 </th>
-                <th className="px-18 py-12 font-medium">
+                <th className="px-12 py-12 font-medium">
                   <button
                     type="button"
                     onClick={() => handleSort('role')}
@@ -644,7 +644,7 @@ export default function AdminModule() {
                     Role <SortIcon col="role" />
                   </button>
                 </th>
-                <th className="px-18 py-12 font-medium hidden md:table-cell">
+                <th className="px-12 py-12 font-medium hidden md:table-cell">
                   <button
                     type="button"
                     onClick={() => handleSort('resource_count')}
@@ -654,7 +654,7 @@ export default function AdminModule() {
                     Resources <SortIcon col="resource_count" />
                   </button>
                 </th>
-                <th className="px-18 py-12 font-medium hidden lg:table-cell">
+                <th className="px-12 py-12 font-medium hidden lg:table-cell">
                   <button
                     type="button"
                     onClick={() => handleSort('created_at')}
@@ -664,7 +664,7 @@ export default function AdminModule() {
                     Joined <SortIcon col="created_at" />
                   </button>
                 </th>
-                <th className="px-18 py-12 font-medium hidden lg:table-cell">
+                <th className="px-12 py-12 font-medium hidden lg:table-cell">
                   <button
                     type="button"
                     onClick={() => handleSort('status')}
@@ -674,7 +674,7 @@ export default function AdminModule() {
                     Status <SortIcon col="status" />
                   </button>
                 </th>
-                <th className="px-18 py-12 font-medium text-right">Actions</th>
+                <th className="px-12 py-12 font-medium text-right">Actions</th>
                 {canDelete && (
                   <th scope="col" className="sticky right-0 z-10 border-l border-border bg-card px-12 py-12">
                     <span className="sr-only">Delete account</span>
@@ -702,12 +702,12 @@ export default function AdminModule() {
                 return (
                   <Fragment key={u.id}>
                     <tr className="border-b border-border last:border-0 hover:mix-bg-muted/30 transition-smooth">
-                      <td className="px-18 py-12">
+                      <td className="px-12 py-12">
                         <div className="flex items-center gap-12">
                           <div aria-hidden="true" className="w-36 h-36 rounded-full mix-bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
                             {initialsFor(u.display_name || u.email)}
                           </div>
-                          <div className="min-w-0 max-w-[135px] sm:max-w-[260px]">
+                          <div className="min-w-0 max-w-[160px] sm:max-w-[260px]">
                             <div className="flex items-center gap-6 font-medium text-foreground">
                               <span className="truncate" title={u.display_name || u.email}>{u.display_name || u.email.split('@')[0]}</span>
                               {isMe && (
@@ -720,24 +720,24 @@ export default function AdminModule() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-18 py-12">
+                      <td className="px-12 py-12 whitespace-nowrap">
                         <RoleBadge role={u.role} />
                       </td>
-                      <td className="px-18 py-12 hidden md:table-cell text-muted-foreground tabular-nums">
+                      <td className="px-12 py-12 hidden md:table-cell text-muted-foreground tabular-nums">
                         {u.resource_count}
                       </td>
-                      <td className="px-18 py-12 hidden lg:table-cell text-muted-foreground">
+                      <td className="px-12 py-12 hidden lg:table-cell text-muted-foreground whitespace-nowrap">
                         {formatDate(u.created_at)}
                       </td>
-                      <td className="px-18 py-12 hidden lg:table-cell">
+                      <td className="px-12 py-12 hidden lg:table-cell whitespace-nowrap">
                         <StatusBadge status={u.status} />
                       </td>
-                      <td className="px-18 py-12">
+                      <td className="px-12 py-12">
                         <div className="flex items-center justify-end gap-6">
                           {canReviewAccount && u.status !== 'approved' && (
                             <button
                               onClick={() => setPending({ type: 'approve-account', user: u })}
-                              className="py-6 px-12 rounded-md text-xs font-medium text-white bg-success hover:mix-bg-success/90 transition-smooth focus-ring"
+                              className="whitespace-nowrap py-6 px-12 rounded-md text-xs font-medium text-white bg-success hover:mix-bg-success/90 transition-smooth focus-ring"
                             >
                               Approve
                             </button>
@@ -747,7 +747,7 @@ export default function AdminModule() {
                               onClick={() => setPending({ type: 'reject-account', user: u })}
                               disabled={isMe}
                               title={isMe ? 'You cannot revoke your own access' : undefined}
-                              className="py-6 px-12 rounded-md text-xs font-medium border border-border bg-card hover:bg-muted text-foreground transition-smooth focus-ring disabled:opacity-30"
+                              className="whitespace-nowrap py-6 px-12 rounded-md text-xs font-medium border border-border bg-card hover:bg-muted text-foreground transition-smooth focus-ring disabled:opacity-30"
                             >
                               {u.status === 'approved' ? 'Revoke access' : 'Reject'}
                             </button>
