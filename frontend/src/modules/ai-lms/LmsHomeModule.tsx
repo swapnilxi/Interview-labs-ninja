@@ -164,7 +164,7 @@ export default function LmsHomeModule() {
               </button>
             )}
 
-            {canEdit && (
+            {canCreateClass && (
               <Link href="/ai-lms/generate" className="lms-btn-primary order-first col-span-2 sm:order-none">
                 <Icon name="SparklesIcon" size={15} />
                 <span>Generate Lesson</span>

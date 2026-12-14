@@ -72,7 +72,7 @@ const VIEW_MODES: { mode: ViewMode; label: string; icon: string; title?: string 
   },
   {
     mode: 'update',
-    label: 'Update',
+    label: 'Customize',
     icon: 'PencilSquareIcon',
     title: 'Reprompt the AI to change or extend this lesson',
   },
@@ -95,7 +95,7 @@ export default function LessonViewer({
   const goBack = useSmartBack();
   const modeParam = getParam('tab');
   const viewMode: ViewMode = VIEW_MODES.some(
-    (v) => v.mode === modeParam && (canEdit || v.mode !== 'update')
+    (v) => v.mode === modeParam
   )
     ? (modeParam as ViewMode)
     : 'read';
@@ -447,7 +447,7 @@ export default function LessonViewer({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
             {/* [ Read ] | [ Easy Read ] | [ ✨ Visualize ] | [ Swipe ] | [ Explain Deeper ] | [ Breakdown ] Mode Switcher */}
             <div className="grid grid-cols-3 sm:flex sm:flex-wrap sm:items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border w-full sm:w-auto">
-              {VIEW_MODES.filter(({ mode }) => canEdit || mode !== 'update').map(({ mode, label, icon, title }) => (
+              {VIEW_MODES.map(({ mode, label, icon, title }) => (
                 <button
                   key={mode}
                   type="button"

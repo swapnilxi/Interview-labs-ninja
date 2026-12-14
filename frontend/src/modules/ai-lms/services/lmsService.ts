@@ -682,17 +682,23 @@ export const lmsService = {
     });
   },
 
+  async listLessonRevisions(lessonId: string): Promise<{version:number;title:string;model:string;created_at:string}[]> {
+    return apiJson(`/api/lms/lessons/${encodeURIComponent(lessonId)}/revise`, {cache:'no-store'});
+  },
+  async getLessonRevision(lessonId:string,version:number): Promise<{version:number;generated_html:string;title:string;summary:string;model:string;created_at:string}> {
+    return apiJson(`/api/lms/lessons/${encodeURIComponent(lessonId)}/revise?version=${version}`,{cache:'no-store'});
+  },
   /** Reprompt: 'update' edits the existing lesson; 'regenerate' rebuilds it from its source.
    * Either way returns a preview (not saved). */
   async reviseLesson(
     lessonId: string,
     instruction: string,
-    mode: 'update' | 'regenerate' = 'update'
-  ): Promise<{ generated_html: string; title: string; summary: string }> {
+    mode: 'update' | 'regenerate' = 'update', baseVersion = 1
+  ): Promise<{ version:number; generated_html: string; title: string; summary: string; model:string;created_at:string }> {
     const aiFields = defaultAIRequestFields();
     return apiJson(`/api/lms/lessons/${encodeURIComponent(lessonId)}/revise`, {
       method: 'POST',
-      body: JSON.stringify({ ...aiFields, instruction, mode }),
+      body: JSON.stringify({ ...aiFields, instruction, mode, base_version: baseVersion }),
     });
   },
 

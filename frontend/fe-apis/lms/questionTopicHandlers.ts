@@ -269,10 +269,7 @@ function commit(a: {
       .get(item.lesson_id || '') as Obj | undefined;
     let lessonId: string;
     if (existing) {
-      db.prepare(
-        'UPDATE lms_lessons SET title = ?, generated_html = ?, summary = ?, read_time_minutes = ?, updated_at = ? WHERE id = ?'
-      ).run(a.title, a.html, a.summary, a.minutes, ts, existing.id);
-      lessonId = existing.id;
+      fail(409, 'This lesson has already been generated. Open Customize for a private version.');
     } else {
       lessonId = `lesson-${crypto.randomBytes(4).toString('hex')}`;
       const base = slugify(a.title) || 'item';
@@ -429,7 +426,6 @@ async function previewImpl(req: Request, projectId: string): Promise<Response> {
   return respond(async () => {
     const user = authUser(req);
     const { cls, project } = projectOr404(projectId);
-    requireEdit(user, cls);
     const body = (await req.json().catch(() => ({}))) as Obj;
     const userInput = validInput(body.input);
     const plan = qt.ensureIds(project.project_plan || []);
@@ -454,7 +450,6 @@ async function generateImpl(req: Request, projectId: string): Promise<Response> 
   return respond(async () => {
     const user = authUser(req);
     const { cls, project } = projectOr404(projectId);
-    requireEdit(user, cls);
     const body = (await req.json().catch(() => ({}))) as Obj;
     const opId = str(body.operation_id);
     if (!OP_ID_RE.test(opId)) fail(422, 'operation_id is required (8-64 letters, digits, - or _).');
@@ -473,6 +468,7 @@ async function generateImpl(req: Request, projectId: string): Promise<Response> 
     if (topicId) {
       const pos = qt.findTopic(plan, topicId);
       if (!pos) fail(404, 'That topic no longer exists in this project.');
+      if (plan[pos![0]].sublessons[pos![1]]?.lesson_id) fail(409, 'Open the lesson and use Customize to create your private version.');
       sectionTitle = plan[pos![0]].title || '';
     } else if (sectionId) {
       const section = plan.find((m) => m.id === sectionId);

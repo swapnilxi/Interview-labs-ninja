@@ -5,6 +5,7 @@
  */
 
 import crypto from 'node:crypto';
+import { listRevisions, readRevision, savePrivateRevision } from './lessonRevisions';
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromAuthHeader, publicUser } from '../_shared/db';
 import {
@@ -1827,12 +1828,6 @@ async function handleGenerateLessonImpl(req: Request): Promise<NextResponse> {
     if (!cls) {
       return NextResponse.json({ detail: 'Selected class not found.' }, { status: 404 });
     }
-    if (!canAddLessonTo(user, cls)) {
-      return NextResponse.json(
-        { detail: 'Cannot edit content created by an instructor or admin.' },
-        { status: 403 }
-      );
-    }
     if (!content.trim()) {
       return NextResponse.json(
         { detail: 'Provide a topic, notes or a document to generate from.' },
@@ -2646,9 +2641,14 @@ async function handleReviseLessonImpl(lessonId: string, req: Request): Promise<N
     const lesson = getLessonById(lessonId);
     if (!lesson) return NextResponse.json({ detail: 'Lesson not found' }, { status: 404 });
 
+    const saveRequest = req.clone();
     const body = await req.json().catch(() => ({}));
+    const model = String(body.customModel || body.ollamaModel || body.model || 'Configured default').slice(0,160);
+    const save = (content: {title:string;generated_html:string;summary:string}) => savePrivateRevision(saveRequest, String(lesson.id), auth, content, model);
     const instruction = String(body.instruction || '').trim();
-    const currentHtml = String(lesson.generated_html || '').trim();
+    const previous = body.base_version != null && Number(body.base_version) !== 1 ? readRevision(String(lesson.id),auth,Number(body.base_version)) : null;
+    if (body.base_version != null && Number(body.base_version) !== 1 && !previous) return NextResponse.json({detail:'Private revision not found'},{status:404});
+    const currentHtml = String(previous?.generated_html || lesson.generated_html || '').trim();
 
     if (body.mode === 'regenerate') {
       const cls = getClassByIdOrSlug(lesson.class_id as string);
@@ -2671,7 +2671,7 @@ async function handleReviseLessonImpl(lessonId: string, req: Request): Promise<N
             'REGENERATION: a previous version of this lesson exists and the learner wants a fresh take.' +
             (instruction ? `\nApply this instruction from the learner (it takes priority):\n${instruction}` : ''),
         });
-        return NextResponse.json({ generated_html: result.html, title: result.title, summary: result.summary });
+        return await save({ generated_html: result.html, title: result.title, summary: result.summary });
       } catch (err) {
         return NextResponse.json(
           { detail: err instanceof Error ? err.message : 'Regeneration failed' },
@@ -2728,7 +2728,7 @@ RULES:
     }
     const titleMatch = html.match(/<h1[^>]*>(.*?)<\/h1>/i) || html.match(/<title[^>]*>(.*?)<\/title>/i);
     const title = titleMatch ? htmlToText(titleMatch[1]) : '';
-    return NextResponse.json({
+    return await save({
       generated_html: html,
       title: title || String(lesson.title || ''),
       summary: String(lesson.summary || ''),
@@ -2988,6 +2988,16 @@ export const handleSuggestProjectPlacement = withNeonRead(handleSuggestProjectPl
 export const handleVisualizeLesson = withNeonRead(handleVisualizeLessonImpl);
 export const handleEasyReadLesson = withNeonRead(handleEasyReadLessonImpl);
 export const handleReviseLesson = withNeonRead(handleReviseLessonImpl);
+export const handleListLessonRevisions = withNeonRead(async (lessonId:string,req:Request) => {
+  const userId=requireUserId(req);
+  if(userId instanceof NextResponse) return userId;
+  const lesson=getLessonById(lessonId);
+  if(!lesson) return NextResponse.json({detail:'Lesson not found'},{status:404});
+  const id=String(lesson.id);
+  const version=new URL(req.url).searchParams.get('version');
+  const data=version===null ? listRevisions(id,userId) : readRevision(id,userId,Number(version));
+  return data ? NextResponse.json(data,{headers:{'Cache-Control':'private, no-store'}}) : NextResponse.json({detail:'Revision not found'},{status:404});
+});
 export const handleDeeperLesson = withNeonRead(handleDeeperLessonImpl);
 export const handleBuildRagIndex = withNeonSync(handleBuildRagIndexImpl);
 export const handleClearRagIndex = withNeonSync(handleClearRagIndexImpl);
