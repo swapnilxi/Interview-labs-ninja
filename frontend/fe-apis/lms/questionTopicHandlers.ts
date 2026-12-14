@@ -34,6 +34,12 @@ const BUSY_SECONDS = 300;
 const LESSON_TIMEOUT_MS = 240_000;
 const PREVIEW_TIMEOUT_MS = 60_000;
 const EDITOR_ROLES = new Set(['editor', 'instructor', 'admin', 'superadmin']);
+const AI_SETUP_REQUIRED = 'Add an AI provider key in Config, then return here. Your question is kept.';
+
+function isMissingAiKey(err: unknown): boolean {
+  return err instanceof Error &&
+    err.message === 'No API key configured for this model. Add one in Config.';
+}
 
 class HttpError extends Error {
   constructor(
@@ -442,7 +448,8 @@ async function previewImpl(req: Request, projectId: string): Promise<Response> {
         1024
       );
       parsed = qt.parseJsonObject(raw);
-    } catch {
+    } catch (err) {
+      if (isMissingAiKey(err)) fail(422, AI_SETUP_REQUIRED);
       fail(502, 'The AI could not suggest a title and section. Edit them yourself or try again.');
     }
     return { ...qt.normalizePreview(parsed, plan, userInput), sections: qt.sectionChoices(plan) };
@@ -509,6 +516,7 @@ async function generateImpl(req: Request, projectId: string): Promise<Response> 
       guiding
     );
     let lesson: Obj | null = null;
+    let errorStatus = 502;
     let error = 'The AI could not write this lesson. Your input is kept; try again.';
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -516,6 +524,11 @@ async function generateImpl(req: Request, projectId: string): Promise<Response> 
         lesson = qt.normalizeLesson(qt.parseJsonObject(raw), inputType, guiding);
         break;
       } catch (err) {
+        if (isMissingAiKey(err)) {
+          error = AI_SETUP_REQUIRED;
+          errorStatus = 422;
+          break;
+        }
         if (err instanceof qt.LessonShapeError) {
           error = err.message;
           prompt =
@@ -535,7 +548,7 @@ async function generateImpl(req: Request, projectId: string): Promise<Response> 
     }
     if (!lesson) {
       await runSyncedWrite(() => markFailed(opId, error));
-      fail(502, error);
+      fail(errorStatus, error);
     }
     const html = qt.renderLessonHtml(
       lesson!,

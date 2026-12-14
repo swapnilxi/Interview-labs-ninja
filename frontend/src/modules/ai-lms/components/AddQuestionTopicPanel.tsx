@@ -257,7 +257,7 @@ export default function AddQuestionTopicPanel({
           if (done) return;
           break;
         }
-        if (status === 0 || (status >= 500 && status !== 502)) {
+        if ((status === 0 || (status >= 500 && status !== 502)) && attempt < 2) {
           setStatus('Connection lost, retrying with the same request…');
           await sleep(2000 * (attempt + 1));
           continue;
@@ -351,6 +351,11 @@ export default function AddQuestionTopicPanel({
           className="rounded-xl border border-destructive bg-background p-3 text-sm text-destructive"
         >
           {error}
+          {error.startsWith('Add an AI provider key in Config,') && (
+            <Link href="/config" className="ml-2 font-semibold underline">
+              Open Config
+            </Link>
+          )}
         </div>
       )}
 

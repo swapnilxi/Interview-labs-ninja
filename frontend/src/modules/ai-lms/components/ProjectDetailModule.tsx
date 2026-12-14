@@ -1351,6 +1351,17 @@ export default function ProjectDetailModule({
                     <Icon name="SparklesIcon" size={15} />
                     <span>{isPlanning ? 'Planning…' : 'Generate module outline'}</span>
                   </button>
+                  {!askOpen && (
+                    <button
+                      ref={askTriggerRef}
+                      type="button"
+                      onClick={() => updateParams({ ask: '1' })}
+                      className={`${ROW_BTN} ml-2`}
+                    >
+                      <Icon name="QuestionMarkCircleIcon" size={15} />
+                      <span>Add question or topic</span>
+                    </button>
+                  )}
                 </>
               ) : (
                 <>
