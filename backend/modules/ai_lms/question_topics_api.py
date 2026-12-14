@@ -286,11 +286,7 @@ def _commit(
 
         lesson_row = conn.execute("SELECT id FROM lms_lessons WHERE id = ?", (item.get("lesson_id") or "",)).fetchone()
         if lesson_row:
-            conn.execute(
-                "UPDATE lms_lessons SET title = ?, generated_html = ?, summary = ?, read_time_minutes = ?, updated_at = ? WHERE id = ?",
-                (title, html, summary, minutes, now, lesson_row["id"]),
-            )
-            lesson_id = lesson_row["id"]
+            raise HTTPException(status_code=409, detail='This lesson has already been generated. Open Customize for a private version.')
         else:
             lesson_id = f"lesson-{uuid.uuid4().hex[:8]}"
             base = slugify(title)
@@ -437,7 +433,6 @@ def register(router: APIRouter) -> None:
     @router.post("/projects/{project_id}/question-topics/preview")
     async def preview_question_topic(project_id: str, payload: PreviewRequest, user: dict = Depends(get_current_active_user)):
         cls, project = _project_or_404(project_id)
-        _require_edit(user, cls)
         user_input = _valid_input(payload.input)
         plan = qt.ensure_ids(project.get("project_plan") or [])
         prompt = qt.build_preview_prompt(project, plan, user_input)
@@ -457,7 +452,6 @@ def register(router: APIRouter) -> None:
         project_id: str, payload: GenerateRequest, request: Request, user: dict = Depends(get_current_active_user)
     ):
         cls, project = _project_or_404(project_id)
-        _require_edit(user, cls)
         if not OP_ID_RE.match(payload.operation_id or ""):
             raise HTTPException(status_code=422, detail="operation_id is required (8-64 letters, digits, - or _).")
         user_input = _valid_input(payload.input)
@@ -472,6 +466,8 @@ def register(router: APIRouter) -> None:
             pos = qt.find_topic(plan, topic_id)
             if pos is None:
                 raise HTTPException(status_code=404, detail="That topic no longer exists in this project.")
+            if plan[pos[0]]["sublessons"][pos[1]].get("lesson_id"):
+                raise HTTPException(status_code=409, detail="Open the lesson and use Customize to create your private version.")
             section_title = plan[pos[0]].get("title") or ""
         elif section_id:
             module = next((m for m in plan if m["id"] == section_id), None)

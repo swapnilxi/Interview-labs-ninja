@@ -354,6 +354,7 @@ LESSON_REVISE_HTML_MAX_CHARS = 90_000
 
 
 class LessonReviseRequest(AISettings):
+    base_version: int = Field(default=1, ge=1)
     # "update" edits the existing HTML in place; "regenerate" rebuilds the lesson from its source.
     mode: Literal["update", "regenerate"] = "update"
     instruction: str = Field(default="", max_length=4000)
@@ -2001,11 +2002,6 @@ async def generate_lesson(
     cls = get_class_by_id_or_slug(payload.class_id)
     if not cls:
         raise HTTPException(status_code=404, detail="Selected class not found.")
-    if not has_permission(user, "ai_lms:edit") and cls.get("owner_id") != user["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot edit content created by an instructor or admin.",
-        )
     raw_content = payload.content.strip()
     if not raw_content:
         raise HTTPException(status_code=400, detail="Provide a topic, notes or a document to generate from.")
@@ -2694,15 +2690,36 @@ Output ONLY the JSON object. No markdown code blocks before or after."""
         raise HTTPException(status_code=502, detail=f"Easy Read generation failed: {exc}")
 
 
+@router.get("/lessons/{lesson_id}/revise")
+async def lesson_revisions(lesson_id: str, version: Optional[int] = None, user: dict = Depends(get_current_active_user)):
+    from .lesson_revisions import list_revisions, read_revision
+    lesson = get_lesson_by_id(lesson_id)
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Lesson not found")
+    if version is None:
+        return list_revisions(lesson["id"], user["id"])
+    row = read_revision(lesson["id"], user["id"], version)
+    if not row:
+        raise HTTPException(status_code=404, detail="Revision not found")
+    return row
+
+
 @router.post("/lessons/{lesson_id}/revise")
-async def revise_lesson(lesson_id: str, payload: LessonReviseRequest) -> Dict[str, Any]:
+async def revise_lesson(lesson_id: str, payload: LessonReviseRequest, user: dict = Depends(get_current_active_user)) -> Dict[str, Any]:
     """Reprompt a lesson: apply the learner's instruction to the lesson's existing HTML and
     return the full updated document as a PREVIEW -- nothing is saved until the client
     applies it via PATCH /lessons/{id}."""
     lesson = get_lesson_by_id(lesson_id)
     if not lesson:
         raise HTTPException(status_code=404, detail="Lesson not found.")
-    current_html = (lesson.get("generated_html") or "").strip()
+    from .lesson_revisions import save_revision, read_revision
+    model = str(getattr(payload, 'customModel', None) or getattr(payload, 'ollamaModel', None) or getattr(payload, 'model', None) or 'Configured default')[:160]
+    def save(content):
+        return save_revision(lesson['id'], user['id'], content, model)
+    previous = read_revision(lesson["id"], user["id"], payload.base_version) if payload.base_version != 1 else None
+    if payload.base_version != 1 and not previous:
+        raise HTTPException(status_code=404, detail="Private revision not found")
+    current_html = ((previous or lesson).get("generated_html") or "").strip()
     if payload.mode == "regenerate":
         cls = get_class_by_id_or_slug(lesson["class_id"])
         if not cls:
@@ -2724,7 +2741,7 @@ async def revise_lesson(lesson_id: str, payload: LessonReviseRequest) -> Dict[st
         clean_html, final_title, final_summary, _ = _generate_lesson_content(
             cls, subj, lesson.get("source_type") or "text", source, payload, lesson["title"], extra_instructions=extra
         )
-        return {"generated_html": clean_html, "title": final_title, "summary": final_summary}
+        return save({"generated_html": clean_html, "title": final_title, "summary": final_summary})
 
     if len(payload.instruction.strip()) < 3:
         raise HTTPException(status_code=422, detail="Tell the AI what to change.")
@@ -2765,11 +2782,11 @@ RULES:
             status_code=502,
             detail="The AI provider returned an incomplete or invalid response. Please try again.",
         )
-    return {
+    return save({
         "generated_html": clean_html,
         "title": _extract_title_from_html(clean_html, lesson["title"]),
         "summary": _extract_summary_from_html(clean_html, lesson.get("summary") or ""),
-    }
+    })
 
 
 @router.post("/lessons/{lesson_id}/deeper")

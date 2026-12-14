@@ -782,6 +782,7 @@ export default function ProjectDetailModule({
             ) : (
               <span className="text-[11px] text-muted-foreground">Lesson missing</span>
             )}
+            {href && !editing && <Link href={href+'?tab=update'} className={ROW_BTN}>Customize</Link>}
             {canEdit && !editing && (
               <>
                 <button
@@ -792,15 +793,15 @@ export default function ProjectDetailModule({
                 >
                   Rename or move
                 </button>
-                <button
+                {!item.lesson_id && <button
                   type="button"
                   disabled={busy}
                   onClick={() => regenerateTopic(item, section.id as string)}
                   title={item.lesson_id ? 'Write the lesson again (uses the AI)' : 'Write the missing lesson (uses the AI)'}
                   className="px-3 py-1.5 rounded-lg text-muted-foreground text-xs font-medium hover:text-foreground hover:bg-muted disabled:opacity-50 transition-colors"
                 >
-                  {busy ? 'Working…' : item.lesson_id ? 'Regenerate' : 'Generate'}
-                </button>
+                  {busy ? 'Working…' : 'Generate'}
+                </button>}
                 <button
                   type="button"
                   disabled={busy}
@@ -1304,7 +1305,8 @@ export default function ProjectDetailModule({
           </div>
 
           {/* One composer at a time, directly under the toolbar. */}
-          {canEdit && askOpen && (
+          {!canEdit && !isPreviewingAsStudent && !askOpen && <button type="button" className={ROW_BTN} onClick={()=>updateParams({ask:'1'})}>Add question or topic</button>}
+          {!isPreviewingAsStudent && askOpen && (
             <AddQuestionTopicPanel
               project={project}
               onClose={() => {

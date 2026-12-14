@@ -345,7 +345,7 @@ export default function SubjectDetailModule({ classSlug, subjectSlug }: SubjectD
       <LmsVideos scope="subject" refId={subject.id} canEdit={canEdit} />
 
       {/* Quick AI Lesson Generator (One text box + One upload button) */}
-      {canEdit && <QuickLessonGenerator
+      {!isPreviewingAsStudent && <QuickLessonGenerator
         classId={lmsClass.id}
         classSlug={lmsClass.slug}
         classNameText={lmsClass.name}
