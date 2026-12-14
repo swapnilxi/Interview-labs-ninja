@@ -38,7 +38,7 @@ import EasyReadPanel from './EasyReadPanel';
 import SwipeReadPanel from './SwipeReadPanel';
 import DeeperExplanationPanel from './DeeperExplanationPanel';
 import LessonHtmlEditor, { type LessonHtmlEditorHandle } from './LessonHtmlEditor';
-import UpdateLessonPanel, { type LessonRevision } from './UpdateLessonPanel';
+import UpdateLessonPanel from './UpdateLessonPanel';
 import BreakdownPanel from './BreakdownPanel';
 
 type ViewMode = 'read' | 'easy' | 'visualize' | 'swipe' | 'deeper' | 'breakdown' | 'update';
@@ -107,7 +107,6 @@ export default function LessonViewer({
   const [easyRead, setEasyRead] = useState<EasyReadResult | null>(null);
   const [deeper, setDeeper] = useState<DeeperExplanationResult | null>(null);
   const [breakdown, setBreakdown] = useState<BreakdownResult | null>(null);
-  const [revision, setRevision] = useState<LessonRevision | null>(null);
   // In-place editing (title / read time / summary / WYSIWYG body) -- no popup.
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -143,7 +142,6 @@ export default function LessonViewer({
     setEasyRead(null);
     setDeeper(null);
     setBreakdown(null);
-    setRevision(null);
   }, [currentLesson.id]);
 
   const backHref = subject
@@ -593,18 +591,7 @@ export default function LessonViewer({
           </div>
         ) : viewMode === 'update' ? (
           <div className="flex-1 w-full">
-            <UpdateLessonPanel
-              lesson={currentLesson}
-              revision={revision}
-              onRevisionChange={setRevision}
-              onApplied={(updated) => {
-                setCurrentLesson(updated);
-                setEasyRead(null);
-                setDeeper(null);
-                setBreakdown(null);
-                setViewMode('read');
-              }}
-            />
+            <UpdateLessonPanel key={currentLesson.id} lesson={currentLesson} />
           </div>
         ) : (
           <div className="flex-1 w-full">
