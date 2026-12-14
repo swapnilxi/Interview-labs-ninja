@@ -420,6 +420,17 @@ def _valid_title(value: str) -> str:
     return title
 
 
+_AI_SETUP_REQUIRED = "Add an AI provider key in Config, then return here. Your question is kept."
+
+
+def _missing_ai_key(exc: Exception) -> bool:
+    message = str(exc)
+    return isinstance(exc, RuntimeError) and (
+        message == "No API key configured for this model. Add one in Config."
+        or message.startswith("No API key configured, and Ollama isn't reachable:")
+    )
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────────
 
 def register(router: APIRouter) -> None:
@@ -433,7 +444,9 @@ def register(router: APIRouter) -> None:
         try:
             raw = await run_in_threadpool(call_ai_text, prompt, payload, 1024, PREVIEW_TIMEOUT_S)
             parsed = qt.parse_json_object(raw)
-        except Exception:
+        except Exception as exc:
+            if _missing_ai_key(exc):
+                raise HTTPException(status_code=422, detail=_AI_SETUP_REQUIRED) from exc
             raise HTTPException(
                 status_code=502, detail="The AI could not suggest a title and section. Edit them yourself or try again."
             )
@@ -486,6 +499,7 @@ def register(router: APIRouter) -> None:
 
         prompt = qt.build_lesson_prompt(project, plan, section_title, user_input, input_type, title, guiding)
         lesson = None
+        error_status = 502
         error = "The AI could not write this lesson. Your input is kept; try again."
         for attempt in range(2):
             try:
@@ -497,11 +511,15 @@ def register(router: APIRouter) -> None:
                 prompt = qt.build_lesson_prompt(project, plan, section_title, user_input, input_type, title, guiding) + (
                     f"\n\nYour previous reply was rejected: {error} Return the complete JSON object."
                 )
-            except Exception:
+            except Exception as exc:
+                if _missing_ai_key(exc):
+                    error = _AI_SETUP_REQUIRED
+                    error_status = 422
+                    break
                 error = "The AI could not write this lesson. Your input is kept; try again."
         if lesson is None:
             await synced_write("lab_ninja", lambda: _fail(payload.operation_id, error), None)
-            raise HTTPException(status_code=502, detail=error)
+            raise HTTPException(status_code=error_status, detail=error)
 
         html = qt.render_lesson_html(lesson, title, user_input, input_type, project["name"], section_title, PREMIUM_DESIGN_TOKENS_CSS)
         saved = await synced_write(

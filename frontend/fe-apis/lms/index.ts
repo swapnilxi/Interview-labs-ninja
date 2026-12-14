@@ -56,7 +56,7 @@ import {
   withClassFolderSync,
 } from './classFolders';
 import * as landingEdit from './landingEdit';
-import { withNeonRead, withNeonSync } from '@/lib/server/neonSync';
+import { withDurableVercelSnapshot, withNeonRead, withNeonSync } from '@/lib/server/neonSync';
 import { buildZip } from './zip';
 import { docxText } from './docxText';
 import { validateCreateClass } from './classFields';
@@ -2966,7 +2966,18 @@ export const handleGetSubject = withNeonRead(handleGetSubjectImpl);
 export const handleGetRagIndexStatus = withNeonRead(handleGetRagIndexStatusImpl);
 export const handleListSubjectLessons = withNeonRead(handleListSubjectLessonsImpl);
 export const handleListDirectLessons = withNeonRead(handleListDirectLessonsImpl);
-export const handleGetLesson = withNeonRead(handleGetLessonImpl);
+const readLessonNormally = withNeonRead(handleGetLessonImpl);
+const confirmMissingLesson = withDurableVercelSnapshot(
+  (req: Request, lessonId: string, _original: Response) => handleGetLessonImpl(lessonId, req),
+  async (_req: Request, _lessonId: string, original: Response) => original,
+  { retryConflicts: false, updatedBy: 'lms-lesson-read' }
+);
+export async function handleGetLesson(lessonId: string, req: Request): Promise<Response> {
+  const result = await readLessonNormally(lessonId, req);
+  // The throttled first read can miss a lesson that another worker just committed.
+  // Confirm only misses, retaining the cheap path for known lessons and local mode.
+  return result.status === 404 ? confirmMissingLesson(req, lessonId, result) : result;
+}
 export const handleGetLessonStatus = withNeonRead(handleGetLessonStatusImpl);
 export const handleGetClassLanding = withNeonRead(handleGetClassLandingImpl);
 export const handleListLandingSections = withNeonRead(handleListLandingSectionsImpl);
