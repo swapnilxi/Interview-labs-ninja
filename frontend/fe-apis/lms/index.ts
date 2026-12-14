@@ -2634,7 +2634,7 @@ Output ONLY the JSON object. No markdown code blocks before or after.`;
 }
 
 /** Reprompt a lesson; returns a preview, nothing is saved. Mirrors router.py's revise_lesson. */
-async function handleReviseLessonImpl(lessonId: string, req: Request): Promise<NextResponse> {
+async function handleReviseLessonImpl(lessonId: string, req: Request): Promise<Response> {
   try {
     const auth = requireUserId(req);
     if (auth instanceof NextResponse) return auth;
