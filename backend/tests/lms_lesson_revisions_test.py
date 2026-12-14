@@ -5,6 +5,13 @@ import unittest
 from unittest.mock import patch
 from modules.ai_lms import lesson_revisions as r
 class RevisionsTest(unittest.TestCase):
+    def test_requested_model_ignores_inactive_provider_fields(self):
+        self.assertEqual(r.requested_revision_model("gemini-flash", "custom-stale", "llama3.2"), "gemini-flash")
+        self.assertEqual(r.requested_revision_model("custom", "custom-active", "llama3.2"), "custom-active")
+        self.assertEqual(r.requested_revision_model("ollama", "custom-stale", "llama3.2"), "llama3.2")
+        self.assertEqual(r.requested_revision_model("ollama::qwen", None, "llama3.2"), "qwen")
+        self.assertEqual(r.requested_revision_model(None, "custom-stale", "llama3.2"), "Configured default")
+
     def test_private_history(self):
         with tempfile.TemporaryDirectory() as folder:
             path=folder+"/test.sqlite"

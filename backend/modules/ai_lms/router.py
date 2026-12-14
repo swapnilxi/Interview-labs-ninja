@@ -2712,8 +2712,8 @@ async def revise_lesson(lesson_id: str, payload: LessonReviseRequest, user: dict
     lesson = get_lesson_by_id(lesson_id)
     if not lesson:
         raise HTTPException(status_code=404, detail="Lesson not found.")
-    from .lesson_revisions import save_revision, read_revision
-    model = str(getattr(payload, 'customModel', None) or getattr(payload, 'ollamaModel', None) or getattr(payload, 'model', None) or 'Configured default')[:160]
+    from .lesson_revisions import save_revision, read_revision, requested_revision_model
+    model = requested_revision_model(payload.model, payload.customModel, payload.ollamaModel)
     def save(content):
         return save_revision(lesson['id'], user['id'], content, model)
     previous = read_revision(lesson["id"], user["id"], payload.base_version) if payload.base_version != 1 else None

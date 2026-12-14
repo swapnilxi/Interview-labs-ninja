@@ -70,3 +70,13 @@ test('one tab finishing cannot clear a newer draft saved in another tab', () => 
   assert.equal(canClearSavedDraft(undefined, 'operation-old'), false);
   assert.equal(canClearSavedDraft('operation-old', 'operation-old'), true);
 });
+
+test('revision labels use the requested provider instead of the inactive Ollama default', async () => {
+  const { requestedRevisionModel } = await import('../fe-apis/lms/revisionModel.ts');
+  const stale = { customModel: 'stale-custom', ollamaModel: 'llama3.2' };
+  assert.equal(requestedRevisionModel({ ...stale, model: 'gemini-flash' }), 'gemini-flash');
+  assert.equal(requestedRevisionModel({ ...stale, model: 'custom', customModel: 'custom-active' }), 'custom-active');
+  assert.equal(requestedRevisionModel({ ...stale, model: 'ollama' }), 'llama3.2');
+  assert.equal(requestedRevisionModel({ ...stale, model: 'ollama::qwen' }), 'qwen');
+  assert.equal(requestedRevisionModel(stale), 'Configured default');
+});

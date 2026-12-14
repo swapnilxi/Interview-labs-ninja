@@ -106,7 +106,7 @@ export default function UpdateLessonPanel({ lesson }: { lesson: LmsLesson }) {
             </select>
             {selected && (
               <p className="break-words text-xs text-muted-foreground">
-                Only visible to you{selected.model ? ` · ${selected.model}` : ''}
+                Only visible to you{selected.model ? ` · Requested model: ${selected.model}` : ''}
               </p>
             )}
             {listFailed && (
