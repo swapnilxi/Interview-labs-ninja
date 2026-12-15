@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { prepareHtml } from '../../utils/htmlPreview';
 
 /**
  * An HTML page (or a Word file converted to HTML) shown as the page itself, safely:
@@ -8,15 +9,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
  * - `sandbox` without allow-scripts: no script in the page ever runs, inline handlers included. allow-same-origin
  *   (safe without scripts) only lets this page read the frame's text selection for the AI panel and size the frame.
  * - A Content-Security-Policy in the document as a second lock (no scripts, no forms, no frames, no plugins).
- * - Links open in a new tab (`<base target="_blank">` + allow-popups), never inside the frame.
+ * - External links open in a new tab; fragment links remain in the frame.
  *
  * `kind="docx"` adds a reading stylesheet in the app's colours (a converted Word file has no styles of its own);
- * an HTML page keeps its own look.
+ * an HTML page keeps its own look. Interactive preview is a separate opaque-origin sandbox (never same-origin).
  */
-
-const CSP =
-  "default-src 'none'; img-src data: blob: https: http:; media-src data: blob: https: http:; " +
-  "style-src 'unsafe-inline' https: http:; font-src data: https: http:; form-action 'none'; frame-src 'none'";
 
 function docxStyles(): string {
   const css = getComputedStyle(document.documentElement);
@@ -42,19 +39,7 @@ function docxStyles(): string {
 }
 
 function wrap(source: string, kind: 'html' | 'docx'): string {
-  // Scripts never run here (sandbox + CSP); removing them also spares the console one "Blocked script" error each.
-  const html = source.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '');
-  const head =
-    `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">` +
-    `<meta name="viewport" content="width=device-width, initial-scale=1"><base target="_blank">` +
-    (kind === 'docx'
-      ? `<style>${docxStyles()}</style>`
-      : '<style>html,body{max-width:100%;} img,video{max-width:100%;height:auto;}</style>');
-  // A full page keeps its own <head>; ours goes first so the CSP applies before anything else is read.
-  if (/<head[\s>]/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${head}`);
-  if (/<html[\s>]/i.test(html))
-    return html.replace(/<html([^>]*)>/i, `<html$1><head>${head}</head>`);
-  return `<!doctype html><html><head>${head}</head><body>${html}</body></html>`;
+  return prepareHtml(source, kind === 'docx' ? docxStyles() : '', false);
 }
 
 export default function SandboxedHtml({
@@ -62,54 +47,72 @@ export default function SandboxedHtml({
   kind,
   title,
   onSelection,
+  fullScreen = false,
 }: {
   html: string;
   kind: 'html' | 'docx';
   title: string;
   /** The text selected inside the page ('' when the selection is cleared). */
   onSelection?: (text: string) => void;
+  fullScreen?: boolean;
 }) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const [height, setHeight] = useState(600);
-  const srcDoc = useMemo(() => wrap(html, kind), [html, kind]);
+  const [interactive, setInteractive] = useState(false);
+  const canInteract = kind === 'html' && /<script\b|\son\w+\s*=/i.test(html);
+  const active = canInteract && interactive;
+  const srcDoc = useMemo(() => active ? prepareHtml(html, '', true) : wrap(html, kind), [html, kind, active]);
   const onSelectionRef = useRef(onSelection);
   onSelectionRef.current = onSelection;
 
   useEffect(() => {
     const frame = ref.current;
-    if (!frame) return;
+    if (!frame || active) return;
     let observer: ResizeObserver | null = null;
     let cleanup = () => {};
     const onLoad = () => {
+      observer?.disconnect();
+      cleanup();
       const doc = frame.contentDocument;
       if (!doc) return;
-      const measure = () => setHeight(Math.max(320, doc.documentElement.scrollHeight + 8));
-      measure();
-      observer = new ResizeObserver(measure);
-      observer.observe(doc.documentElement);
+      const measure = () => setHeight(Math.max(320, doc.body?.scrollHeight || 0));
+      if (kind === 'docx' && !fullScreen) {
+        measure();
+        observer = new ResizeObserver(measure);
+        if (doc.body) observer.observe(doc.body);
+      }
       const onSel = () => onSelectionRef.current?.(doc.getSelection()?.toString().trim() || '');
       doc.addEventListener('selectionchange', onSel);
       // Images load late: measure again when each one arrives.
-      doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', measure));
-      cleanup = () => doc.removeEventListener('selectionchange', onSel);
+      const images = kind === 'docx' && !fullScreen ? Array.from(doc.images) : [];
+      images.forEach((img) => img.addEventListener('load', measure));
+      cleanup = () => { doc.removeEventListener('selectionchange', onSel); images.forEach((img) => img.removeEventListener('load', measure)); };
     };
     frame.addEventListener('load', onLoad);
+    if (frame.contentDocument?.readyState === 'complete') onLoad();
     return () => {
       frame.removeEventListener('load', onLoad);
       observer?.disconnect();
       cleanup();
     };
-  }, [srcDoc]);
+  }, [srcDoc, active, kind, fullScreen]);
 
   return (
-    <iframe
-      ref={ref}
-      title={title}
-      srcDoc={srcDoc}
-      sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-      referrerPolicy="no-referrer"
-      className={`block w-full rounded-xl border-0 ${kind === 'html' ? 'bg-white' : ''}`}
-      style={{ height }}
-    />
+    <div className={fullScreen ? 'flex h-full min-h-0 flex-col' : 'space-y-2'}>
+      {canInteract && <div className="flex shrink-0 flex-wrap items-center gap-2 px-2 py-1">
+        <button type="button" aria-pressed={interactive} onClick={() => setInteractive(!interactive)} className="min-h-[44px] rounded-full border px-3 text-sm font-medium">{interactive ? 'Static preview' : 'Interactive preview'}</button>
+        <span className="text-xs text-muted-foreground">{interactive ? 'Isolated local scripts; external resources are restricted.' : 'For trusted workbooks that need JavaScript.'}</span>
+      </div>}
+      <iframe
+        key={active ? 'interactive' : 'static'}
+        ref={ref}
+        title={title}
+        srcDoc={srcDoc}
+        sandbox={active ? 'allow-scripts' : 'allow-same-origin allow-popups allow-popups-to-escape-sandbox'}
+        referrerPolicy="no-referrer"
+        className={`block w-full min-h-0 border-0 ${fullScreen ? 'flex-1' : 'rounded-xl'} ${kind === 'html' ? 'bg-white' : ''}`}
+        style={fullScreen ? undefined : { height: kind === 'html' ? 'calc(100dvh - 120px)' : height }}
+      />
+    </div>
   );
 }

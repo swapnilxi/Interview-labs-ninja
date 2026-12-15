@@ -1,4 +1,4 @@
-import { PdfDocument, DocumentChunk } from '../types';
+import type { PdfDocument, DocumentChunk } from '../types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 //
@@ -283,6 +283,7 @@ const PAGE_YIELD_INTERVAL = 4;
 export async function extractPdfTextBestEffort(
   file: File,
   onProgress?: (currentPage: number, totalPages: number) => void,
+  allowImageOnly = false,
 ): Promise<ExtractionResult> {
   const arrayBuffer = await file.arrayBuffer();
 
@@ -368,7 +369,7 @@ export async function extractPdfTextBestEffort(
 
   const readablePages = pageTexts.filter((p) => p.text.trim().length > 0);
 
-  if (readablePages.length === 0) {
+  if (readablePages.length === 0 && !allowImageOnly) {
     throw new PdfExtractionError(
       'No selectable text found — this looks like a scanned PDF (images only). Use the Paste Text tab, or run it through OCR first.',
       'no-text',

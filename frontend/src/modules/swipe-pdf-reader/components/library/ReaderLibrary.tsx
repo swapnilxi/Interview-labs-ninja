@@ -9,7 +9,6 @@ import { DEMO_PDF_DOCUMENTS } from '../../data/sampleDocs';
 import {
   FORMAT_META,
   FORMATS_LABEL,
-  READER_ACCEPT,
   SHELF_META,
   shelfOf,
   type ReaderShelf,
@@ -222,8 +221,9 @@ export default function ReaderLibrary({
           <input
             ref={inputRef}
             type="file"
-            accept={READER_ACCEPT}
-            className="hidden"
+            aria-label="Open a local document"
+            tabIndex={-1}
+            className="sr-only"
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) onOpenFile(file, storage);

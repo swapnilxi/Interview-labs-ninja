@@ -39,6 +39,7 @@ export default function PdfPages({
     (async () => {
       try {
         doc = await openPdfForRendering(await blob.arrayBuffer());
+        if (cancelled) { await doc.destroy?.(); return; }
         // Show at once with page 1's size for every page, then correct the others in the background (a long book
         // would otherwise wait for every page to be read first).
         const first = (await doc.getPage(1)).getViewport({ scale: 1 });
@@ -193,6 +194,11 @@ function PdfPage({
       });
       try {
         await task.promise;
+      } catch {
+        if (!cancelled) el.textContent = 'This page could not be displayed. Reopen the document to retry.';
+        return;
+      }
+      try {
         if (cancelled) return;
         const lib = await loadPdfJsLib();
         textLayer = new lib.TextLayer({
@@ -202,9 +208,9 @@ function PdfPage({
         });
         await textLayer.render();
       } catch {
-        /* cancelled or a page pdf.js cannot draw: the blank page stays */
+        // Keep the rendered canvas even if text selection is unavailable.
       }
-    })();
+    })().catch(() => { if (!cancelled) el.textContent = 'This page could not be displayed. Reopen the document to retry.'; });
     return () => {
       cancelled = true;
       task?.cancel?.();

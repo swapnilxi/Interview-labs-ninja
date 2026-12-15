@@ -6,7 +6,7 @@
  * Every format ends up as the same thing: text chunks for the swipe deck and AI, plus what the Read view renders:
  *   pdf   the PDF file itself (pdf.js draws its pages)
  *   docx  the Word file converted to HTML by mammoth (headings, lists, tables, images)
- *   html  the page's own markup (shown in a sandboxed frame: no script ever runs)
+ *   html  the page's own markup (static, or an opt-in isolated interactive preview)
  *   md    the Markdown source (rendered with react-markdown, raw HTML ignored)
  *   txt   the text
  * The rendered source is kept as the document's blob, so reading works offline.
@@ -57,6 +57,7 @@ export function parseMarkdownSections(md: string): { title?: string; sections: H
   let paragraph: string[] = [];
   let paragraphIsTable = false;
   let fence: string[] | null = null;
+  let fenceMarker = '';
   const flush = () => {
     // A table keeps one row per line; prose lines join into one paragraph.
     const text = paragraphIsTable
@@ -68,16 +69,19 @@ export function parseMarkdownSections(md: string): { title?: string; sections: H
   };
   for (const raw of md.replace(/\r\n?/g, '\n').split('\n')) {
     if (fence) {
-      if (/^\s*(```|~~~)/.test(raw)) {
+      const close = /^\s*(`{3,}|~{3,})\s*$/.exec(raw)?.[1];
+      if (close && close[0] === fenceMarker[0] && close.length >= fenceMarker.length) {
         const code = fence.join('\n').trim();
         if (code) sections[sections.length - 1].paragraphs.push(code);
         fence = null;
       } else fence.push(raw);
       continue;
     }
-    if (/^\s*(```|~~~)/.test(raw)) {
+    const opening = /^\s*(`{3,}|~{3,})/.exec(raw)?.[1];
+    if (opening) {
       flush();
       fence = [];
+      fenceMarker = opening;
       continue;
     }
     const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(raw);
@@ -132,16 +136,16 @@ async function importPdf(
       onProgress?.(
         Math.round((page / Math.max(1, total)) * 90),
         `Reading page ${page} of ${total}…`
-      )
+      ), true
     );
     const doc = processDocumentChunks(newId('pdf'), stripExt(file.name), 'pdf', result.pageTexts);
+    if (!result.text) {
+      doc.chunks[0].content = 'No selectable text in this PDF. Open Read to view its pages; OCR is needed for text-based features.';
+      doc.chunks[0].text = doc.chunks[0].content;
+    }
     return { doc, blob: file, format: 'pdf' };
   } catch (err) {
     if (err instanceof PdfExtractionError) {
-      if (err.code === 'no-text')
-        throw new ImportFileError(
-          'This PDF has no selectable text (a scan). Run it through OCR first.'
-        );
       if (err.code === 'encrypted')
         throw new ImportFileError('This PDF is password-protected. Unlock it first.');
       throw new ImportFileError('This PDF could not be opened. Try re-exporting it.');
@@ -211,11 +215,8 @@ async function importHtml(file: File): Promise<ImportedFile> {
   try {
     doc = processHtmlDocument(newId('html'), html, stripExt(file.name), 'html');
   } catch {
-    throw new ImportFileError(
-      /<script[\s>]/i.test(html)
-        ? 'This page has no text of its own: a script builds it in the browser. Open it in your browser and save it with Print > Save as PDF, then open that PDF.'
-        : 'No readable text was found in this page.'
-    );
+    // Script-driven and visual-only HTML can still be read in the original preview.
+    doc = processDocumentChunks(newId('html'), stripExt(file.name), 'html', [{ pageNumber: 1, text: 'No extractable text was found in this HTML document. Use Read to view the original page.' }]);
   }
   return { doc, blob: new Blob([html], { type: 'text/html' }), format: 'html' };
 }
