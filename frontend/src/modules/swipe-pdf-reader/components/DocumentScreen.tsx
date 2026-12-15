@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import Icon from '@/components/ui/AppIcon';
 import { buildUrl, useUrlState } from '@/lib/navigation/urlState';
 import { useSmartBack } from '@/lib/navigation/smartBack';
@@ -42,6 +43,16 @@ export default function DocumentScreen({
 }) {
   const { get, update, pathname, searchParams } = useUrlState();
   const goBack = useSmartBack();
+  const full = get('full') === '1';
+  const closeFull = () => update({ full: null }, 'replace');
+  useEffect(() => {
+    if (!full) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') update({ full: null }, 'replace'); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onKey); };
+  }, [full, update]);
   const mode: Mode = (['swipe', 'workbook'] as const).includes(get('mode') as 'swipe')
     ? (get('mode') as Mode)
     : 'read';
@@ -54,6 +65,7 @@ export default function DocumentScreen({
     from: null,
     to: null,
     ai: null,
+    full: null,
   });
 
   const [opened, setOpened] = useState<{ doc: PdfDocument; blob: Blob | null } | null | undefined>(
@@ -75,7 +87,7 @@ export default function DocumentScreen({
       if (cancelled) return;
       if (!res) {
         toast.error('That document is not on this device any more.');
-        update({ doc: null, mode: null, card: null }, 'replace');
+        update({ doc: null, mode: null, card: null, full: null }, 'replace');
       } else setOpened(res);
     });
     return () => {
@@ -165,6 +177,20 @@ export default function DocumentScreen({
   const setMode = (m: Mode) =>
     update({ mode: m === 'read' ? null : m, card: null, wb: null, chapter: null }, 'replace');
 
+  if (full && mode === 'read' && typeof document !== 'undefined') {
+    return createPortal(
+      <section aria-label="Full-screen reader" className="fixed inset-0 z-[10000] flex h-[100dvh] flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+        <header className="flex min-h-[56px] shrink-0 items-center gap-2 border-b px-4">
+          <button type="button" onClick={closeFull} className="min-h-[44px] shrink-0 rounded-full border px-3 text-sm font-medium">Exit full screen</button>
+          <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{doc.name}</h1>
+        </header>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <RenderedView doc={doc} blob={blob} startPage={isPdf ? startPage : undefined} onPage={onPage} fullScreen />
+        </div>
+      </section>, document.body
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1400px] px-4 pb-[6rem] pt-3 sm:px-[1.5rem]">
       {/* Header: back, title, where it is kept, the three modes */}
@@ -210,6 +236,10 @@ export default function DocumentScreen({
             {isDemo ? 'Sample' : inCloud ? 'Cloud · saved here for offline' : 'On this device'}
           </span>
         </div>
+        {mode === 'read' && <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => update({ full: '1' }, 'replace')} className="min-h-[44px] rounded-full border px-4 text-sm font-medium">Full screen</button>
+          <a href={buildUrl(pathname, searchParams, { full: '1', mode: null })} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center rounded-full border px-4 text-sm font-medium">Open in new tab</a>
+        </div>}
         <h1 className="break-words text-xl font-semibold leading-tight text-foreground sm:text-2xl">
           {doc.name}
         </h1>

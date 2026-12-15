@@ -173,7 +173,7 @@ function parseWith(html: string, dropSelector: string): ParsedHtml {
   flush();
 
   const title = clean(dom.title || '') || sections.find((s) => s.heading)?.heading;
-  return { title, sections: sections.filter((s) => s.paragraphs.length > 0) };
+  return { title, sections: sections.filter((s) => s.paragraphs.length > 0 || s.heading).map((s) => s.paragraphs.length ? s : { ...s, paragraphs: [s.heading!] }) };
 }
 
 /** Builds a readable document (cards titled after their section heading) from heading-led sections. */

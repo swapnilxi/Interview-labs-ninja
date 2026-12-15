@@ -48,16 +48,19 @@ export default function RenderedView({
   startPage,
   onPage,
   onSelection,
+  fullScreen = false,
 }: {
   doc: PdfDocument;
   blob: Blob | null;
   startPage?: number;
   onPage?: (page: number) => void;
   onSelection?: (text: string) => void;
+  fullScreen?: boolean;
 }) {
   const format = normalizeFormat(doc.sourceType);
   const [source, setSource] = useState<string | null>(null);
   const [pdfFailed, setPdfFailed] = useState(false);
+  const [sourceError, setSourceError] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const onSelectionRef = useRef(onSelection);
   onSelectionRef.current = onSelection;
@@ -65,8 +68,10 @@ export default function RenderedView({
   useEffect(() => {
     let cancelled = false;
     setSource(null);
+    setSourceError(false);
+    setPdfFailed(false);
     if (blob && format !== 'pdf') {
-      blob.text().then((t) => !cancelled && setSource(t));
+      blob.text().then((t) => !cancelled && setSource(t)).catch(() => { if (!cancelled) setSourceError(true); });
     }
     return () => {
       cancelled = true;
@@ -88,7 +93,9 @@ export default function RenderedView({
   }, []);
 
   let body: React.ReactNode;
-  if (format === 'pdf' && blob && !pdfFailed) {
+  if (sourceError) {
+    body = <TextFallback doc={doc} pdfFailed={false} />;
+  } else if (format === 'pdf' && blob && !pdfFailed) {
     body = (
       <PdfPages
         blob={blob}
@@ -106,6 +113,7 @@ export default function RenderedView({
           html={source}
           kind={format}
           title={doc.name}
+          fullScreen={fullScreen}
           onSelection={(t) => t && onSelectionRef.current?.(t)}
         />
       );
@@ -138,7 +146,7 @@ export default function RenderedView({
     body = <TextFallback doc={doc} pdfFailed={pdfFailed} />;
   }
 
-  return <div ref={rootRef}>{body}</div>;
+  return <div ref={rootRef} className={fullScreen ? 'h-full' : undefined}>{body}</div>;
 }
 
 function Loading() {
