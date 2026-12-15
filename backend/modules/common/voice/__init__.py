@@ -20,27 +20,29 @@ from .whisper_local import transcribe_audio_local
 __all__ = ["transcribe_audio", "synthesize_speech", "get_tts_content_type"]
 
 
-def transcribe_audio(audio_bytes: bytes, content_type: str = "audio/webm", language: str | None = None) -> str:
+def transcribe_audio(audio_bytes: bytes, content_type: str = "audio/webm", language: str | None = None,
+                     *, provider: str | None = None) -> str:
     """`language` ('en' or 'hi') reaches Deepgram; the local Whisper detects the language itself."""
-    provider = os.environ.get("VOICE_STT_PROVIDER", "deepgram").strip().lower()
-    if provider == "local":
+    if provider != "deepgram" and os.environ.get("VOICE_STT_PROVIDER", "").strip().lower() == "local":
         return transcribe_audio_local(audio_bytes, content_type)
     return deepgram.transcribe_audio(audio_bytes, content_type, language)
 
 
-def synthesize_speech(text: str) -> bytes:
-    provider = os.environ.get("VOICE_TTS_PROVIDER", "deepgram").strip().lower()
-    if provider == "local":
+def _use_local_tts(provider: str | None) -> bool:
+    return provider != "deepgram" and os.environ.get("VOICE_TTS_PROVIDER", "").strip().lower() == "local"
+
+
+def synthesize_speech(text: str, *, provider: str | None = None) -> bytes:
+    if _use_local_tts(provider):
         return synthesize_speech_local(text)
     return deepgram.synthesize_speech(text)
 
 
-def get_tts_content_type() -> str:
+def get_tts_content_type(*, provider: str | None = None) -> str:
     """Content-Type of whatever synthesize_speech() currently returns -- audio
     format differs by provider (Deepgram: audio/mpeg, local `say`: audio/wav).
     A response mislabeled with the wrong Content-Type can fail to play in the
     browser even though the bytes themselves are fine."""
-    provider = os.environ.get("VOICE_TTS_PROVIDER", "deepgram").strip().lower()
-    if provider == "local":
+    if _use_local_tts(provider):
         return "audio/wav"
     return "audio/mpeg"

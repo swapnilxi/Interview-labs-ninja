@@ -20,8 +20,13 @@ export const POST = withNeonRead(async (req: NextRequest) => {
     const contentType = req.headers.get('content-type') || 'audio/webm';
 
     // Optional ?language=en|hi (workbook dictation offers Hindi); anything else = the default (English).
-    const language = new URL(req.url).searchParams.get('language');
-    const transcript = await transcribeAudio(audioBuffer, contentType, language);
+    const { searchParams } = new URL(req.url);
+    const transcript = await transcribeAudio(
+      audioBuffer,
+      contentType,
+      searchParams.get('language'),
+      searchParams.get('provider')
+    );
     return NextResponse.json({ text: transcript });
   } catch (err: any) {
     return NextResponse.json(

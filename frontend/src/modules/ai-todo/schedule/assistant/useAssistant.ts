@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getToken } from '@/lib/auth/tokenStore';
 import {
   agentService,
   applyAction,
@@ -11,6 +12,7 @@ import {
   turnsFor,
   undoAction,
   type ActionEntry,
+  type AssistantSurface,
   type ChatTurn,
   type StoredThread,
   type ThreadItem,
@@ -34,25 +36,26 @@ const RUN_TEXT_IN_CONTEXT = 1500;
  * The Assistant's conversation: your messages and its replies (kept in this browser), merged with the results of your
  * scheduled AI jobs (from the server), plus sending, carrying out actions and undoing them.
  */
-export function useAssistant() {
+export function useAssistant(surface: AssistantSurface = 'scheduler', active = true) {
   const [thread, setThread] = useState<StoredThread>({ items: [], clearedAt: 0 });
   const [runs, setRuns] = useState<ActivityRun[]>([]);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [runsLoaded, setRunsLoaded] = useState(false);
+  const sending = useRef(false);
   const threadRef = useRef(thread);
-  threadRef.current = thread;
   const runsRef = useRef(runs);
   runsRef.current = runs;
 
-  const update = useCallback((fn: (t: StoredThread) => StoredThread) => {
-    setThread((cur) => {
-      const next = fn(cur);
-      saveThread(next);
+  const update = useCallback(
+    (fn: (t: StoredThread) => StoredThread) => {
+      const next = fn(threadRef.current);
       threadRef.current = next;
-      return next;
-    });
-  }, []);
+      saveThread(next, surface);
+      setThread(next);
+    },
+    [surface]
+  );
 
   const loadRuns = useCallback(async () => {
     try {
@@ -64,8 +67,14 @@ export function useAssistant() {
   }, []);
 
   useEffect(() => {
-    setThread(loadThread());
+    const saved = loadThread(surface);
+    threadRef.current = saved;
+    setThread(saved);
     setReady(true);
+  }, [surface]);
+
+  useEffect(() => {
+    if (!active) return;
     void loadRuns();
     let timer: number | undefined;
     // A run finishing (here, on the phone, or from "Run now") changes the schedules: pick up its result.
@@ -83,7 +92,7 @@ export function useAssistant() {
       window.removeEventListener(SCHEDULES_CHANGED_EVENT, onChange);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [loadRuns]);
+  }, [active, loadRuns]);
 
   const timeline = useMemo<TimelineEntry[]>(() => {
     const rows: TimelineEntry[] = thread.items.map((item) => ({
@@ -132,7 +141,9 @@ export function useAssistant() {
   const send = useCallback(
     async (text: string, opts: { voice?: boolean } = {}): Promise<ThreadItem | null> => {
       const content = text.trim();
-      if (!content) return null;
+      if (!content || sending.current) return null;
+      sending.current = true;
+      const token = getToken();
       const userItem: ThreadItem = {
         id: newItemId(),
         role: 'user',
@@ -145,14 +156,20 @@ export function useAssistant() {
       setBusy(true);
       let reply: ThreadItem;
       try {
-        const answer = await agentService.chat(contextTurns(items), { voice: opts.voice });
+        const answer = await agentService.chat(contextTurns(items), { voice: opts.voice, surface });
         const entries: ActionEntry[] = [];
-        for (const action of answer.actions) entries.push(await applyAction(action));
+        for (const action of answer.actions) {
+          if (getToken() !== token) return null;
+          entries.push(await applyAction(action, surface));
+        }
+        const failures = entries.some((entry) => entry.state === 'failed');
+        const actionError =
+          'I couldn’t finish all the requested changes. The action cards show what was saved.';
         reply = {
           id: newItemId(),
           role: 'assistant',
-          text: answer.reply,
-          speech: answer.speech,
+          text: failures ? actionError : answer.reply,
+          speech: failures ? actionError : answer.speech,
           at: Date.now(),
           actions: entries,
           notes: answer.notes,
@@ -169,19 +186,23 @@ export function useAssistant() {
           at: Date.now(),
           failed: true,
         };
+      } finally {
+        sending.current = false;
+        setBusy(false);
       }
+      if (getToken() !== token) return null;
       update((t) => ({ ...t, items: [...t.items, reply] }));
-      setBusy(false);
       return reply;
     },
     // contextTurns reads refs only
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [update]
+    [surface, update]
   );
 
   /** Resend the message an error answered. */
   const retry = useCallback(
     async (failedId: string) => {
+      if (sending.current) return;
       const items = threadRef.current.items;
       const index = items.findIndex((it) => it.id === failedId);
       const prev = index > 0 ? items[index - 1] : null;
@@ -214,9 +235,11 @@ export function useAssistant() {
   const undo = useCallback(
     async (itemId: string, index: number) => {
       const entry = entryAt(itemId, index);
-      if (!entry) return;
+      if (!entry || (entry.state !== 'done' && entry.state !== 'failed')) return;
+      const token = getToken();
       setEntry(itemId, index, { ...entry, state: 'working' });
-      setEntry(itemId, index, await undoAction(entry));
+      const next = await undoAction(entry);
+      if (getToken() === token) setEntry(itemId, index, next);
     },
     [setEntry]
   );
@@ -224,10 +247,12 @@ export function useAssistant() {
   const confirm = useCallback(
     async (itemId: string, index: number, yes: boolean) => {
       const entry = entryAt(itemId, index);
-      if (!entry) return;
+      if (!entry || entry.state !== 'confirm') return;
       if (!yes) return setEntry(itemId, index, { ...entry, state: 'kept' });
+      const token = getToken();
       setEntry(itemId, index, { ...entry, state: 'working' });
-      setEntry(itemId, index, await confirmDelete(entry));
+      const next = await confirmDelete(entry);
+      if (getToken() === token) setEntry(itemId, index, next);
     },
     [setEntry]
   );

@@ -312,6 +312,20 @@ def system_stats() -> dict:
         conn.close()
 
 
+def set_user_display_name(user_id: int, display_name: str) -> Optional[str]:
+    conn = sqlite3.connect(get_db_path())
+    try:
+        row = conn.execute(
+            "UPDATE users SET display_name = ?, updated_at = datetime('now') WHERE id = ? "
+            "RETURNING display_name",
+            (display_name, user_id),
+        ).fetchone()
+        conn.commit()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
 def set_user_role(user_id: int, role: str) -> Optional[dict]:
     """Change permissions without changing the account's approval status."""
     conn = sqlite3.connect(get_db_path())

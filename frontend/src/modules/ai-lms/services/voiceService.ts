@@ -1,4 +1,6 @@
-import { apiFetch } from '@/lib/http/apiClient';
+import { apiFetch, parseApiError } from '@/lib/http/apiClient';
+
+export type VoiceProvider = 'deepgram';
 
 // Only a non-secret feature flag reaches the browser -- the real Deepgram key lives
 // server-side only (DEEPGRAM_API_KEY, no NEXT_PUBLIC_ prefix) inside the generic
@@ -9,22 +11,29 @@ export const isDeepgramEnabled = () =>
   (typeof window !== 'undefined' && window.localStorage.getItem('deepgram_enabled') === 'true');
 
 /** `language` 'hi' transcribes Hindi; left out (or 'en') is English, as before. */
-export async function deepgramSTT(audioBlob: Blob, language?: 'en' | 'hi'): Promise<string> {
-  const res = await apiFetch(language ? `/api/voice/stt?language=${language}` : '/api/voice/stt', {
+export async function deepgramSTT(
+  audioBlob: Blob,
+  language?: 'en' | 'hi',
+  provider?: VoiceProvider
+): Promise<string> {
+  const query = new URLSearchParams();
+  if (language) query.set('language', language);
+  if (provider) query.set('provider', provider);
+  const res = await apiFetch(`/api/voice/stt${query.size ? `?${query}` : ''}`, {
     method: 'POST',
     headers: { 'Content-Type': audioBlob.type },
     body: audioBlob,
   });
-  if (!res.ok) throw new Error('Deepgram STT failed');
+  if (!res.ok) throw new Error(provider ? await parseApiError(res) : 'Deepgram STT failed');
   const data = await res.json();
   return data.text || '';
 }
 
-export async function deepgramTTS(text: string): Promise<Blob> {
-  const res = await apiFetch('/api/voice/tts', {
+export async function deepgramTTS(text: string, provider?: VoiceProvider): Promise<Blob> {
+  const res = await apiFetch(`/api/voice/tts${provider ? `?provider=${provider}` : ''}`, {
     method: 'POST',
     body: JSON.stringify({ text }),
   });
-  if (!res.ok) throw new Error('Deepgram TTS failed');
+  if (!res.ok) throw new Error(provider ? await parseApiError(res) : 'Deepgram TTS failed');
   return await res.blob();
 }

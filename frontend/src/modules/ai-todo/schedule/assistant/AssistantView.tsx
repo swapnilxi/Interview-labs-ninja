@@ -59,8 +59,13 @@ export default function AssistantView() {
 
   // A notification for a job result opens `&run=<id>`: if that result isn't in the conversation, show the schedule.
   useEffect(() => {
-    if (!focusRun || !assistant.runsLoaded) return;
-    if (!timeline.some((r) => r.kind === 'run' && r.run.id === focusRun)) setPane('scheduled');
+    if (focusId && !focusRun) setPane('scheduled');
+  }, [focusId, focusRun]);
+
+  useEffect(() => {
+    if (focusRun && assistant.runsLoaded && !timeline.some((r) => r.kind === 'run' && r.run.id === focusRun)) {
+      setPane('scheduled');
+    }
   }, [focusRun, assistant.runsLoaded, timeline]);
 
   const scrollToEnd = useCallback((smooth = true) => {

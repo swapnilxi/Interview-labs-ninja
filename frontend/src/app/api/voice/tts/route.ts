@@ -21,12 +21,16 @@ export const POST = withNeonRead(async (req: NextRequest) => {
       return NextResponse.json({ detail: 'text is required' }, { status: 400 });
     }
 
-    const audioBuffer = await synthesizeSpeech(text);
+    const provider = new URL(req.url).searchParams.get('provider');
+    const audioBuffer = await synthesizeSpeech(text, provider);
     return new NextResponse(audioBuffer, {
       status: 200,
-      headers: { 'Content-Type': getTtsContentType() },
+      headers: { 'Content-Type': getTtsContentType(provider) },
     });
   } catch (err: any) {
-    return NextResponse.json({ detail: err.message || 'Failed to synthesize speech' }, { status: 500 });
+    return NextResponse.json(
+      { detail: err.message || 'Failed to synthesize speech' },
+      { status: 500 }
+    );
   }
 });

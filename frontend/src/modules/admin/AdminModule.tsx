@@ -9,6 +9,7 @@ import {
   fetchStats,
   fetchUsers,
   setUserRole,
+  updateOwnDisplayName,
   resetUserPassword,
   deleteUser,
   approveUser,
@@ -151,6 +152,7 @@ function StatusBadge({ status }: { status: AdminUser['status'] }) {
 
 type PendingAction =
   | { type: 'reset'; user: AdminUser }
+  | { type: 'display-name' }
   | { type: 'delete'; user: AdminUser }
   | { type: 'role'; user: AdminUser; next: AppRole }
   | { type: 'approve-request'; request: AdminAccessRequest }
@@ -163,6 +165,7 @@ type PendingAction =
 const CONFIRM_BUTTON_LABEL: Record<PendingAction['type'], string> = {
   delete: 'Delete',
   reset: 'Reset password',
+  'display-name': 'Save name',
   role: 'Change role',
   'approve-request': 'Approve',
   'deny-request': 'Deny',
@@ -183,7 +186,7 @@ const SIGNUP_ALERT_KEY = 'admin:last_pending_at';
 const SIGNUP_POLL_MS = 60_000;
 
 export default function AdminModule() {
-  const { user: me, hasPermission } = useAuth();
+  const { user: me, hasPermission, refreshUser } = useAuth();
   const isSuper = me?.role === 'superadmin';
   const canDelete = hasPermission('users:delete');
   const isAdmin = me?.role === 'admin' || me?.role === 'superadmin';
@@ -199,6 +202,8 @@ export default function AdminModule() {
   const [toast, setToast] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [resetPw, setResetPw] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [displayNameError, setDisplayNameError] = useState('');
   const [working, setWorking] = useState(false);
   const [expandedUserId, setExpandedUserId] = useState<number | null>(null);
 
@@ -308,15 +313,20 @@ export default function AdminModule() {
   };
 
   const runAction = async () => {
-    if (!pending) return;
+    if (!pending || working || (pending.type === 'display-name' && !displayName.trim())) return;
     setWorking(true);
     setError(null);
+    setDisplayNameError('');
     try {
       if (pending.type === 'role') {
         await setUserRole(pending.user.id, pending.next);
         flash(
           `${pending.user.email} is now ${pending.next === 'user' ? 'a regular user' : `${pending.next === 'admin' ? 'an' : 'a'} ${pending.next}`}.`
         );
+      } else if (pending.type === 'display-name') {
+        await updateOwnDisplayName(displayName.trim());
+        await refreshUser();
+        flash('Display name updated.');
       } else if (pending.type === 'reset') {
         await resetUserPassword(pending.user.id, resetPw);
         flash(`Password reset for ${pending.user.email}.`);
@@ -346,7 +356,9 @@ export default function AdminModule() {
       setResetPw('');
       await load(search, sortBy, sortDir);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Action failed');
+      const message = e instanceof Error ? e.message : 'Action failed';
+      if (pending.type === 'display-name') setDisplayNameError(message);
+      else setError(message);
     } finally {
       setWorking(false);
     }
@@ -717,6 +729,19 @@ export default function AdminModule() {
                               )}
                             </div>
                             <div className="text-xs text-muted-foreground truncate" title={u.email}>{u.email}</div>
+                            {isMe && (
+                              <button
+                                type="button"
+                                className="min-h-[36px] rounded text-xs font-medium text-primary hover:underline focus-ring"
+                                onClick={() => {
+                                  setDisplayName(u.display_name ?? '');
+                                  setDisplayNameError('');
+                                  setPending({ type: 'display-name' });
+                                }}
+                              >
+                                Edit display name
+                              </button>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -882,10 +907,35 @@ export default function AdminModule() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={pending.type === 'delete' ? 'Delete user?' : CONFIRM_BUTTON_LABEL[pending.type]}
+            aria-label={pending.type === 'display-name' ? 'Edit display name' : pending.type === 'delete' ? 'Delete user?' : CONFIRM_BUTTON_LABEL[pending.type]}
             className="w-full max-w-[440px] bg-card border border-border rounded-lg shadow-lg p-24 flex flex-col gap-18"
             onClick={(e) => e.stopPropagation()}
           >
+            {pending.type === 'display-name' && (
+              <>
+                <h3 className="font-heading text-lg font-semibold text-foreground">Edit display name</h3>
+                <label className="flex flex-col gap-6 text-sm font-medium text-foreground">
+                  Display name
+                  <input
+                    autoFocus
+                    value={displayName}
+                    maxLength={80}
+                    disabled={working}
+                    onChange={(event) => {
+                      setDisplayName(event.target.value);
+                      setDisplayNameError('');
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key === 'Enter') void runAction();
+                      if (event.key === 'Escape' && !working) setPending(null);
+                    }}
+                    className="rounded-md border border-border bg-input px-12 py-12 font-normal focus-ring"
+                  />
+                </label>
+                {displayNameError && <p role="alert" className="text-sm text-error">{displayNameError}</p>}
+              </>
+            )}
             {pending.type === 'delete' && (
               <>
                 <div className="flex items-center gap-12">
@@ -1039,7 +1089,8 @@ export default function AdminModule() {
               </button>
               <button
                 onClick={runAction}
-                disabled={working || (pending.type === 'reset' && resetPw.length < 8)}
+                disabled={working || (pending.type === 'reset' && resetPw.length < 8) ||
+                  (pending.type === 'display-name' && !displayName.trim())}
                 className={`py-12 px-18 rounded-md text-sm font-medium text-white transition-smooth focus-ring disabled:opacity-50 flex items-center gap-12 ${
                   DESTRUCTIVE_ACTION_TYPES.has(pending.type)
                     ? 'bg-error hover:mix-bg-error/90'

@@ -291,6 +291,27 @@ function handleListUsers(req: Request): Response {
   });
 }
 
+// PATCH /admin/users/me/display-name
+async function handleUpdateOwnDisplayName(req: Request): Promise<Response> {
+  return wrapAsync(async () => {
+    const { admin } = requirePermission(req, 'users:manage');
+    const body = await req.json().catch(() => null);
+    const name = typeof body?.display_name === 'string' ? body.display_name.trim() : '';
+    if (!name || Object.keys(body).length !== 1 || Array.from(name).length > 80 ||
+        /[\u0000-\u001f\u007f\ud800-\udfff]/u.test(name)) {
+      throw new HttpError(422, 'Enter a display name of 1–80 characters on one line.');
+    }
+    return withAdminDb((db) => {
+      const updated = db.get<{ display_name: string }>(
+        "UPDATE users SET display_name = ?, updated_at = datetime('now') WHERE id = ? RETURNING display_name",
+        name, admin.id,
+      );
+      if (!updated) throw new HttpError(404, 'Account not found');
+      return { id: admin.id, display_name: updated.display_name };
+    });
+  });
+}
+
 // PATCH /admin/users/:user_id/role
 async function handleSetRole(req: Request, userId: number): Promise<Response> {
   return wrapAsync(async () => {
@@ -583,6 +604,9 @@ export async function handleAdmin(req: Request, segments: string[]): Promise<Res
 
   // GET /admin/users[?search=...]
   if (method === 'GET' && seg0 === 'users' && !seg1) return handleListUsers(req);
+  if (method === 'PATCH' && seg0 === 'users' && seg1 === 'me' && seg2 === 'display-name' && !seg3) {
+    return handleUpdateOwnDisplayName(req);
+  }
 
   // /admin/users/:user_id/...
   if (seg0 === 'users' && seg1) {

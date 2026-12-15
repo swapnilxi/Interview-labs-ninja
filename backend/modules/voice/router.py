@@ -34,7 +34,7 @@ async def stt_endpoint(request: Request) -> Dict[str, str]:
     # Optional ?language=en|hi (workbook dictation offers Hindi); anything else = the default (English).
     language = request.query_params.get("language")
     try:
-        text = transcribe_audio(audio_bytes, content_type, language)
+        text = transcribe_audio(audio_bytes, content_type, language, provider=request.query_params.get("provider"))
     except RuntimeError as exc:
         # Missing DEEPGRAM_API_KEY — a server config problem, not a failed call.
         raise HTTPException(status_code=500, detail=str(exc))
@@ -44,13 +44,13 @@ async def stt_endpoint(request: Request) -> Dict[str, str]:
 
 
 @router.post("/tts")
-async def tts_endpoint(payload: VoiceTTSRequest) -> Response:
+async def tts_endpoint(payload: VoiceTTSRequest, provider: str | None = None) -> Response:
     """Synthesize speech via Deepgram. Key stays server-side."""
     try:
-        audio_bytes = synthesize_speech(payload.text)
+        audio_bytes = synthesize_speech(payload.text, provider=provider)
     except RuntimeError as exc:
         # Missing DEEPGRAM_API_KEY — a server config problem, not a failed call.
         raise HTTPException(status_code=500, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Deepgram TTS failed: {exc}")
-    return Response(content=audio_bytes, media_type=get_tts_content_type())
+    return Response(content=audio_bytes, media_type=get_tts_content_type(provider=provider))

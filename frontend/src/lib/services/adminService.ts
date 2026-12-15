@@ -86,6 +86,14 @@ export async function setUserRole(userId: number, role: AppRole): Promise<void> 
   if (!res.ok) throw new Error(await parseApiError(res));
 }
 
+export async function updateOwnDisplayName(displayName: string): Promise<void> {
+  const res = await apiFetch('/admin/users/me/display-name', {
+    method: 'PATCH',
+    body: JSON.stringify({ display_name: displayName }),
+  });
+  if (!res.ok) throw new Error(await parseApiError(res));
+}
+
 export async function resetUserPassword(userId: number, password: string): Promise<void> {
   const res = await apiFetch(`/admin/users/${userId}/reset-password`, {
     method: 'POST',

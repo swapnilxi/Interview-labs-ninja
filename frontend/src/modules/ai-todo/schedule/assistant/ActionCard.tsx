@@ -15,6 +15,8 @@ interface Props {
   onUndo: () => void;
   onConfirm: (yes: boolean) => void;
   onEditSchedule: (id: number) => void;
+  onOpenTasks?: () => void;
+  scheduleActionLabel?: string;
   /** run_schedule: that run's status once it shows in the conversation (undefined until then). */
   runStatus?: 'ok' | 'error' | 'running';
 }
@@ -47,10 +49,19 @@ function jobChips(
   return chips;
 }
 
-export default function ActionCard({ entry, onUndo, onConfirm, onEditSchedule, runStatus }: Props) {
+export default function ActionCard({
+  entry,
+  onUndo,
+  onConfirm,
+  onEditSchedule,
+  runStatus,
+  onOpenTasks,
+  scheduleActionLabel = 'Edit',
+}: Props) {
   const { action: a, state } = entry;
   const working = state === 'working';
   const undone = state === 'undone';
+  const savedTasks = a.type === 'add_tasks' && !undone ? (entry.taskIds?.length ?? 0) : 0;
 
   let icon = 'SparklesIcon';
   let kicker = '';
@@ -58,7 +69,7 @@ export default function ActionCard({ entry, onUndo, onConfirm, onEditSchedule, r
   let meta: React.ReactNode = null;
   let chips: { icon: string; label: string }[] = [];
   let body: React.ReactNode = null;
-  let canUndo = state === 'done';
+  let canUndo = state === 'done' || (state === 'failed' && savedTasks > 0);
   let editId: number | null = null;
 
   switch (a.type) {
@@ -162,6 +173,14 @@ export default function ActionCard({ entry, onUndo, onConfirm, onEditSchedule, r
       break;
   }
 
+  if (state === 'failed') {
+    icon = 'ExclamationTriangleIcon';
+    kicker =
+      a.type === 'add_tasks' && savedTasks > 0
+        ? `Saved ${savedTasks} of ${a.tasks.length} tasks`
+        : 'Couldn’t make the change';
+  }
+
   return (
     <div className="agt-card" data-state={state}>
       <div className="agt-card-row">
@@ -205,7 +224,7 @@ export default function ActionCard({ entry, onUndo, onConfirm, onEditSchedule, r
             </div>
           )}
 
-          {(canUndo || editId !== null || (a.type === 'add_tasks' && state === 'done')) && (
+          {(canUndo || editId !== null || savedTasks > 0) && (
             <div className="agt-card-actions">
               {editId !== null && (
                 <button
@@ -214,12 +233,13 @@ export default function ActionCard({ entry, onUndo, onConfirm, onEditSchedule, r
                   className="todo-btn todo-btn-quiet h-9 px-3 text-sm"
                 >
                   <Icon name="PencilSquareIcon" size={14} />
-                  Edit
+                  {scheduleActionLabel}
                 </button>
               )}
-              {a.type === 'add_tasks' && state === 'done' && (
+              {savedTasks > 0 && !working && (
                 <Link
                   href="/ai-todo?tab=smart"
+                  onClick={onOpenTasks}
                   className="todo-btn todo-btn-ghost h-9 px-3 text-sm"
                 >
                   <Icon name="ArrowTopRightOnSquareIcon" size={14} />

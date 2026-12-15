@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ThreadItem } from '@/lib/services/agentService';
+import type { VoiceProvider } from '@/modules/ai-lms/services/voiceService';
 import { listenOnce, speaker, textToSay, type Listening, type VoiceSettings } from './voice';
 
 /**
@@ -10,22 +11,26 @@ import { listenOnce, speaker, textToSay, type Listening, type VoiceSettings } fr
  * and when an answer is waiting for a tap (deleting a schedule asks for confirmation).
  */
 
-export type VoicePhase = 'off' | 'listening' | 'thinking' | 'speaking' | 'paused' | 'error';
+export type VoicePhase =
+  'off' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'paused' | 'error';
 
 interface Options {
   send: (text: string, opts: { voice?: boolean }) => Promise<ThreadItem | null>;
   settings: VoiceSettings;
+  provider?: VoiceProvider;
   /** 0–1 microphone level while listening (called often: keep it cheap). */
   onLevel?: (level: number) => void;
 }
 
-export function useVoiceConversation({ send, settings, onLevel }: Options) {
+export function useVoiceConversation({ send, settings, provider, onLevel }: Options) {
   const [phase, setPhase] = useState<VoicePhase>('off');
   const [caption, setCaption] = useState('');
   const [heard, setHeard] = useState('');
   const [answer, setAnswer] = useState<ThreadItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const openRef = useRef(false);
+  const turnRef = useRef(0);
+  const mounted = useRef(false);
   const phaseRef = useRef<VoicePhase>('off');
   const listening = useRef<Listening | null>(null);
   const settingsRef = useRef(settings);
@@ -40,29 +45,39 @@ export function useVoiceConversation({ send, settings, onLevel }: Options) {
 
   const listen = useCallback(async () => {
     if (!openRef.current || phaseRef.current === 'listening') return;
+    const turn = ++turnRef.current;
+    const current = () => openRef.current && turnRef.current === turn;
     speaker.stop();
     go('listening');
     setCaption('');
     setError(null);
-    const l = listenOnce({
-      onLevel: (v) => levelRef.current?.(v),
-      onInterim: setCaption,
-    });
-    listening.current = l;
     let text = '';
     try {
+      const l = listenOnce({
+        provider,
+        onTranscribing: () => {
+          if (current()) go('transcribing');
+        },
+        onLevel: (v) => {
+          if (current()) levelRef.current?.(v);
+        },
+        onInterim: (value) => {
+          if (current()) setCaption(value);
+        },
+      });
+      listening.current = l;
       text = await l.done;
     } catch (err) {
+      if (!current()) return;
       listening.current = null;
       levelRef.current?.(0);
-      if (!openRef.current) return;
       setError(err instanceof Error ? err.message : 'Voice input failed.');
       go('error');
       return;
     }
+    if (!current()) return;
     listening.current = null;
     levelRef.current?.(0);
-    if (!openRef.current) return;
     if (!text) {
       go('paused');
       return;
@@ -72,7 +87,7 @@ export function useVoiceConversation({ send, settings, onLevel }: Options) {
     setAnswer(null);
     go('thinking');
     const reply = await send(text, { voice: true });
-    if (!openRef.current) return;
+    if (!current()) return;
     setAnswer(reply);
     if (!reply) {
       go('paused');
@@ -84,16 +99,29 @@ export function useVoiceConversation({ send, settings, onLevel }: Options) {
       return;
     }
     go('speaking');
-    await speaker.speak(textToSay(reply.text, reply.speech), settingsRef.current);
-    if (!openRef.current || phaseRef.current !== 'speaking') return;
+    try {
+      await speaker.speak(textToSay(reply.text, reply.speech), settingsRef.current, provider);
+    } catch (err) {
+      if (!current()) return;
+      const detail = err instanceof Error ? err.message : '';
+      setError(
+        detail.includes('not configured')
+          ? detail
+          : 'Couldn’t play the reply. You can read it below.'
+      );
+      go('error');
+      return;
+    }
+    if (!current() || phaseRef.current !== 'speaking') return;
     if (reply.actions?.some((a) => a.state === 'confirm')) {
       go('paused');
       return;
     }
     void listen();
-  }, [send]);
+  }, [provider, send]);
 
   const open = useCallback(() => {
+    if (openRef.current) return;
     openRef.current = true;
     setHeard('');
     setAnswer(null);
@@ -104,6 +132,7 @@ export function useVoiceConversation({ send, settings, onLevel }: Options) {
 
   const close = useCallback(() => {
     openRef.current = false;
+    turnRef.current += 1;
     listening.current?.cancel();
     listening.current = null;
     speaker.stop();
@@ -125,8 +154,12 @@ export function useVoiceConversation({ send, settings, onLevel }: Options) {
   /** Stop listening (or speaking) and wait. */
   const pause = useCallback(() => {
     const p = phaseRef.current;
-    if (p === 'listening') {
+    if (p === 'listening' || p === 'transcribing') {
+      turnRef.current += 1;
       listening.current?.cancel();
+      listening.current = null;
+      levelRef.current?.(0);
+      go('paused');
     } else if (p === 'speaking') {
       phaseRef.current = 'paused';
       speaker.stop();
@@ -134,14 +167,20 @@ export function useVoiceConversation({ send, settings, onLevel }: Options) {
     }
   }, []);
 
-  useEffect(
-    () => () => {
-      openRef.current = false;
-      listening.current?.cancel();
-      speaker.stop();
-    },
-    []
-  );
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // React can replay effects after the first interaction in development. Release the mic on a real unmount.
+      queueMicrotask(() => {
+        if (mounted.current || !openRef.current) return;
+        openRef.current = false;
+        turnRef.current += 1;
+        listening.current?.cancel();
+        speaker.stop();
+      });
+    };
+  }, []);
 
   return { phase, caption, heard, answer, error, open, close, tap, pause };
 }

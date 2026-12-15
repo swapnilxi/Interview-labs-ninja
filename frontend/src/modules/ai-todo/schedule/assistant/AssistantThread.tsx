@@ -53,6 +53,10 @@ interface Props {
   onEditSchedule: (id: number) => void;
   onOpenSchedule: (id: number, runId?: number) => void;
   focusRun: number | null;
+  avatar?: React.ReactNode;
+  emptyContent?: React.ReactNode;
+  onOpenTasks?: () => void;
+  scheduleActionLabel?: string;
 }
 
 function dayLabel(at: number): string {
@@ -72,6 +76,7 @@ export default function AssistantThread(props: Props) {
   const { timeline, busy, onSuggest } = props;
 
   if (!timeline.length && !busy) {
+    if (props.emptyContent !== undefined) return props.emptyContent;
     return (
       <div className="agt-empty">
         <h3 className="agt-empty-title">What should I take care of?</h3>
@@ -132,12 +137,12 @@ export default function AssistantThread(props: Props) {
           </React.Fragment>
         );
       })}
-      {busy && <Thinking />}
+      {busy && <Thinking avatar={props.avatar} />}
     </div>
   );
 }
 
-function Thinking() {
+function Thinking({ avatar }: { avatar?: React.ReactNode }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const t = window.setTimeout(() => setSlow(true), 5000);
@@ -146,7 +151,7 @@ function Thinking() {
   return (
     <div className="agt-bot">
       <span className="agt-avatar" aria-hidden>
-        <Icon name="SparklesIcon" size={15} />
+        {avatar ?? <Icon name="SparklesIcon" size={15} />}
       </span>
       <div className="agt-thinking" role="status">
         <span className="agt-dots" aria-hidden>
@@ -263,11 +268,18 @@ function BotMessage({
   onUndo,
   onConfirm,
   onEditSchedule,
+  avatar,
+  onOpenTasks,
+  scheduleActionLabel,
 }: Props & { item: ThreadItem }) {
   return (
     <div className="agt-bot" data-failed={item.failed ? 'true' : undefined}>
       <span className="agt-avatar" aria-hidden>
-        <Icon name={item.failed ? 'ExclamationTriangleIcon' : 'SparklesIcon'} size={15} />
+        {avatar && !item.failed ? (
+          avatar
+        ) : (
+          <Icon name={item.failed ? 'ExclamationTriangleIcon' : 'SparklesIcon'} size={15} />
+        )}
       </span>
       <div className="agt-bot-body">
         {item.searched && (
@@ -289,6 +301,8 @@ function BotMessage({
             onUndo={() => onUndo(item.id, i)}
             onConfirm={(yes) => onConfirm(item.id, i, yes)}
             onEditSchedule={onEditSchedule}
+            onOpenTasks={onOpenTasks}
+            scheduleActionLabel={scheduleActionLabel}
           />
         ))}
         {item.notes?.map((note, i) => (

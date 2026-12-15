@@ -15,6 +15,7 @@ import {
   deepgramSTT,
   deepgramTTS,
   isDeepgramEnabled,
+  type VoiceProvider,
 } from '@/modules/ai-lms/services/voiceService';
 import { isNativeApp } from '@/lib/reminders/nativeReminders';
 import { micBlockedMessage, micStartErrorMessage } from '@/components/voice/micPermission';
@@ -140,11 +141,15 @@ class Speaker {
   private serverBroken = false;
 
   /** Speaks `text`; resolves when it has been said or stop() was called. */
-  async speak(text: string, settings: VoiceSettings): Promise<void> {
+  async speak(text: string, settings: VoiceSettings, provider?: VoiceProvider): Promise<void> {
     this.stop();
     const said = text.trim();
     if (!said) return;
     const token = ++this.token;
+    if (provider === 'deepgram') {
+      await this.speakServer(said, token, provider);
+      return;
+    }
     const deviceOk = deviceVoices().length > 0 && !isNativeApp();
     const wantServer =
       settings.engine === 'server' ||
@@ -164,19 +169,19 @@ class Speaker {
   }
 
   /** Plays the pieces in order, fetching the next one while the current one plays. Throws only on the first piece. */
-  private async speakServer(text: string, token: number): Promise<void> {
+  private async speakServer(text: string, token: number, provider?: VoiceProvider): Promise<void> {
     const pieces = chunks(text, 1500).map((piece) => piece.slice(0, 1900));
-    let next: Promise<Blob> | null = deepgramTTS(pieces[0]);
+    let next: Promise<Blob> | null = deepgramTTS(pieces[0], provider);
     for (let i = 0; i < pieces.length && next; i++) {
       let blob: Blob;
       try {
         blob = await next;
       } catch (err) {
-        if (i === 0) throw err;
+        if (i === 0 || provider) throw err;
         return;
       }
       if (token !== this.token) return;
-      next = i + 1 < pieces.length ? deepgramTTS(pieces[i + 1]) : null;
+      next = i + 1 < pieces.length ? deepgramTTS(pieces[i + 1], provider) : null;
       next?.catch(() => {});
       await this.play(blob, token);
       if (token !== this.token) return;
@@ -286,10 +291,13 @@ export interface Listening {
 }
 
 export interface ListenOptions {
+  provider?: VoiceProvider;
   /** 0–1 microphone level, for the orb. */
   onLevel?: (level: number) => void;
   /** Live caption (browser recognizer only). */
   onInterim?: (text: string) => void;
+  /** The recording has ended and the server is transcribing it. */
+  onTranscribing?: () => void;
   /** Stop after this long with nothing said. */
   silenceMs?: number;
 }
@@ -301,7 +309,7 @@ export function canListen(): boolean {
 }
 
 export function listenOnce(opts: ListenOptions = {}): Listening {
-  const useServer = isDeepgramEnabled() || !recognizerCtor();
+  const useServer = opts.provider === 'deepgram' || isDeepgramEnabled() || !recognizerCtor();
   return useServer ? listenWithServer(opts) : listenWithBrowser(opts);
 }
 
@@ -310,6 +318,7 @@ function meter(stream: MediaStream, onLevel: (level: number, rms: number) => voi
   const Ctx = window.AudioContext || (window as any).webkitAudioContext;
   if (!Ctx) return () => {};
   const ctx: AudioContext = new Ctx();
+  if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
   const source = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 1024;
@@ -444,11 +453,18 @@ function listenWithServer(opts: ListenOptions): Listening {
   let cancelled = false;
   let stopRequested = false;
   let manual = false;
+  let limit: number | undefined;
   const silenceMs = opts.silenceMs ?? 8000;
 
   const stopRecorder = () => {
     stopRequested = true;
     if (recorder && recorder.state === 'recording') recorder.stop();
+  };
+
+  const releaseMic = () => {
+    window.clearTimeout(limit);
+    stopMeter();
+    stream?.getTracks().forEach((track) => track.stop());
   };
 
   const done = new Promise<string>((resolve, reject) => {
@@ -460,7 +476,7 @@ function listenWithServer(opts: ListenOptions): Listening {
         return;
       }
       if (stopRequested) {
-        stream.getTracks().forEach((t) => t.stop());
+        releaseMic();
         resolve('');
         return;
       }
@@ -487,28 +503,47 @@ function listenWithServer(opts: ListenOptions): Listening {
         }
         if (heard && now - lastLoud > 1300) stopRecorder();
         else if (!heard && now - started > silenceMs) stopRecorder();
-        else if (now - started > 45_000) stopRecorder();
       });
       rec.ondataavailable = (e) => {
         if (e.data.size) parts.push(e.data);
       };
+      rec.onerror = () => {
+        cancelled = true;
+        releaseMic();
+        reject(new Error('Recording stopped. Check your microphone and try again.'));
+      };
       rec.onstop = async () => {
-        stopMeter();
-        stream?.getTracks().forEach((t) => t.stop());
+        releaseMic();
         // Nothing loud enough was heard: skip the round trip, unless you said you were done yourself.
         if (cancelled || (!heard && !manual)) {
           resolve('');
           return;
         }
+        opts.onTranscribing?.();
         try {
-          const text = await deepgramSTT(new Blob(parts, { type: rec.mimeType || 'audio/webm' }));
+          const text = await deepgramSTT(
+            new Blob(parts, { type: rec.mimeType || 'audio/webm' }),
+            undefined,
+            opts.provider
+          );
           resolve(text.trim());
-        } catch {
-          reject(new Error('Couldn’t turn that into text. Try again.'));
+        } catch (err) {
+          const detail = err instanceof Error ? err.message : '';
+          reject(
+            new Error(
+              detail.includes('not configured')
+                ? detail
+                : 'Couldn’t turn that into text. Try again.'
+            )
+          );
         }
       };
       rec.start();
-    })();
+      limit = window.setTimeout(stopRecorder, 45_000);
+    })().catch((err) => {
+      releaseMic();
+      reject(new Error(micStartErrorMessage(err)));
+    });
   });
 
   return {

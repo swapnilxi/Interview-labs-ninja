@@ -77,7 +77,7 @@ function browserTimezone(): string | null {
 }
 
 export const agentService = {
-  async chat(turns: ChatTurn[], opts: { voice?: boolean } = {}): Promise<AgentReply> {
+  async chat(turns: ChatTurn[], opts: { voice?: boolean; surface?: AssistantSurface } = {}): Promise<AgentReply> {
     const res = await todoFetch('/todo/agent/chat', {
       method: 'POST',
       body: JSON.stringify({
@@ -85,6 +85,7 @@ export const agentService = {
         now: toLocalStamp(new Date()),
         timezone: browserTimezone(),
         voice: !!opts.voice,
+        surface: opts.surface,
         ...defaultAIRequestFields(),
       }),
     });
@@ -149,6 +150,8 @@ export interface StoredThread {
   clearedAt: number;
 }
 
+export type AssistantSurface = 'scheduler' | 'sidebar';
+
 const THREAD_KEY = 'labninja.assistant.thread.v1';
 const THREAD_MAX = 80;
 
@@ -165,9 +168,14 @@ function userKey(): string {
   }
 }
 
-export function loadThread(): StoredThread {
+function threadKey(surface: AssistantSurface): string {
+  // Keep the original storage key so Hammy can still open the existing conversation.
+  return `${THREAD_KEY}:${userKey()}${surface === 'sidebar' ? ':pip' : ''}`;
+}
+
+export function loadThread(surface: AssistantSurface = 'scheduler'): StoredThread {
   try {
-    const raw = window.localStorage.getItem(`${THREAD_KEY}:${userKey()}`);
+    const raw = window.localStorage.getItem(threadKey(surface));
     if (!raw) return { items: [], clearedAt: 0 };
     const parsed = JSON.parse(raw) as StoredThread;
     return {
@@ -179,10 +187,10 @@ export function loadThread(): StoredThread {
   }
 }
 
-export function saveThread(thread: StoredThread) {
+export function saveThread(thread: StoredThread, surface: AssistantSurface = 'scheduler') {
   try {
     window.localStorage.setItem(
-      `${THREAD_KEY}:${userKey()}`,
+      threadKey(surface),
       JSON.stringify({ items: thread.items.slice(-THREAD_MAX), clearedAt: thread.clearedAt })
     );
   } catch {
@@ -199,7 +207,10 @@ const errorText = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
 
 /** Runs a just-proposed action. A delete is not run: it waits for a tap ('confirm'). */
-export async function applyAction(action: AgentAction): Promise<ActionEntry> {
+export async function applyAction(
+  action: AgentAction,
+  surface: AssistantSurface = 'scheduler'
+): Promise<ActionEntry> {
   try {
     switch (action.type) {
       case 'create_schedule': {
@@ -218,14 +229,20 @@ export async function applyAction(action: AgentAction): Promise<ActionEntry> {
         return { action, state: 'confirm' };
       case 'add_tasks': {
         const ids: number[] = [];
-        for (const t of action.tasks) {
-          const task = await todoService.createTaskStrict({
-            title: t.title,
-            priority: t.priority,
-            due_date: t.due_date,
-            context: 'Added by the Scheduler.',
-          });
-          ids.push(task.id);
+        const token = getToken();
+        try {
+          for (const t of action.tasks) {
+            if (getToken() !== token) throw new Error('Your session changed. Sign in and try again.');
+            const task = await todoService.createTaskStrict({
+              title: t.title,
+              priority: t.priority,
+              due_date: t.due_date,
+              context: surface === 'sidebar' ? 'Added by Hammy.' : 'Added by the Scheduler.',
+            });
+            ids.push(task.id);
+          }
+        } catch (err) {
+          return { action, state: 'failed', taskIds: ids, error: errorText(err, 'Could not save all the tasks.') };
         }
         return { action, state: 'done', taskIds: ids };
       }
@@ -293,13 +310,22 @@ export async function undoAction(entry: ActionEntry): Promise<ActionEntry> {
     } else if (a.type === 'delete_schedule' && entry.deleted) {
       await scheduleService.create(entry.deleted);
     } else if (a.type === 'add_tasks' && entry.taskIds) {
-      for (const id of entry.taskIds) await todoService.deleteTask(id);
+      const remaining: number[] = [];
+      const token = getToken();
+      for (const id of entry.taskIds) {
+        if (getToken() !== token || !(await todoService.deleteTask(id))) remaining.push(id);
+      }
+      if (remaining.length) {
+        return { ...entry, taskIds: remaining, error: 'Some tasks could not be removed. Try Undo again.' };
+      }
     } else if (a.type === 'complete_task') {
-      await todoService.updateTask(a.id, { status: a.before });
+      if (!(await todoService.updateTask(a.id, { status: a.before }))) {
+        throw new Error('Could not reopen the task. Try Undo again.');
+      }
     } else {
       return entry;
     }
-    return { ...entry, state: 'undone' };
+    return { ...entry, state: 'undone', error: undefined };
   } catch (err) {
     return { ...entry, error: errorText(err, 'Could not undo it.') };
   }

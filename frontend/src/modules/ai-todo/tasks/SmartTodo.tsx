@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import TaskTree from './TaskTree';
 import EisenhowerMatrix, { MatrixItem } from '@/components/ui/EisenhowerMatrix';
 import WeeklyPlan from './WeeklyPlan';
-import { todoService, withPeriod, getRelativeDueDate, Task, type ViewMode } from '@/lib/services/todoService';
+import { TASKS_CHANGED_EVENT, todoService, withPeriod, getRelativeDueDate, Task, type ViewMode } from '@/lib/services/todoService';
 import { paretoService } from '@/lib/services/paretoService';
 import TaskNode from './TaskNode';
 import Icon from '@/components/ui/AppIcon';
@@ -119,6 +119,22 @@ export default function SmartTodo({ model }: SmartTodoProps) {
     if (activeSubView === 'matrix') {
       loadMatrixTasks();
     }
+  }, [activeSubView, loadMatrixTasks]);
+
+  useEffect(() => {
+    let refresh: number | undefined;
+    const onChange = () => {
+      window.clearTimeout(refresh);
+      refresh = window.setTimeout(() => {
+        if (activeSubView === 'matrix') void loadMatrixTasks();
+        if (activeSubView === 'tree') setTreeRefreshSignal((signal) => signal + 1);
+      }, 120);
+    };
+    window.addEventListener(TASKS_CHANGED_EVENT, onChange);
+    return () => {
+      window.clearTimeout(refresh);
+      window.removeEventListener(TASKS_CHANGED_EVENT, onChange);
+    };
   }, [activeSubView, loadMatrixTasks]);
 
   useEffect(() => () => {

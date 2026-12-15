@@ -14,6 +14,8 @@ import { useIsNativeApp } from '@/lib/pwa/installApp';
 import { LAB_GROUPS, LABS_HOME, LABS_PROJECT_LINK, isLabsPath, navigableLabsInGroup } from '@/modules/labs/common/labCatalog';
 import { useAuth } from '@/contexts/AuthContext';
 import { LEARNING_NAV } from '@/modules/learning-journey/navigation';
+import { lockScroll } from '@/lib/ui/layers';
+import SidebarAssistant, { HammyAvatar, type SidebarAssistantHandle } from './SidebarAssistant';
 import {
   SidebarMode,
   applySidebarMode,
@@ -213,6 +215,8 @@ export default function Sidebar({
   const search = useLocationSearch();
   const locationParams = new URLSearchParams(search);
   const { user, isGuest, isAdmin, logout } = useAuth();
+  const canCall = user?.status === 'approved';
+  const assistantRef = useRef<SidebarAssistantHandle>(null);
   const [internalMode, setInternalMode] = useState<SidebarMode>('expanded');
 
   const mode = propMode ?? internalMode;
@@ -277,6 +281,11 @@ export default function Sidebar({
 
   // Rail account menu (Settings, Install app, theme, hide, log out): closes on outside click, Escape and navigation.
   const [railMenuOpen, setRailMenuOpen] = useState(false);
+  const startCall = () => {
+    setRailTip(null);
+    setRailMenuOpen(false);
+    assistantRef.current?.call();
+  };
   useEffect(() => {
     if (!railMenuOpen) return;
     const onDown = (e: PointerEvent) => {
@@ -353,13 +362,13 @@ export default function Sidebar({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !document.querySelector('[data-modal-root][data-state="open"]')) onClose();
     };
     document.addEventListener('keydown', onKeyDown);
-    document.body.style.overflow = 'hidden';
+    const releaseScroll = lockScroll();
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = '';
+      releaseScroll();
     };
   }, [isOpen, onClose]);
 
@@ -466,6 +475,7 @@ export default function Sidebar({
 
   return (
     <>
+      {canCall && <SidebarAssistant key={user.id} ref={assistantRef} onNavigate={onClose} />}
       {/* ─────────────────────────────────────────────────────────────
           1. ICON-ONLY DOCKED SIDEBAR RAIL (VISIBLE WHEN mode === 'icon-only')
           ───────────────────────────────────────────────────────────── */}
@@ -512,6 +522,11 @@ export default function Sidebar({
 
             {renderRailLink('/verify', 'CheckBadgeIcon', 'teal', 'Certificate Verify', pathname === '/verify' || pathname.startsWith('/verify/'))}
 
+            {canCall && (
+              <button type="button" className={railItemClass(false)} aria-label="Call Hammy" aria-haspopup="dialog" onClick={startCall} {...tip('Call Hammy')}>
+                <NavTile tint="orange" size="rail" soft><HammyAvatar size={34} /></NavTile>
+              </button>
+            )}
             {isAdmin && renderRailLink('/admin', 'ShieldCheckIcon', 'gray', 'Admin Portal', isActivePath('/admin'))}
           </nav>
 
@@ -749,6 +764,29 @@ export default function Sidebar({
             )}
           </section>
 
+          {(canCall || isAdmin) && (
+            <section className="drawer-group" aria-label="Workspace tools">
+              {canCall && (
+                <button type="button" className={drawerRowClass(false)} aria-haspopup="dialog" onClick={startCall}>
+                  <NavTile tint="orange" soft><HammyAvatar size={31} /></NavTile>
+                  <span className="flex-1">Call Hammy</span>
+                  <Icon name="PhoneIcon" size={17} className="text-muted-foreground" />
+                </button>
+              )}
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  onClick={onClose}
+                  aria-current={isActivePath('/admin') ? 'page' : undefined}
+                  className={drawerRowClass(isActivePath('/admin'))}
+                >
+                  <NavTile icon="ShieldCheckIcon" tint="gray" />
+                  <span>Admin Portal</span>
+                </Link>
+              )}
+            </section>
+          )}
+
           <p className="px-3 py-2 text-xs font-semibold text-muted-foreground">Apps</p>
 
           <section className="drawer-group p-1.5" aria-label="Apps">
@@ -772,9 +810,6 @@ export default function Sidebar({
                 { label: 'LinkedIn', path: '/linkedin-post-generator', icon: 'PencilSquareIcon', tint: 'cyan', active: isActivePath('/linkedin-post-generator') },
                 { label: 'Career Studio', path: '/career', icon: 'BriefcaseIcon', tint: 'brown', active: isCareerRoute, submenu: 'career' },
                 { label: 'Verify', path: '/verify', icon: 'CheckBadgeIcon', tint: 'teal', active: pathname === '/verify' || pathname.startsWith('/verify/') },
-                ...(isAdmin
-                  ? [{ label: 'Admin', path: '/admin', icon: 'ShieldCheckIcon', tint: 'gray' as Tint, active: isActivePath('/admin') }]
-                  : []),
               ];
 
               const submenus: Record<

@@ -21,16 +21,29 @@ import { synthesizeSpeechLocal } from './localTts';
 export async function transcribeAudio(
   audioBuffer: ArrayBuffer,
   contentType: string,
-  language?: string | null
+  language?: string | null,
+  overrideProvider?: string | null
 ): Promise<string> {
-  const provider = (process.env.VOICE_STT_PROVIDER || 'deepgram').trim().toLowerCase();
+  const provider =
+    overrideProvider === 'deepgram'
+      ? 'deepgram'
+      : (process.env.VOICE_STT_PROVIDER || 'deepgram').trim().toLowerCase();
   if (provider === 'local') return transcribeAudioLocal(audioBuffer, contentType);
   return transcribeAudioDeepgram(audioBuffer, contentType, language);
 }
 
-export async function synthesizeSpeech(text: string): Promise<ArrayBuffer> {
-  const provider = (process.env.VOICE_TTS_PROVIDER || 'deepgram').trim().toLowerCase();
-  if (provider === 'local') return synthesizeSpeechLocal(text);
+function useLocalTts(overrideProvider?: string | null): boolean {
+  return (
+    overrideProvider !== 'deepgram' &&
+    process.env.VOICE_TTS_PROVIDER?.trim().toLowerCase() === 'local'
+  );
+}
+
+export async function synthesizeSpeech(
+  text: string,
+  overrideProvider?: string | null
+): Promise<ArrayBuffer> {
+  if (useLocalTts(overrideProvider)) return synthesizeSpeechLocal(text);
   return synthesizeSpeechDeepgram(text);
 }
 
@@ -40,7 +53,6 @@ export async function synthesizeSpeech(text: string): Promise<ArrayBuffer> {
  * response mislabeled with the wrong Content-Type can fail to play in the
  * browser even though the bytes themselves are fine.
  */
-export function getTtsContentType(): string {
-  const provider = (process.env.VOICE_TTS_PROVIDER || 'deepgram').trim().toLowerCase();
-  return provider === 'local' ? 'audio/wav' : 'audio/mpeg';
+export function getTtsContentType(overrideProvider?: string | null): string {
+  return useLocalTts(overrideProvider) ? 'audio/wav' : 'audio/mpeg';
 }

@@ -31,6 +31,7 @@ interface Props {
 const PHASE_TEXT: Record<VoicePhase, string> = {
   off: 'Starting…',
   listening: 'Listening',
+  transcribing: 'Transcribing',
   thinking: 'Thinking',
   speaking: 'Speaking',
   paused: 'Paused',
@@ -40,6 +41,7 @@ const PHASE_TEXT: Record<VoicePhase, string> = {
 const PHASE_HINT: Record<VoicePhase, string> = {
   off: '',
   listening: 'Talk, then pause. Tap the circle when you’re done.',
+  transcribing: 'Turning what you said into text.',
   thinking: 'Reading your data, and the web if it needs to.',
   speaking: 'Tap the circle to interrupt.',
   paused: 'Tap the circle to talk.',
@@ -199,7 +201,7 @@ export default function VoiceMode(props: Props) {
           type="button"
           className="agt-voice-btn"
           onClick={phase === 'listening' || phase === 'speaking' ? convo.pause : convo.tap}
-          disabled={phase === 'thinking'}
+          disabled={phase === 'thinking' || phase === 'transcribing'}
           aria-label={phase === 'listening' || phase === 'speaking' ? 'Pause' : 'Talk'}
           title={phase === 'listening' || phase === 'speaking' ? 'Pause' : 'Talk'}
         >

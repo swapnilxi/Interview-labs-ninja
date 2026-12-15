@@ -59,6 +59,18 @@ with TestClient(app) as client:
         expected = sorted(DEFAULT_PERMISSIONS.get(role, set()))
         check(f"{role} default permissions", sorted(me["permissions"]) == expected, f"got {me['permissions']!r} expected {expected!r}")
 
+    name_path = "/admin/users/me/display-name"
+    name_payload = {"display_name": "  Portal Admin  "}
+    check("display-name changes require login", call("PATCH", name_path, None, json=name_payload).status_code == 401)
+    check("non-admin cannot use the display-name route", call("PATCH", name_path, "user", json=name_payload).status_code == 403)
+    check("display-name route rejects a target ID", call("PATCH", name_path, "admin", json={**name_payload, "user_id": ids["user"]}).status_code == 422)
+    check("display-name route rejects blank names", call("PATCH", name_path, "admin", json={"display_name": "  "}).status_code == 422)
+    update = call("PATCH", name_path, "admin", json=name_payload)
+    check("admin can trim and update their own display name",
+          update.status_code == 200 and update.json() == {"id": ids["admin"], "display_name": "Portal Admin"})
+    check("updated display name is returned by auth/me", call("GET", "/auth/me", "admin").json()["display_name"] == "Portal Admin")
+    check("other users keep their display names", call("GET", "/auth/me", "user").json()["display_name"] is None)
+
     # 2. Validation + duplicate handling on POST /access-requests.
     check("both fields set -> 422", call("POST", "/access-requests", "user", json={"requested_role": "editor", "permission": "ai_lms:edit"}).status_code == 422)
     check("neither field set -> 422", call("POST", "/access-requests", "user", json={}).status_code == 422)

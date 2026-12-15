@@ -12,7 +12,7 @@ directly, or via the access-request workflow below, without a full role change.
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from modules.auth import db as auth_db
 from modules.auth.dependencies import (
@@ -40,6 +40,12 @@ db_router = APIRouter(prefix="/api/admin/db", tags=["admin"])
 
 class RoleUpdateRequest(BaseModel):
     role: str = Field(pattern="^(user|editor|instructor|admin|superadmin)$")
+
+
+class DisplayNameUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    display_name: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]+$")
 
 
 class PasswordResetRequest(BaseModel):
@@ -87,6 +93,17 @@ async def get_users(
     for u in users:
         u["permissions"] = effective_permissions(u)
     return users
+
+
+@router.patch("/users/me/display-name")
+async def update_own_display_name(
+    payload: DisplayNameUpdateRequest,
+    admin: dict = Depends(require_permission("users:manage")),
+) -> dict:
+    display_name = auth_db.set_user_display_name(admin["id"], payload.display_name)
+    if display_name is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    return {"id": admin["id"], "display_name": display_name}
 
 
 @router.patch("/users/{user_id}/role")
