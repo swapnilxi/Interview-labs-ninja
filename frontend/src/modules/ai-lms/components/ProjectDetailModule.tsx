@@ -1,6 +1,7 @@
 'use client';
 
 import ModuleVideos from './ModuleVideos';
+import AgentTaskHandoff from './AgentTaskHandoff';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
@@ -815,6 +816,7 @@ export default function ProjectDetailModule({
             )}
           </div>
         </div>
+        <AgentTaskHandoff lmsClass={lmsClass} subject={project} item={item} />
         {editing && topicEdit && (
           <div className="flex flex-col sm:flex-row gap-2">
             <input
@@ -993,6 +995,7 @@ export default function ProjectDetailModule({
             </button>
           )}
 
+          {!isQuestionsHeader && <AgentTaskHandoff lmsClass={lmsClass} subject={project} item={flat.item} />}
           <MoreMenu items={more} label={`More actions for ${flat.item.title}`} />
         </div>
       </div>
