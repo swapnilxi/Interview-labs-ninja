@@ -18,6 +18,7 @@ import ConfirmDialog from './components/ConfirmDialog';
 import EmptyState from './components/EmptyState';
 import QuickLessonGenerator from './components/QuickLessonGenerator';
 import ProjectDetailModule from './components/ProjectDetailModule';
+import AgentTaskHandoff from './components/AgentTaskHandoff';
 import { useLmsCopilotContext } from './context/LmsCopilotContext';
 import { subjectCopilotContext } from './utils/copilotContext';
 
@@ -208,6 +209,7 @@ export default function SubjectDetailModule({ classSlug, subjectSlug }: SubjectD
           </div>
         </div>
 
+        {projectTab === 'modules' && <AgentTaskHandoff lmsClass={lmsClass} subject={subject} setup />}
         <ProjectDetailModule
           project={subject}
           lmsClass={lmsClass}
@@ -356,6 +358,7 @@ export default function SubjectDetailModule({ classSlug, subjectSlug }: SubjectD
       />}
 
       {/* Lesson List */}
+      <AgentTaskHandoff lmsClass={lmsClass} subject={subject} setup />
       <section className="space-y-4">
         {lessons.length === 0 ? (
           <EmptyState
