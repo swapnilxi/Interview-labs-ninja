@@ -6,14 +6,14 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { findUserByEmail, verifyPassword, createAccessToken } from '../_shared/db';
+import { findUserByEmail, verifyPassword, createAccessToken, publicUser } from '../_shared/db';
 
 export async function handleLogin(req: NextRequest): Promise<NextResponse> {
   try {
     const body = await req.json();
     const { email, password } = body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
       return NextResponse.json(
         { detail: 'Email and password are required' },
         { status: 400 }
@@ -28,17 +28,12 @@ export async function handleLogin(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const token = createAccessToken(user.id, user.email);
+    const token = createAccessToken(user.id, user.email, user.session_version);
 
     return NextResponse.json({
       access_token: token,
       token_type: 'bearer',
-      user: {
-        id: user.id,
-        email: user.email,
-        display_name: user.display_name,
-        role: user.role,
-      },
+      user: publicUser(user),
     });
   } catch (err) {
     console.error('[fe-api/auth/login] Unexpected error:', err);

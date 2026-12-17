@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.vercel/
+.framecraft/
+.env*
+!.env.example
+.DS_Store
+renders/
+output/

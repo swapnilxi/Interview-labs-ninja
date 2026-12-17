@@ -1,8 +1,8 @@
 export interface PdfDocument {
   id: string;
   name: string;
-  type?: 'pdf' | 'paste';
-  sourceType: 'pdf' | 'paste';
+  type?: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
+  sourceType: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
   totalPages?: number;
   totalChunks: number;
   extractedText: string;
@@ -10,6 +10,10 @@ export interface PdfDocument {
   createdAt: string;
   updatedAt?: string;
   lastOpenedAt?: string;
+  /** Where it is kept: only on this device, or in the cloud library (and cached here once opened). */
+  source?: 'local' | 'cloud';
+  /** A cloud document's rendered source (HTML / Markdown / text), when the server kept it. */
+  rawContent?: string;
 }
 
 export interface DocumentChunk {

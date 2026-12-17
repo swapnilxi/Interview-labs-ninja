@@ -75,7 +75,7 @@ export type BookmarkInput = {
   chunkTitle: string;
   chunkContent: string;
   docTitle?: string;
-  sourceType?: 'pdf' | 'paste';
+  sourceType?: 'pdf' | 'paste' | 'html' | 'docx' | 'md' | 'txt';
   createdAt?: string;
   savedAt?: string;
 };

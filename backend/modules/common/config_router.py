@@ -3,14 +3,17 @@
 Endpoints:
   GET  /config/ollama-status         — Probe Ollama instance & return available models
   POST /config/test-key              — Make one real call to a provider to confirm a key works
+  GET  /config/ai-default            — Report the AI_PROVIDER / AI_MODEL default from the env
 
 Note: there is intentionally no settings GET/POST here. AI provider keys and
 model choices live only in the browser's localStorage (see
 frontend/src/lib/services/settingsService.ts) and are sent with each AI
 request — never persisted server-side. That's what lets one deployment be
-shared by multiple people, each using their own keys. test-key is unauthenticated
-for the same reason the Config page itself is guest-accessible — the key
-being tested is the caller's own, supplied in the request body, never stored.
+shared by multiple people, each using their own keys. ai-default is read-only
+and reports only the provider/model names derived from the env (never keys),
+used when a request's model is left empty. The key test-key checks is the caller's
+own, supplied in the request body, never stored. Every endpoint here needs a login:
+the app is login-only since 2026-11-16 (the Config page included).
 """
 
 from __future__ import annotations
@@ -20,12 +23,13 @@ import urllib.error
 import urllib.request
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from modules.common.ai_client import test_provider_key
+from modules.auth.dependencies import get_current_user_id
+from modules.common.ai import ai_default_info, test_provider_key
 
-router = APIRouter(prefix="/config", tags=["config"])
+router = APIRouter(prefix="/config", tags=["config"], dependencies=[Depends(get_current_user_id)])
 
 
 class TestKeyRequest(BaseModel):
@@ -38,6 +42,11 @@ class TestKeyRequest(BaseModel):
 async def test_key(payload: TestKeyRequest) -> dict:
     ok, message = test_provider_key(payload.provider, payload.api_key, payload.base_url or "")
     return {"ok": ok, "message": message}
+
+
+@router.get("/ai-default")
+async def ai_default() -> dict:
+    return ai_default_info()
 
 
 @router.get("/ollama-status")

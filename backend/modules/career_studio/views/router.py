@@ -19,7 +19,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from modules.auth.dependencies import get_current_user_id
-from modules.common.ai_client import AISettings
+from modules.common.ai import AISettings
 
 from . import db as views_db
 from ..analysis.db import get_latest_analysis, insert_analysis
@@ -198,6 +198,7 @@ def _coerce_item(raw_item, notes: list[str], section_label: str) -> dict:
         "subtitle": str(raw_item.get("subtitle") or ""),
         "date": str(raw_item.get("date") or ""),
         "bullets": bullets,
+        **({"location": str(raw_item["location"])} if raw_item.get("location") else {}),
     }
 
 
@@ -215,7 +216,16 @@ def _coerce_content(section_type: str, raw_content: dict, notes: list[str], sect
             "email": str(raw_content.get("email") or ""),
             "phone": str(raw_content.get("phone") or ""),
             "location": str(raw_content.get("location") or ""),
-            "links": [str(l) for l in links if isinstance(l, (str, int, float))],
+            "links": [
+                {"label": str(link.get("label") or link["url"]), "url": str(link["url"])}
+                if isinstance(link, dict) else str(link)
+                for link in links
+                if isinstance(link, (str, int, float))
+                or (
+                    isinstance(link, dict) and isinstance(link.get("url"), str)
+                    and link["url"].lower().startswith(("https://", "http://"))
+                )
+            ],
         }
     if section_type == "summary":
         text = raw_content.get("text")
@@ -500,6 +510,7 @@ class ConfigItem(BaseModel):
 
 class ViewConfig(BaseModel):
     items: list[ConfigItem] = []
+    sceneStyle: Optional[str] = None
 
 
 class ViewUpdate(BaseModel):
@@ -559,11 +570,16 @@ def _portfolio_theme(uid: str, view: dict) -> dict:
     """A view's `template` may be a user-designed template id — expand its spec
     into a portfolio theme; otherwise fall back to the view's own theme fields."""
     spec = templates_db.get_spec(uid, view.get("template"))
+    scene_style = (view.get("config") or {}).get("sceneStyle")
+    if scene_style not in ("nebula", "cybergrid", "studio"):
+        scene_style = "nebula"
     if spec:
         return {"accent": spec.get("accent") or "violet", "font": spec.get("font") or "sans",
-                "layout": spec.get("layout") or "stack", "template": spec.get("background") or "modern3d"}
+                "layout": spec.get("layout") or "stack", "template": spec.get("background") or "modern3d",
+                "sceneStyle": scene_style}
     return {"accent": view.get("accent") or "violet", "font": view.get("font") or "sans",
-            "layout": view.get("layout") or "stack", "template": view.get("template") or "modern3d"}
+            "layout": view.get("layout") or "stack", "template": view.get("template") or "modern3d",
+            "sceneStyle": scene_style}
 
 
 @router.get("/views/{view_id}/preview-data")

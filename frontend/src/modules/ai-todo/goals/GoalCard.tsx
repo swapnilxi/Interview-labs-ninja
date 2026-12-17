@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import Icon from '@/components/ui/AppIcon';
+import Popover from '@/components/ui/Popover';
 import { GoalNode } from '@/lib/services/goalService';
-import { STATUS_CONFIG, PRIORITY_CONFIG, TaskStatus, TaskPriority } from '@/lib/services/todoService';
+import { STATUS_CONFIG, TaskStatus, TaskPriority } from '@/lib/services/todoService';
 import { exportGoalTreeToCsv } from './exportGoalTree';
+import { PRIORITY_COLOR, STATUS_COLOR, STATUS_TEXT } from '../shared/semanticColors';
 
 interface GoalCardProps {
   node: GoalNode;
@@ -49,171 +51,214 @@ export default function GoalCard({
 }: GoalCardProps) {
   const [showMoveMenu, setShowMoveMenu] = useState(false);
   const [actionsExpanded, setActionsExpanded] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!showMoveMenu) return;
-    const handler = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setShowMoveMenu(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showMoveMenu]);
+  // The menu renders through a portal (components/ui/Popover.tsx): inside the card, the next card
+  // painted over it. The Popover also handles outside-click and Escape.
+  const moveBtnRef = useRef<HTMLButtonElement>(null);
 
   const fullChain = ancestorChain(node, byId);
   // Inside a group the root is already in the header above; keep only the
   // intermediate ancestors, which are what actually add context there.
   const breadcrumb = groupedUnderRoot ? fullChain.slice(1) : fullChain;
   const statusCfg = STATUS_CONFIG[node.status as TaskStatus] || STATUS_CONFIG.backlog;
-  const priorityCfg = PRIORITY_CONFIG[node.priority as TaskPriority] || PRIORITY_CONFIG.p3;
-  const hasExports = node.exported_to_smart_todo || node.exported_to_quick || node.exported_to_plan;
+    const hasExports = node.exported_to_smart_todo || node.exported_to_quick || node.exported_to_plan;
 
   return (
     <div
       onClick={() => onSelect(isSelected ? null : node.id)}
-      className={`relative bg-card border rounded-lg p-2.5 cursor-pointer transition-smooth ${
-        isSelected ? 'border-primary shadow-md ring-1 ring-primary/40' : 'border-border/60 hover:border-border'
-      } ${isDimmed ? 'opacity-35' : ''}`}
+      className={`todo-task-card goal-card cursor-pointer p-4 ${isSelected ? 'goal-card-selected' : ''} ${
+        isDimmed ? 'opacity-40' : ''
+      }`}
     >
       {breadcrumb.length > 0 && (
-        <div className="text-[9px] text-muted-foreground truncate mb-1" title={breadcrumb.map((b) => b.title).join(' › ')}>
+        <div className="mb-1.5 truncate text-[12px] text-muted-foreground" title={breadcrumb.map((b) => b.title).join(' › ')}>
           ↳ {breadcrumb.map((b) => b.title).join(' › ')}
         </div>
       )}
 
       <div className="flex items-start justify-between gap-1.5">
-        <p className="text-xs font-semibold text-foreground leading-snug flex-1">{node.title}</p>
+        {/* The keyboard way to select: a real button. It has no handler of its own — its click bubbles to the
+            card, whose handler (the pointer way, anywhere on the card) does the work. */}
+        <button
+          type="button"
+          aria-pressed={isSelected}
+          className="todo-focus -m-0.5 flex-1 rounded p-0.5 text-left text-[15px] font-medium leading-snug text-foreground"
+        >
+          {node.title}
+        </button>
         <button
           onClick={(e) => {
             e.stopPropagation();
             setActionsExpanded((v) => !v);
           }}
-          className={`shrink-0 p-0.5 rounded transition-smooth ${
-            actionsExpanded ? 'text-primary bg-primary/10' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+          aria-expanded={actionsExpanded}
+          aria-label={actionsExpanded ? 'Hide goal actions' : 'Show goal actions'}
+          className={`-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+            actionsExpanded ? 'copilot-tint' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
           }`}
           title={actionsExpanded ? 'Hide actions' : 'Show actions (breakdown, chunk, move, delete)'}
         >
           <Icon
             name="ChevronDownIcon"
-            size={12}
+            size={16}
             className={`transition-transform duration-200 ${actionsExpanded ? 'rotate-180' : ''}`}
           />
         </button>
       </div>
 
       {node.description && (
-        <p className="text-[10px] text-muted-foreground mt-1 line-clamp-2 leading-relaxed">{node.description}</p>
+        <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">{node.description}</p>
       )}
 
-      <div className="flex items-center gap-1.5 flex-wrap mt-2">
-        <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${statusCfg.bgClass}`}>{statusCfg.label}</span>
-        <span className="flex items-center gap-1 text-[9px] text-muted-foreground">
-          <div className={`w-1.5 h-1.5 rounded-full ${priorityCfg.dotClass}`} />
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className={`inline-flex items-center gap-1.5 text-[12px] ${STATUS_TEXT[node.status as TaskStatus] || STATUS_TEXT.backlog}`}>
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: STATUS_COLOR[node.status as TaskStatus] || STATUS_COLOR.backlog }} aria-hidden="true" />
+          {statusCfg.label}
+        </span>
+        <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: PRIORITY_COLOR[node.priority as TaskPriority] || PRIORITY_COLOR.p3 }} aria-hidden="true" />
           {node.priority.toUpperCase()}
         </span>
         {node.due_date && (
-          <span className="text-[9px] text-muted-foreground flex items-center gap-0.5">
-            <Icon name="CalendarIcon" size={9} /> {node.due_date}
+          <span className="flex items-center gap-1 text-[12px] text-muted-foreground tabular-nums">
+            <Icon name="CalendarIcon" size={13} /> {node.due_date}
           </span>
         )}
         {node.generation_type !== 'manual' && (
-          <span className="text-[9px] uppercase tracking-wider font-semibold text-blue-500 bg-blue-500/10 px-1 rounded-sm">
+          <span className="rounded-full px-2 py-0.5 text-xs font-medium copilot-tint">
             AI {node.generation_type.replace('_', ' ')}
           </span>
         )}
       </div>
 
       {hasExports && (
-        <div className="flex items-center gap-1.5 flex-wrap mt-1.5 text-[9px] font-bold">
-          {node.exported_to_smart_todo && <span className="text-emerald-500 flex items-center gap-0.5">🧠 Smart</span>}
-          {node.exported_to_quick && <span className="text-amber-500 flex items-center gap-0.5">⚡ Quick</span>}
-          {node.exported_to_plan && <span className="text-blue-500 flex items-center gap-0.5">🗺️ Plan</span>}
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-[12px] font-medium">
+          {node.exported_to_smart_todo && (
+            <span className="flex items-center gap-1 text-muted-foreground">
+              <Icon name="CpuChipIcon" size={13} /> Smart
+            </span>
+          )}
+          {node.exported_to_quick && (
+            <span className="flex items-center gap-1 text-muted-foreground">
+              <Icon name="BoltIcon" size={13} /> Quick
+            </span>
+          )}
+          {node.exported_to_plan && (
+            <span className="flex items-center gap-1 text-muted-foreground">
+              <Icon name="MapIcon" size={13} /> Plan
+            </span>
+          )}
         </div>
       )}
 
       {actionsExpanded && (
-        <div className="flex items-center gap-1.5 mt-2 flex-wrap pt-2 border-t border-border/50" onClick={(e) => e.stopPropagation()}>
+        <div className="goal-card-actions mt-3 flex flex-wrap items-center gap-2 pt-3" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => onDiveDeeper(node)}
             disabled={!!busy}
-            className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 transition-smooth disabled:opacity-50 flex items-center gap-0.5"
+            className="todo-btn todo-btn-quiet"
             title="AI: break into strategic sub-goals at the next level down"
           >
-            {busy === 'dive-deeper' ? <span className="w-2.5 h-2.5 border border-blue-500/40 border-t-blue-500 rounded-full animate-spin" /> : '🔍'} Breakdown
+            {busy === 'dive-deeper' ? (
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 mix-border-primary/30 border-t-primary" />
+            ) : (
+              <Icon name="MagnifyingGlassIcon" size={14} className="lab-ink" />
+            )}
+            Breakdown
           </button>
           <button
             onClick={() => onChunk(node)}
             disabled={!!busy}
-            className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 hover:bg-purple-500/20 transition-smooth disabled:opacity-50 flex items-center gap-0.5"
+            className="todo-btn todo-btn-quiet"
             title="AI: break into small, concrete daily action steps"
           >
-            {busy === 'chunk' ? <span className="w-2.5 h-2.5 border border-purple-500/40 border-t-purple-500 rounded-full animate-spin" /> : '⚡'} Chunk
-          </button>
-          <button
-            onClick={() => onEdit(node)}
-            className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-smooth flex items-center gap-0.5"
-            title="Edit"
-          >
-            <Icon name="PencilSquareIcon" size={10} />
+            {busy === 'chunk' ? (
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 mix-border-primary/30 border-t-primary" />
+            ) : (
+              <Icon name="BoltIcon" size={14} className="lab-ink" />
+            )}
+            Chunk
           </button>
 
-          {!node.parent_id && (
+          <div>
             <button
-              onClick={() => exportGoalTreeToCsv(node, byId)}
-              className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-smooth flex items-center gap-0.5"
-              title="Export this goal's full breakdown (all levels) as CSV — opens in Excel or Google Sheets"
-            >
-              <Icon name="ArrowDownTrayIcon" size={10} /> Export
-            </button>
-          )}
-
-          <div className="relative ml-auto" ref={menuRef}>
-            <button
+              ref={moveBtnRef}
               onClick={() => setShowMoveMenu((v) => !v)}
               disabled={!!busy}
-              className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 transition-smooth disabled:opacity-50 flex items-center gap-0.5"
+              aria-haspopup="menu"
+              aria-expanded={showMoveMenu}
+              className="todo-btn todo-btn-quiet"
             >
-              Move to <Icon name="ChevronDownIcon" size={9} />
+              Move to <Icon name="ChevronDownIcon" size={13} />
             </button>
-            {showMoveMenu && (
-              <div className="absolute right-0 top-full mt-1 z-20 bg-card border border-border rounded-lg shadow-xl overflow-hidden w-36">
-                <button
-                  onClick={() => {
-                    setShowMoveMenu(false);
-                    onMove(node, 'smart');
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 text-[10px] font-medium hover:bg-muted transition-smooth flex items-center gap-1.5"
-                >
-                  🧠 Smart To-Do
-                </button>
-                <button
-                  onClick={() => {
-                    setShowMoveMenu(false);
-                    onMove(node, 'quick');
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 text-[10px] font-medium hover:bg-muted transition-smooth flex items-center gap-1.5"
-                >
-                  ⚡ Quick Daily
-                </button>
-                <button
-                  onClick={() => {
-                    setShowMoveMenu(false);
-                    onMove(node, 'plan');
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 text-[10px] font-medium hover:bg-muted transition-smooth flex items-center gap-1.5"
-                >
-                  🗺️ Plan & Project
-                </button>
-              </div>
-            )}
+            <Popover
+              open={showMoveMenu}
+              anchorRef={moveBtnRef}
+              onClose={() => setShowMoveMenu(false)}
+              label="Move goal to"
+              className="todo-popover overflow-hidden w-[11rem] py-1"
+            >
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setShowMoveMenu(false);
+                  onMove(node, 'smart');
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] font-medium transition-smooth hover:bg-muted focus:outline-none focus-visible:bg-muted"
+              >
+                <Icon name="CpuChipIcon" size={16} className="text-muted-foreground" /> Smart To-Do
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setShowMoveMenu(false);
+                  onMove(node, 'quick');
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] font-medium transition-smooth hover:bg-muted focus:outline-none focus-visible:bg-muted"
+              >
+                <Icon name="BoltIcon" size={16} className="text-muted-foreground" /> Quick Daily
+              </button>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setShowMoveMenu(false);
+                  onMove(node, 'plan');
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[14px] font-medium transition-smooth hover:bg-muted focus:outline-none focus-visible:bg-muted"
+              >
+                <Icon name="MapIcon" size={16} className="text-muted-foreground" /> Plan & Project
+              </button>
+            </Popover>
           </div>
 
-          <button
-            onClick={() => onDelete(node)}
-            className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-red-500/10 text-red-500 hover:bg-red-500/20 transition-smooth"
-          >
-            <Icon name="TrashIcon" size={10} />
-          </button>
+          {/* Secondary actions: icon buttons at the trailing edge. */}
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              onClick={() => onEdit(node)}
+              aria-label="Edit goal"
+              title="Edit"
+              className="todo-btn todo-btn-ghost h-9 w-9 px-0"
+            >
+              <Icon name="PencilSquareIcon" size={16} />
+            </button>
+            {!node.parent_id && (
+              <button
+                onClick={() => exportGoalTreeToCsv(node, byId)}
+                aria-label="Export goal breakdown as CSV"
+                title="Export this goal's full breakdown (all levels) as CSV — opens in Excel or Google Sheets"
+                className="todo-btn todo-btn-ghost h-9 w-9 px-0"
+              >
+                <Icon name="ArrowDownTrayIcon" size={16} />
+              </button>
+            )}
+            <button
+              onClick={() => onDelete(node)}
+              aria-label="Delete goal"
+              title="Delete goal"
+              className="todo-btn todo-btn-ghost h-9 w-9 px-0 text-error hover:text-error"
+            >
+              <Icon name="TrashIcon" size={16} />
+            </button>
+          </div>
         </div>
       )}
     </div>

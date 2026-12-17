@@ -24,17 +24,30 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "fe-apis/*": ["./fe-apis/*"]
+      "@/*": [
+        "./src/*"
+      ],
+      "fe-apis/*": [
+        "./fe-apis/*"
+      ]
     }
   },
   "include": [
-    "next-env.d.ts",
-    ".next/types/**/*.ts",
     "**/*.ts",
-    "**/*.tsx"
+    "**/*.tsx",
+    ".next-4029/types/**/*.ts",
+    ".next-labplan/types/**/*.ts",
+    ".next-lint-scratch/types/**/*.ts",
+    ".next-polish-a/types/**/*.ts",
+    ".next-polish-b/types/**/*.ts",
+    ".next-polish-b3/types/**/*.ts",
+    ".next-scratch/types/**/*.ts",
+    ".next/types/**/*.ts",
+    "next-env.d.ts",
+    ".next-journey-check/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "src/modules/ai-lms/classes/*/AI-Bootcamp-reference"
   ]
 }

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
-import { todoService, Task } from '@/lib/services/todoService';
+import { todoService } from '@/lib/services/todoService';
 
 interface WeeklyPlanProps {
   model: 'ollama' | 'gemini';
@@ -11,96 +11,107 @@ interface WeeklyPlanProps {
 export default function WeeklyPlan({ model }: WeeklyPlanProps) {
   const [plan, setPlan] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleGenerate = async () => {
+    if (loading) return;
     setLoading(true);
-    const result = await todoService.aiWeeklyPlan(model);
-    if (result && result.weekly_plan) {
-      setPlan(result.weekly_plan);
+    setError(null);
+    try {
+      const result = await todoService.aiWeeklyPlan(model);
+      if (result && result.weekly_plan) {
+        setPlan(result.weekly_plan);
+      } else {
+        setError("AI didn't return a plan. Try again.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't generate your week.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
 
   return (
-    <div className="flex flex-col h-full bg-card border border-border/80 rounded-xl p-4 shadow-sm">
-      <div className="flex items-center justify-between mb-6">
+    <div className="flex h-full flex-col">
+      <div className="mb-[1.5rem] flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-heading font-semibold text-lg flex items-center gap-2">
-            📅 AI Weekly Plan
-          </h2>
-          <p className="text-xs text-muted-foreground mt-1">
-            Let AI distribute your open tasks across the week, prioritizing high-leverage work.
+          <h2 className="font-heading text-base font-semibold leading-tight text-foreground">Weekly plan</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Spread your open tasks across the week, high-leverage first
           </p>
         </div>
         <button
           onClick={handleGenerate}
           disabled={loading}
-          className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:bg-primary/90 transition-smooth disabled:opacity-50 flex items-center gap-2"
+          className="todo-btn todo-btn-primary px-4 py-2"
         >
           {loading ? (
-            <span className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-          ) : '🤖'}
-          Generate My Week
+            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+          ) : (
+            <Icon name="SparklesIcon" size={14} variant="solid" />
+          )}
+          Plan my week
         </button>
       </div>
 
+      {error && (
+        <div role="alert" className="todo-alert todo-alert-error mb-4">
+          <Icon name="ExclamationTriangleIcon" size={14} className="mt-px shrink-0" />
+          <p className="flex-1 leading-relaxed">{error}</p>
+        </div>
+      )}
+
       {!plan && !loading && (
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground space-y-4 opacity-70">
-          <span className="text-5xl">🗓️</span>
-          <p className="text-sm font-medium">Generate your plan to see your week at a glance.</p>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center text-muted-foreground">
+          <Icon name="CalendarDaysIcon" size={28} />
+          <p className="text-sm">Generate a plan to see your week at a glance</p>
         </div>
       )}
 
       {loading && (
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground space-y-4">
-          <span className="w-8 h-8 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
-          <p className="text-xs font-bold animate-pulse">AI is planning your week...</p>
+        <div className="flex flex-1 flex-col items-center justify-center space-y-4 text-muted-foreground">
+          <span className="h-8 w-8 animate-spin rounded-full border-4 mix-border-primary/20 border-t-primary" />
+          <p className="animate-pulse text-xs font-medium">Planning your week…</p>
         </div>
       )}
 
       {plan && !loading && (
-        <div className="flex-1 min-h-0 overflow-x-auto pb-2 scrollbar-clean">
-          <div className="flex gap-4 min-w-max h-full">
+        <div className="min-h-0 flex-1 overflow-x-auto pb-2 scrollbar-clean">
+          <div className="flex h-full min-w-max gap-4">
             {days.map(day => (
-              <div key={day} className="w-[280px] flex flex-col bg-muted/30 border border-border/50 rounded-xl overflow-hidden shrink-0">
-                <div className="px-3 py-2 bg-black/5 dark:bg-white/5 border-b border-border/50">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
+              <div key={day} className="flex w-[280px] shrink-0 flex-col overflow-hidden rounded-xl mix-bg-foreground/[0.04]">
+                <div className="px-4 py-3">
+                  <h3 className="text-[13px] font-semibold text-foreground">
                     {day}
                   </h3>
-                  <p className="text-[10px] text-muted-foreground">
-                    {plan[day]?.length || 0} tasks
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium tabular-nums mix-text-info">{plan[day]?.length || 0}</span> tasks
                   </p>
                 </div>
-                
-                <div className="flex-1 overflow-y-auto p-2 scrollbar-clean space-y-2">
+
+                <div className="flex-1 space-y-2 overflow-y-auto px-3 pb-3 scrollbar-clean">
                   {[...(plan[day] || [])].sort((a: any, b: any) => (b.is_top_20 ? 1 : 0) - (a.is_top_20 ? 1 : 0)).map((task: any) => (
-                    <div 
-                      key={task.task_id} 
-                      className={`p-2.5 rounded-lg border bg-card shadow-sm ${
-                        task.is_top_20 ? 'border-amber-400/50 ring-1 ring-amber-400/20' : 'border-border'
-                      }`}
+                    <div
+                      key={task.task_id}
+                      className="rounded-lg p-2.5 mix-bg-foreground/[0.05]"
                     >
                       <div className="flex items-start gap-2">
-                        <div className="flex-shrink-0 mt-0.5">
-                          {task.is_top_20 ? (
-                            <span className="text-[10px]" title="Top 20% Task">⭐</span>
-                          ) : (
-                            <div className="w-3 h-3 rounded-full border-2 border-primary/40" />
-                          )}
-                        </div>
+                        {task.is_top_20 && (
+                          <Icon name="StarIcon" size={12} variant="solid" className="mt-0.5 flex-shrink-0 text-warning" aria-label="Top 20% task" />
+                        )}
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium text-foreground leading-snug">
                             {task.title}
                           </p>
-                          <div className="flex items-center gap-2 mt-2">
+                          <div className="mt-2 flex items-center gap-2">
                             {task.time_estimate && task.time_estimate !== 'unknown' && (
-                              <span className="text-[9px] font-semibold text-blue-500 bg-blue-500/10 px-1.5 py-0.5 rounded">
+                              <span className="text-xs font-medium tabular-nums mix-text-info">
                                 {task.time_estimate}
                               </span>
                             )}
-                            <span className="text-[9px] text-muted-foreground uppercase">
+                            <span className="text-xs font-medium text-muted-foreground">
                               {task.priority || 'P3'}
                             </span>
                           </div>
@@ -109,8 +120,8 @@ export default function WeeklyPlan({ model }: WeeklyPlanProps) {
                     </div>
                   ))}
                   {(!plan[day] || plan[day].length === 0) && (
-                    <div className="h-full flex items-center justify-center opacity-50">
-                      <p className="text-[10px] font-medium italic text-muted-foreground">No tasks scheduled</p>
+                    <div className="flex h-full items-center justify-center py-[1.5rem]">
+                      <p className="text-xs text-muted-foreground">No tasks scheduled</p>
                     </div>
                   )}
                 </div>

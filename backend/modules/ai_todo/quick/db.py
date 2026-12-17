@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from modules.common.db import get_db_path
+from .auto_sort import QUADRANTS, UNSORTED  # noqa: F401  (re-exported for the router)
 
 
 def _quick_task_row_to_dict(row: tuple) -> Dict[str, Any]:
@@ -45,7 +46,7 @@ def create_quick_task(
     user_id: int,
     title: str,
     task_date: Optional[str] = None,
-    quadrant: str = "do_now",
+    quadrant: str = UNSORTED,
     source: str = "manual",
     original_task_id: Optional[int] = None,
     order_index: int = 0,
@@ -103,7 +104,7 @@ def update_quick_task(task_id: int, user_id: int, **fields) -> Optional[Dict[str
         cursor = conn.cursor()
         cursor.execute(f"UPDATE quick_tasks SET {set_clause} WHERE id = ? AND user_id = ?", values)
         conn.commit()
-        cursor.execute(f"SELECT {_QT_COLUMNS} FROM quick_tasks WHERE id = ?", (task_id,))
+        cursor.execute(f"SELECT {_QT_COLUMNS} FROM quick_tasks WHERE id = ? AND user_id = ?", (task_id, user_id))
         row = cursor.fetchone()
         return _quick_task_row_to_dict(row) if row else None
     finally:
@@ -145,7 +146,7 @@ def mark_quick_task_exported(
             (exported_task_id, exported_project_id, task_id, user_id),
         )
         conn.commit()
-        cursor.execute(f"SELECT {_QT_COLUMNS} FROM quick_tasks WHERE id = ?", (task_id,))
+        cursor.execute(f"SELECT {_QT_COLUMNS} FROM quick_tasks WHERE id = ? AND user_id = ?", (task_id, user_id))
         row = cursor.fetchone()
         return _quick_task_row_to_dict(row) if row else None
     finally:

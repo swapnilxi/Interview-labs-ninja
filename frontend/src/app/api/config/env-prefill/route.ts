@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { userIdOrAuthError } from 'fe-apis/todo/_shared';
+import { withNeonRead } from '@/lib/server/neonSync';
 
 /**
  * GET /api/config/env-prefill
@@ -8,7 +10,8 @@ import { NextResponse } from 'next/server';
  * the Config UI can pre-fill the matching fields.
  *
  * Security: only whitelisted env var names are exposed — this route
- * never dumps the full process.env.
+ * never dumps the full process.env. Login required (the app is login-only), but
+ * any approved account gets the raw values of the keys that are set.
  */
 
 /** Map of env var → the UserSettings key it maps to in the frontend. */
@@ -22,6 +25,9 @@ const ENV_MAP = [
   { env: 'OPENROUTER_API_KEY',  setting: 'openrouterKey', label: 'OpenRouter API Key'       },
   { env: 'OPENROUTER_URL',      setting: 'openrouterUrl', label: 'OpenRouter URL'           },
   { env: 'OPENROUTER_BASE_URL', setting: 'openrouterUrl', label: 'OpenRouter Base URL'      },
+  { env: 'CUSTOM_AI_API_KEY',   setting: 'customKey',     label: 'Custom Endpoint API Key'  },
+  { env: 'CUSTOM_AI_BASE_URL',  setting: 'customBaseUrl', label: 'Custom Endpoint Base URL' },
+  { env: 'CUSTOM_AI_MODEL',     setting: 'customModel',   label: 'Custom Endpoint Model'    },
   // ── YouTube ──────────────────────────────────────────────────────
   { env: 'YOUTUBE_API_KEY',     setting: 'youtubeApiKey', label: 'YouTube Data API Key'     },
   // ── Model / URL config ────────────────────────────────────────────
@@ -29,11 +35,17 @@ const ENV_MAP = [
   { env: 'OLLAMA_MODEL',        setting: 'ollamaModel',   label: 'Ollama Model'             },
   { env: 'TEXT_GENERATION_MODEL', setting: 'textGenerationModel', label: 'Text Generation Model' },
   { env: 'ANSWER_MODEL',        setting: 'answerModel',   label: 'Answer Evaluation Model'  },
+  // 'aiDefault' is not a real setting key: the Config UI maps it to "Use .env default" ('' models).
+  { env: 'AI_PROVIDER',         setting: 'aiDefault',     label: 'Default AI Provider'      },
+  { env: 'AI_MODEL',            setting: 'aiDefault',     label: 'Default AI Model'         },
 ] as const;
 
 export const dynamic = 'force-dynamic'; // never cache — env can change at deploy time
 
-export async function GET() {
+export const GET = withNeonRead(async (req: Request) => {
+  const auth = userIdOrAuthError(req);
+  if (auth instanceof Response) return auth;
+
   const found: { setting: string; label: string; env: string; masked: string }[] = [];
   const missing: { setting: string; label: string; env: string }[] = [];
 
@@ -56,4 +68,4 @@ export async function GET() {
   }
 
   return NextResponse.json({ found, missing });
-}
+});

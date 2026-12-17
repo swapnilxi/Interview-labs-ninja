@@ -38,6 +38,18 @@ htmlcov/
 backend/data/uploads/*
 !backend/data/uploads/.gitkeep
 
+# Local operator backups from scripts/db_backup.py (Neon snapshot pulls) — disposable,
+# not the shipped seed DB, never belongs in git.
+backend/data/backups/
+backend/data/framecraft/
+
+# Sync state + queued offline writes of each server (neonSync.ts / neon_sync.py): per machine, holds
+# login tokens of queued requests, never belongs in git.
+*.sqlite3.sync.json
+*.sqlite3.sync-py.json
+*.sqlite3.sync-turso*.json
+*.sqlite3.part-*
+
 # ── Node / Frontend ───────────────────────────────────────────────────────────
 node_modules/
 .pnp
@@ -58,6 +70,9 @@ pnpm-lock.yaml
 # TypeScript build info
 *.tsbuildinfo
 next-env.d.ts
+.next-lint-scratch/
+# Scratch Next.js build/dev folders (DIST_DIR=.next-<name>, used to run a second dev server or a test build)
+.next-*/
 
 # ESLint cache
 .eslintcache
@@ -70,6 +85,7 @@ next-env.d.ts
 .env.*
 !.env.example
 !.env.local.example
+*.key
 
 # ── OS / Editor ───────────────────────────────────────────────────────────────
 .DS_Store
@@ -90,6 +106,40 @@ yarn-debug.log*
 yarn-error.log*
 .env*
 
-# Local Graphify environment and generated index
+# Local Graphify environment
 /.graphify-venv/
-/graphify-out/
+# ── Graphify cache & backups ──────────────────────────────────────────────────
+graphify-out/cache/
+graphify-out/2026-*/
+graphify-out/*.pending.json
+
+# ── Secrets / keys / local test artifacts ─────────────────────────────────────
+*.pem
+*.p12
+*.pfx
+*.crt
+*.jks
+*.keystore
+app/android/keystore.properties
+service-account*.json
+credentials*.json
+!.env.example
+!**/.env.example
+backend/data/pdf_uploads/
+*.pdf
+!frontend/public/**/*.pdf
+tests/files/
+tests/e2e/**/test-results/
+playwright-report/
+test-results/
+mobile-reader-check.png
+
+# Android app: per-machine install fingerprint written by app/install_app.sh
+app/.install-state
+
+# Framecraft reference videos (local disk only): keep the README that explains the layout.
+frontend/fe-apis/framecraft/reference/*
+!frontend/fe-apis/framecraft/reference/README.md
+backend/modules/framecraft/reference/*
+!backend/modules/framecraft/reference/README.md
+.neon

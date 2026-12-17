@@ -28,7 +28,7 @@ export default function ConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-      <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden p-6 transition-smooth">
+      <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden p-[24px] transition-smooth">
         <div className="flex items-start gap-4">
           <div
             className={`p-3 rounded-xl flex-shrink-0 ${
@@ -37,7 +37,10 @@ export default function ConfirmDialog({
                 : 'bg-primary/10 text-primary border border-primary/20'
             }`}
           >
-            <Icon name={isDestructive ? 'ExclamationTriangleIcon' : 'InformationCircleIcon'} size={24} />
+            <Icon
+              name={isDestructive ? 'ExclamationTriangleIcon' : 'InformationCircleIcon'}
+              size={24}
+            />
           </div>
           <div className="flex-1">
             <h3 className="font-heading text-lg font-semibold text-foreground">{title}</h3>
@@ -45,7 +48,7 @@ export default function ConfirmDialog({
           </div>
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-border">
+        <div className="mt-[1.5rem] flex items-center justify-end gap-3 pt-4 border-t border-border">
           <button
             type="button"
             onClick={onCancel}

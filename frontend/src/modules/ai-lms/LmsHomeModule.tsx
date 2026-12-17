@@ -2,7 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
+import { useAuth } from '@/contexts/AuthContext';
+import { useUrlState } from '@/lib/navigation/urlState';
+import { useLmsViewMode } from './context/LmsViewModeContext';
 import { lmsService } from './services/lmsService';
 import type { ContinueLearningItem, LmsClass } from './types';
 import SearchBar from './components/SearchBar';
@@ -11,17 +15,44 @@ import ClassCard from './components/ClassCard';
 import CreateClassModal from './components/CreateClassModal';
 import EditClassModal from './components/EditClassModal';
 import ConfirmDialog from './components/ConfirmDialog';
+import InstructorManagementTab from './components/InstructorManagementTab';
+import { useLearningProgress } from './services/learningStateManager';
+import { useLmsCopilotContext } from './context/LmsCopilotContext';
+import { homeCopilotContext } from './utils/copilotContext';
 
 export default function LmsHomeModule() {
+  const router = useRouter();
+  const { user, canEdit: canEditReal } = useAuth();
+  const { isPreviewingAsStudent } = useLmsViewMode();
+  const canEdit = canEditReal && !isPreviewingAsStudent;
+  const canCreateClass = (canEdit || Boolean(user)) && !isPreviewingAsStudent;
   const [classes, setClasses] = useState<LmsClass[]>([]);
-  const [continueItem, setContinueItem] = useState<ContinueLearningItem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [continueLoading, setContinueLoading] = useState(true);
+
+  // Dynamic Learning State & Tracks
+  const {
+    continueItem,
+    recentItems,
+    loading: continueLoading,
+    selectActiveTrack,
+  } = useLearningProgress();
+
+  // Sub-tabs: 'classes' | 'instructors'. The URL (?tab=) is the source of truth, so browser Back/Forward,
+  // a refresh and a shared link all land on the same tab; a missing or unknown value is the Classes tab.
+  const { get: getParam, update: updateParams } = useUrlState();
+  const tabParam = getParam('tab');
+  const activeTab: 'classes' | 'instructors' =
+    tabParam === 'instructors' || tabParam === 'instructor' ? 'instructors' : 'classes';
+
+  const handleTabChange = (tab: 'classes' | 'instructors') => {
+    if (tab !== activeTab) updateParams({ tab });
+  };
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [classToEdit, setClassToEdit] = useState<LmsClass | null>(null);
   const [classToDelete, setClassToDelete] = useState<LmsClass | null>(null);
+  const [isOrganizeMode, setIsOrganizeMode] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -35,21 +66,8 @@ export default function LmsHomeModule() {
     }
   };
 
-  const loadContinueLearning = async () => {
-    setContinueLoading(true);
-    try {
-      const cont = await lmsService.getContinueLearning();
-      setContinueItem(cont);
-    } catch (err) {
-      console.error('Failed to load continue learning item', err);
-    } finally {
-      setContinueLoading(false);
-    }
-  };
-
   useEffect(() => {
     loadData();
-    loadContinueLearning();
   }, []);
 
   const handleDeleteClass = async () => {
@@ -63,114 +81,232 @@ export default function LmsHomeModule() {
     }
   };
 
+  const handleMoveClass = async (index: number, direction: 'left' | 'right') => {
+    const targetIndex = direction === 'left' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= classes.length) return;
+
+    const newClasses = [...classes];
+    const temp = newClasses[index];
+    newClasses[index] = newClasses[targetIndex];
+    newClasses[targetIndex] = temp;
+
+    setClasses(newClasses);
+
+    try {
+      await lmsService.reorderClasses(newClasses.map((c) => c.id));
+    } catch (err) {
+      console.error('Failed to reorder classes', err);
+      loadData();
+    }
+  };
+
+  useLmsCopilotContext(classes.length > 0 ? homeCopilotContext(classes) : null);
+
   const totalLessons = classes.reduce((sum, c) => sum + (c.lesson_count || 0), 0);
   const totalSubjects = classes.reduce((sum, c) => sum + (c.subject_count || 0), 0);
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-12">
-      {/* Hero Section: ByteByteGo / NeetCode modern style */}
-      <div className="relative flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-border">
-        <div className="space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
-            <Icon name="SparklesIcon" size={14} />
-            <span>AI-Powered Curriculum</span>
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-[2rem] lg:px-[2.5rem] pt-[2rem] pb-[6rem] space-y-[2.5rem]">
+      {/* Header: identity + primary actions, then segmented nav + stats */}
+      <header className="space-y-[1.5rem]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-[1.5rem]">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div
+              className="hidden h-[3rem] w-[3rem] flex-shrink-0 items-center justify-center rounded-xl border text-primary sm:flex"
+              style={{
+                background: 'color-mix(in srgb, var(--color-primary) 14%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--color-primary) 30%, transparent)',
+              }}
+            >
+              <Icon name="SparklesIcon" size={22} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h1 className="font-heading text-[1.75rem] font-bold leading-tight tracking-[-0.024em] text-foreground sm:text-2xl">
+                  AI Learning Platform
+                </h1>
+                <span
+                  className="lab-ink inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                  style={{
+                    background: 'color-mix(in srgb, var(--color-primary) 12%, transparent)',
+                    borderColor: 'color-mix(in srgb, var(--color-primary) 28%, transparent)',
+                  }}
+                >
+                  AI LMS 2.0
+                </span>
+              </div>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                Generate, organize, and consume interactive engineering lessons. Manage curriculum
+                classes &amp; AI faculty personas.
+              </p>
+            </div>
           </div>
 
-          <h1 className="font-heading text-3xl md:text-5xl font-extrabold tracking-tight text-foreground">
-            AI Learning Platform
-          </h1>
+          {/* Phones: the primary action leads on its own row; the secondary ones share the row under it. */}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3 lg:flex-shrink-0">
+            <Link
+              href="/ai-lms/landing"
+              title="About AI LMS & all classes"
+              className={`lms-btn-secondary ${canCreateClass && activeTab === 'classes' ? '' : 'col-span-2'}`}
+            >
+              <Icon name="InformationCircleIcon" size={15} />
+              <span>About AI LMS</span>
+            </Link>
 
-          <p className="text-base text-muted-foreground font-body max-w-2xl leading-relaxed">
-            Generate, organize, and consume interactive engineering lessons. Transform complex topics into standalone, structured modules.
-          </p>
+            {canCreateClass && activeTab === 'classes' && (
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(true)}
+                className="lms-btn-secondary"
+              >
+                <Icon name="PlusIcon" size={15} />
+                <span>New Class</span>
+              </button>
+            )}
+
+            {canCreateClass && (
+              <Link href="/ai-lms/generate" className="lms-btn-primary order-first col-span-2 sm:order-none">
+                <Icon name="SparklesIcon" size={15} />
+                <span>Generate Lesson</span>
+              </Link>
+            )}
+          </div>
         </div>
 
-        {/* Global Action CTAs */}
-        <div className="flex items-center gap-3 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card text-foreground font-medium text-xs hover:bg-muted transition-colors shadow-sm"
-          >
-            <Icon name="PlusIcon" size={15} />
-            <span>New Class</span>
-          </button>
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t pt-[1.5rem]"
+          style={{ borderColor: 'color-mix(in srgb, var(--color-foreground) 10%, transparent)' }}
+        >
+          <nav className="lms-segment w-full max-w-full overflow-x-auto sm:w-fit" aria-label="AI LMS sections">
+            <button
+              type="button"
+              onClick={() => handleTabChange('classes')}
+              aria-current={activeTab === 'classes'}
+              className="lms-segment-item flex-1 px-2 sm:flex-none sm:px-4"
+            >
+              <Icon name="AcademicCapIcon" size={15} />
+              <span className="sm:hidden">Classes</span>
+              <span className="hidden sm:inline">Class Management</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabChange('instructors')}
+              aria-current={activeTab === 'instructors'}
+              className="lms-segment-item flex-1 px-2 sm:flex-none sm:px-4"
+            >
+              <Icon name="UserGroupIcon" size={15} />
+              <span className="sm:hidden">Instructors</span>
+              <span className="hidden sm:inline">Instructor Management</span>
+            </button>
+          </nav>
 
-          <Link
-            href="/ai-lms/generate"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-white font-medium text-xs shadow-md shadow-primary/25 hover:bg-primary/90 transition-all hover:scale-102"
-          >
-            <Icon name="SparklesIcon" size={16} />
-            <span>Generate Lesson</span>
-          </Link>
+          {activeTab === 'classes' && (
+            <dl className="flex items-center gap-3 text-xs text-muted-foreground tabular-nums">
+              <div className="flex items-baseline gap-1">
+                <dt className="sr-only">Classes</dt>
+                <dd className="font-semibold text-foreground">{classes.length}</dd>
+                <span aria-hidden="true">classes</span>
+              </div>
+              <span aria-hidden="true" className="h-3 w-px bg-border" />
+              <div className="flex items-baseline gap-1">
+                <dt className="sr-only">Subjects</dt>
+                <dd className="font-semibold text-foreground">{totalSubjects}</dd>
+                <span aria-hidden="true">subjects</span>
+              </div>
+              <span aria-hidden="true" className="h-3 w-px bg-border" />
+              <div className="flex items-baseline gap-1">
+                <dt className="sr-only">Lessons</dt>
+                <dd className="font-semibold text-foreground">{totalLessons}</dd>
+                <span aria-hidden="true">lessons</span>
+              </div>
+            </dl>
+          )}
         </div>
-      </div>
+      </header>
 
-      {/* Scannable Search Bar */}
-      <div className="flex justify-center">
-        <SearchBar />
-      </div>
+      {/* Tab 1: Class Management View */}
+      {activeTab === 'classes' && (
+        <div className="space-y-[2.5rem] animate-fadeIn">
+          <SearchBar />
 
-      {/* Continue Learning Experience */}
-      {continueItem && (
-        <section className="space-y-3">
-          <ContinueLearningBanner item={continueItem} loading={continueLoading} />
-        </section>
+          <ContinueLearningBanner
+            item={continueItem}
+            recentItems={recentItems}
+            onSelectTrack={selectActiveTrack}
+            loading={continueLoading}
+          />
+
+          {/* Classes Section */}
+          <section className="space-y-[1.5rem]" aria-labelledby="curriculum-classes-heading">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <h2
+                  id="curriculum-classes-heading"
+                  className="font-heading text-xl md:text-2xl font-bold tracking-tight text-foreground"
+                >
+                  Curriculum Classes
+                </h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Browse structured technical domains, algorithms, and system design tracks
+                </p>
+              </div>
+
+              {canEdit && classes.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setIsOrganizeMode(!isOrganizeMode)}
+                  aria-pressed={isOrganizeMode}
+                  className={isOrganizeMode ? 'lms-btn-primary' : 'lms-btn-secondary'}
+                >
+                  <Icon name="ArrowsUpDownIcon" size={15} />
+                  <span>{isOrganizeMode ? 'Done Organizing' : 'Organize Classes'}</span>
+                </button>
+              )}
+            </div>
+
+            {/* Classes Grid */}
+            {loading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[1.5rem] lg:gap-8">
+                {[1, 2, 3, 4, 5, 6].map((i) => (
+                  <div key={i} className="lms-panel min-h-[260px] animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[1.5rem] lg:gap-8">
+                {classes.map((cls, idx) => {
+                  const canManage = canEdit || Boolean(user?.id && cls.owner_id === user.id);
+                  return (
+                    <ClassCard
+                      key={cls.id}
+                      lmsClass={cls}
+                      onEdit={canManage ? (c) => setClassToEdit(c) : undefined}
+                      onDelete={canManage ? (c) => setClassToDelete(c) : undefined}
+                      isOrganizeMode={isOrganizeMode}
+                      orderIndex={idx}
+                      canMoveLeft={idx > 0}
+                      canMoveRight={idx < classes.length - 1}
+                      onMoveLeft={() => handleMoveClass(idx, 'left')}
+                      onMoveRight={() => handleMoveClass(idx, 'right')}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
-      {/* Classes Section */}
-      <section className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="font-heading text-xl md:text-2xl font-bold text-foreground">
-              Curriculum Classes
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Browse structured technical domains, algorithms, and system design tracks
-            </p>
-          </div>
-
-          {/* Aggregate counts */}
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">
-              {classes.length} classes
-            </span>
-            <span>•</span>
-            <span>{totalSubjects} subjects</span>
-            <span>•</span>
-            <span>{totalLessons} lessons</span>
-          </div>
-        </div>
-
-        {/* Classes Grid */}
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div
-                key={i}
-                className="h-48 rounded-2xl border border-border bg-card/60 p-6 animate-pulse"
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {classes.map((cls) => (
-              <ClassCard
-                key={cls.id}
-                lmsClass={cls}
-                onEdit={(c) => setClassToEdit(c)}
-                onDelete={(c) => setClassToDelete(c)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Tab 2: Instructor Management View */}
+      {activeTab === 'instructors' && (
+        <InstructorManagementTab classes={classes} />
+      )}
 
       {/* Inline Create Class Modal */}
       <CreateClassModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        onCreated={() => loadData()}
+        // Open the new class straight away (by the slug the server chose): its page shows the first steps.
+        onCreated={(created) => router.push(`/ai-lms/classes/${created.slug}`)}
       />
 
       {/* Inline Edit Class Modal */}

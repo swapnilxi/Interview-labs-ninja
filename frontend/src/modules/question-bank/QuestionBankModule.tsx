@@ -2,39 +2,127 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import QuestionFilterToolbar from '@/components/common/QuestionFilterToolbar';
-import QuestionTableRow from './QuestionTableRow';
 import QuestionTableMobile from './QuestionTableMobile';
+import QuestionGrid from './QuestionGrid';
 import QuestionStatsPanel from './QuestionStatsPanel';
 import BulkActionsBar from './BulkActionsBar';
 import SortControls from './SortControls';
 import EmptyState from './EmptyState';
+import Icon from '@/components/ui/AppIcon';
 import { questionsService, Question } from '@/lib/services/questionsService';
+import { questionReviewService } from '@/modules/question-review/questionReviewService';
 
 interface FilterOptions {
+  /** 'Review List': only the questions on the user's review list (bookmarked on the review page). */
+  list: string;
   category: string;
   difficulty: string;
   dateRange: string;
   searchQuery: string;
 }
 
+const DEFAULT_FILTERS: FilterOptions = {
+  list: 'All Questions',
+  category: 'All Categories',
+  difficulty: 'All Levels',
+  dateRange: 'All Time',
+  searchQuery: '',
+};
 
-export default function QuestionBankInteractive() {
+// Values are what the filter compares against (unchanged); labels are what the menus show.
+const LIST_OPTIONS = [
+  { value: 'All Questions', label: 'All questions' },
+  { value: 'Review List', label: 'Review list' },
+];
+const CATEGORY_OPTIONS = [
+  { value: 'All Categories', label: 'All categories' },
+  { value: 'Interview', label: 'Interview' },
+  { value: 'CV Skill', label: 'CV skill' },
+];
+const DIFFICULTY_OPTIONS = [
+  { value: 'All Levels', label: 'All levels' },
+  { value: 'Easy', label: 'Easy' },
+  { value: 'Medium', label: 'Medium' },
+  { value: 'Hard', label: 'Hard' },
+];
+const DATE_OPTIONS = [
+  { value: 'All Time', label: 'Any date' },
+  { value: 'Last 7 Days', label: 'Last 7 days' },
+  { value: 'Last 30 Days', label: 'Last 30 days' },
+  { value: 'Last 90 Days', label: 'Last 90 days' },
+  { value: 'This Year', label: 'This year' },
+];
+
+export default function QuestionBankInteractive({ embedded = false }: { embedded?: boolean } = {}) {
   const router = useRouter();
   const [isHydrated, setIsHydrated] = useState(false);
-  const [filters, setFilters] = useState<FilterOptions>({
-    category: 'All Categories',
-    difficulty: 'All Levels',
-    dateRange: 'All Time',
-    searchQuery: '',
-  });
+  const [filters, setFilters] = useState<FilterOptions>(DEFAULT_FILTERS);
   const [sortBy, setSortBy] = useState('dateEncountered');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [selectedQuestions, setSelectedQuestions] = useState<string[]>([]);
-  const [selectAll, setSelectAll] = useState(false);
+  const [viewMode, setViewModeState] = useState<'list' | 'grid'>('list');
+  const setViewMode = (m: 'list' | 'grid') => {
+    setViewModeState(m);
+    try {
+      localStorage.setItem('labninja.questionbank.view', m);
+    } catch {
+      /* preference is best-effort */
+    }
+  };
 
   const [questions, setQuestions] = useState<Question[]>([]);
+  // Ids on the user's review list (null until loaded; a failed load leaves it empty).
+  const [reviewIds, setReviewIds] = useState<Set<string> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [clearingDuplicates, setClearingDuplicates] = useState(false);
+  const [clearStatus, setClearStatus] = useState<{
+    message: string;
+    type: 'success' | 'info' | 'error';
+  } | null>(null);
+
+  const reloadQuestions = async () => {
+    try {
+      const data = await questionsService.getAll();
+      setQuestions(data);
+    } catch (err) {
+      console.error('Failed to reload questions:', err);
+    }
+  };
+
+  const handleClearDuplicates = async () => {
+    setClearingDuplicates(true);
+    setClearStatus(null);
+    try {
+      const res = await questionsService.clearDuplicates();
+      const count = res.cleared_count ?? 0;
+      setClearStatus({
+        message:
+          res.message ||
+          (count > 0
+            ? `Successfully cleared ${count} duplicate question(s)!`
+            : 'No duplicate questions found.'),
+        type: count > 0 ? 'success' : 'info',
+      });
+      await reloadQuestions();
+      setTimeout(() => setClearStatus(null), 5000);
+    } catch (err: any) {
+      console.error('Failed to clear duplicate questions:', err);
+      setClearStatus({
+        message: err?.message || 'Failed to clear duplicate questions.',
+        type: 'error',
+      });
+    } finally {
+      setClearingDuplicates(false);
+    }
+  };
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('labninja.questionbank.view') === 'grid') setViewModeState('grid');
+    } catch {
+      /* default to list */
+    }
+  }, []);
 
   useEffect(() => {
     setIsHydrated(true);
@@ -49,10 +137,18 @@ export default function QuestionBankInteractive() {
       }
     }
     loadQuestions();
+    questionReviewService
+      .getReviewList()
+      .then((items) => setReviewIds(new Set(items.map((i) => String(i.question_id)))))
+      .catch(() => setReviewIds(new Set()));
   }, []);
 
   const filteredQuestions = useMemo(() => {
     let filtered = [...questions];
+
+    if (filters.list === 'Review List') {
+      filtered = filtered.filter((q) => reviewIds?.has(q.id));
+    }
 
     if (filters.category !== 'All Categories') {
       filtered = filtered.filter((q) => q.category === filters.category);
@@ -66,8 +162,7 @@ export default function QuestionBankInteractive() {
       const query = filters.searchQuery.toLowerCase();
       filtered = filtered.filter(
         (q) =>
-          q.questionText.toLowerCase().includes(query) ||
-          q.subType.toLowerCase().includes(query)
+          q.questionText.toLowerCase().includes(query) || q.subType.toLowerCase().includes(query)
       );
     }
 
@@ -90,9 +185,7 @@ export default function QuestionBankInteractive() {
           break;
       }
 
-      filtered = filtered.filter(
-        (q) => new Date(q.dateEncountered) >= cutoffDate
-      );
+      filtered = filtered.filter((q) => new Date(q.dateEncountered) >= cutoffDate);
     }
 
     filtered.sort((a, b) => {
@@ -116,7 +209,7 @@ export default function QuestionBankInteractive() {
     });
 
     return filtered;
-  }, [questions, filters, sortBy, sortOrder]);
+  }, [questions, filters, sortBy, sortOrder, reviewIds]);
 
   const stats = useMemo(() => {
     const total = questions.length;
@@ -155,7 +248,6 @@ export default function QuestionBankInteractive() {
   const handleFilterChange = (newFilters: FilterOptions) => {
     setFilters(newFilters);
     setSelectedQuestions([]);
-    setSelectAll(false);
   };
 
   const handleSortChange = (newSortBy: string) => {
@@ -168,39 +260,44 @@ export default function QuestionBankInteractive() {
 
   const handleSelectQuestion = (questionId: string) => {
     setSelectedQuestions((prev) =>
-      prev.includes(questionId)
-        ? prev.filter((id) => id !== questionId)
-        : [...prev, questionId]
+      prev.includes(questionId) ? prev.filter((id) => id !== questionId) : [...prev, questionId]
     );
   };
 
   const handleSelectAll = () => {
-    if (selectAll) {
+    // Read the selection itself, so the box also clears after picking every row by hand.
+    const everySelected =
+      filteredQuestions.length > 0 &&
+      filteredQuestions.every((q) => selectedQuestions.includes(q.id));
+    if (everySelected) {
       setSelectedQuestions([]);
     } else {
       setSelectedQuestions(filteredQuestions.map((q) => q.id));
     }
-    setSelectAll(!selectAll);
   };
 
   const handleReview = (questionId: string) => {
-    router.push(`/question-review?id=${questionId}`);
+    // `from` sets the order the review page's previous / next follow: the review list, or the bank's default order.
+    const from = filters.list === 'Review List' ? 'review' : 'bank';
+    router.push(`/question-review?id=${questionId}&from=${from}`);
   };
 
   const handlePractice = (questionId: string) => {
-    router.push(`/daily-session?practice=${questionId}`);
+    // Practice Mode opens a one-question run for this id (see PracticeMode's `practice` entry link).
+    router.push(`/daily-session?tab=practice&practice=${encodeURIComponent(questionId)}`);
   };
 
   const handleExport = () => {
-    const selectedQuestionsData = questions.filter((q) =>
-      selectedQuestions.includes(q.id)
-    );
+    const selectedQuestionsData = questions.filter((q) => selectedQuestions.includes(q.id));
 
-    const markdown = `# Question Bank Export\n\nExported on: ${new Date().toLocaleDateString('en-US', {
-      month: 'long',
-      day: 'numeric',
-      year: 'numeric',
-    })}\n\nTotal Questions: ${selectedQuestionsData.length}\n\n---\n\n${selectedQuestionsData
+    const markdown = `# Question Bank Export\n\nExported on: ${new Date().toLocaleDateString(
+      'en-US',
+      {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      }
+    )}\n\nTotal Questions: ${selectedQuestionsData.length}\n\n---\n\n${selectedQuestionsData
       .map(
         (q, index) =>
           `## Question ${index + 1}\n\n**Category:** ${q.category}\n**Sub-Type:** ${q.subType}\n**Difficulty:** ${q.difficulty}\n**Date Encountered:** ${q.dateEncountered}\n\n${q.questionText}\n\n---\n`
@@ -221,167 +318,278 @@ export default function QuestionBankInteractive() {
   const handleMarkForReview = () => {
     console.log('Marking questions for review:', selectedQuestions);
     setSelectedQuestions([]);
-    setSelectAll(false);
   };
 
   const handleClearSelection = () => {
     setSelectedQuestions([]);
-    setSelectAll(false);
+  };
+
+  const updateFilter = (key: keyof FilterOptions, value: string) => {
+    handleFilterChange({ ...filters, [key]: value });
   };
 
   const handleClearFilters = () => {
-    setFilters({
-      category: 'All Categories',
-      difficulty: 'All Levels',
-      dateRange: 'All Time',
-      searchQuery: '',
-    });
+    handleFilterChange(DEFAULT_FILTERS);
   };
 
   const hasActiveFilters =
+    filters.list !== 'All Questions' ||
     filters.category !== 'All Categories' ||
     filters.difficulty !== 'All Levels' ||
     filters.dateRange !== 'All Time' ||
     filters.searchQuery !== '';
 
   if (!isHydrated || loading) {
+    const skeleton = (
+      <div className="space-y-4 pb-10 pt-1" aria-busy="true" aria-label="Loading questions">
+        <div className="ins-skel h-[9rem]" />
+        <div className="ins-skel h-[2.75rem] rounded-[12px]" />
+        <div className="ins-skel h-[24rem]" />
+      </div>
+    );
+    if (embedded) return skeleton;
     return (
-      <div className="min-h-screen bg-background pt-[60px]">
-        <div className="max-w-[1400px] mx-auto px-24 py-36">
-          <div className="animate-pulse space-y-24">
-            <div className="h-48 bg-muted rounded-lg w-1/3" />
-            <div className="h-96 bg-muted rounded-lg" />
-            <div className="h-[600px] bg-muted rounded-lg" />
-          </div>
-        </div>
+      <div className="lab-page ds-skin min-h-screen pt-[60px]">
+        <div className="mx-auto max-w-[1200px] px-4 py-[2rem] sm:px-[2rem]">{skeleton}</div>
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-background pt-[60px]">
-      <div className="max-w-[1400px] mx-auto px-24 py-36">
-        <div className="mb-36">
-          <h1 className="font-heading text-4xl font-semibold text-foreground mb-12">
-            Question Bank
-          </h1>
-          <p className="text-muted-foreground font-body">
-            Review and practice previously encountered questions to reinforce your skills
+  const filterMenus: {
+    key: 'list' | 'category' | 'difficulty' | 'dateRange';
+    label: string;
+    options: { value: string; label: string }[];
+  }[] = [
+    {
+      key: 'list',
+      label: 'Show',
+      options: LIST_OPTIONS,
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      options: CATEGORY_OPTIONS,
+    },
+    {
+      key: 'difficulty',
+      label: 'Difficulty',
+      options: DIFFICULTY_OPTIONS,
+    },
+    {
+      key: 'dateRange',
+      label: 'Date added',
+      options: DATE_OPTIONS,
+    },
+  ];
+
+  const allSelected =
+    filteredQuestions.length > 0 &&
+    filteredQuestions.every((q) => selectedQuestions.includes(q.id));
+
+  const content = (
+    <div
+      className={
+        embedded
+          ? 'space-y-4 pb-10 pt-1'
+          : 'mx-auto max-w-[1200px] space-y-4 px-4 py-[2rem] sm:px-[2rem]'
+      }
+    >
+      {!embedded && (
+        <div className="mb-2">
+          <h1 className="ds-display">Question bank</h1>
+          <p className="ds-body mt-1">
+            Every question you&apos;ve seen, searchable and filterable.
           </p>
         </div>
+      )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-24">
-          <div className="lg:col-span-3 space-y-24">
-            <QuestionFilterToolbar
-              onFilterChange={handleFilterChange}
-              categories={['All Categories', 'Interview', 'CV Skill']}
-              difficulties={['All Levels', 'Easy', 'Medium', 'Hard']}
-            />
+      <QuestionStatsPanel stats={stats} activeFilters={filters} />
 
-            {filteredQuestions.length > 0 ? (
-              <>
-                <div className="bg-card rounded-lg shadow-md border border-border overflow-hidden">
-                  <div className="p-24 border-b border-border">
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-18">
-                      <div className="flex items-center gap-12">
-                        <h2 className="font-heading text-lg font-medium text-foreground">
-                          Questions
-                        </h2>
-                        <span className="px-12 py-6 rounded-md bg-primary/10 text-primary text-sm font-medium font-code">
-                          {filteredQuestions.length}
-                        </span>
-                      </div>
-                      <SortControls
-                        sortBy={sortBy}
-                        sortOrder={sortOrder}
-                        onSortChange={handleSortChange}
-                        onOrderChange={handleOrderChange}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="hidden lg:block overflow-x-auto">
-                    <table className="w-full">
-                      <thead className="bg-muted/50 border-b border-border">
-                        <tr>
-                          <th className="px-18 py-12 text-left">
-                            <input
-                              type="checkbox"
-                              checked={selectAll}
-                              onChange={handleSelectAll}
-                              className="w-18 h-18 rounded border-2 border-border bg-input checked:bg-primary checked:border-primary transition-smooth cursor-pointer focus-ring"
-                              aria-label="Select all questions"
-                            />
-                          </th>
-                          <th className="px-18 py-12 text-left text-sm font-medium text-muted-foreground font-heading">
-                            Question
-                          </th>
-                          <th className="px-18 py-12 text-left text-sm font-medium text-muted-foreground font-heading">
-                            Category
-                          </th>
-                          <th className="px-18 py-12 text-left text-sm font-medium text-muted-foreground font-heading">
-                            Sub-Type
-                          </th>
-                          <th className="px-18 py-12 text-left text-sm font-medium text-muted-foreground font-heading">
-                            Difficulty
-                          </th>
-                          <th className="px-18 py-12 text-left text-sm font-medium text-muted-foreground font-heading">
-                            Date
-                          </th>
-                          <th className="px-18 py-12 text-left text-sm font-medium text-muted-foreground font-heading">
-                            Last Reviewed
-                          </th>
-                          <th className="px-18 py-12 text-left text-sm font-medium text-muted-foreground font-heading">
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredQuestions.map((question) => (
-                          <QuestionTableRow
-                            key={question.id}
-                            question={question}
-                            onReview={handleReview}
-                            onPractice={handlePractice}
-                            isSelected={selectedQuestions.includes(question.id)}
-                            onSelect={handleSelectQuestion}
-                          />
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <div className="lg:hidden p-18">
-                    <QuestionTableMobile
-                      questions={filteredQuestions}
-                      onReview={handleReview}
-                      onPractice={handlePractice}
-                      selectedQuestions={selectedQuestions}
-                      onSelect={handleSelectQuestion}
-                    />
-                  </div>
-                </div>
-              </>
-            ) : (
-              <EmptyState
-                hasFilters={hasActiveFilters}
-                onClearFilters={handleClearFilters}
-              />
-            )}
-          </div>
-
-          <div className="lg:col-span-1">
-            <QuestionStatsPanel stats={stats} activeFilters={filters} />
-          </div>
+      {/* Toolbar, two rows at every width: search with the list / grid switch, then the filter and sort menus (one
+          sideways-scrolling line on a phone). Squeezing all of it into one row made the menus wrap into a ragged pile. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="ins-search order-1 min-w-0 flex-1">
+          <Icon name="MagnifyingGlassIcon" size={17} variant="outline" />
+          <input
+            type="search"
+            value={filters.searchQuery}
+            onChange={(e) => updateFilter('searchQuery', e.target.value)}
+            placeholder="Search questions"
+            aria-label="Search questions"
+            enterKeyHint="search"
+          />
+          {filters.searchQuery && (
+            <button
+              type="button"
+              onClick={() => updateFilter('searchQuery', '')}
+              aria-label="Clear search"
+            >
+              <Icon name="XCircleIcon" size={18} variant="solid" />
+            </button>
+          )}
         </div>
 
-        <BulkActionsBar
-          selectedCount={selectedQuestions.length}
-          onExport={handleExport}
-          onMarkForReview={handleMarkForReview}
-          onClearSelection={handleClearSelection}
-        />
+        <div role="group" aria-label="View" className="ds-seg ins-seg order-2">
+          {(
+            [
+              ['list', 'ListBulletIcon', 'List'],
+              ['grid', 'Squares2X2Icon', 'Grid'],
+            ] as const
+          ).map(([m, icon, label]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setViewMode(m)}
+              aria-pressed={viewMode === m}
+              aria-label={`${label} view`}
+              title={`${label} view`}
+            >
+              <Icon name={icon} size={16} variant="outline" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="ins-pills order-3 w-full">
+          {filterMenus.map((menu) => {
+            const active = filters[menu.key] !== menu.options[0].value;
+            return (
+              <label key={menu.key} className="ins-select" data-active={active || undefined}>
+                <span className="sr-only">{menu.label}</span>
+                <select
+                  value={filters[menu.key]}
+                  onChange={(e) => updateFilter(menu.key, e.target.value)}
+                >
+                  {menu.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                <Icon name="ChevronDownIcon" size={14} variant="outline" />
+              </label>
+            );
+          })}
+          <span className="ins-vrule" aria-hidden="true" />
+          <SortControls
+            sortBy={sortBy}
+            sortOrder={sortOrder}
+            onSortChange={handleSortChange}
+            onOrderChange={handleOrderChange}
+          />
+        </div>
       </div>
+
+      {clearStatus && (
+        <div
+          role="status"
+          className={`ds-banner ds-banner-center ${
+            clearStatus.type === 'success'
+              ? 'ds-tone-jade'
+              : clearStatus.type === 'error'
+                ? 'ds-tone-rose'
+                : 'ds-tone-indigo'
+          }`}
+        >
+          <Icon
+            name={clearStatus.type === 'error' ? 'ExclamationCircleIcon' : 'CheckCircleIcon'}
+            size={18}
+            variant="solid"
+          />
+          <span className="min-w-0 flex-1">{clearStatus.message}</span>
+          <button
+            type="button"
+            onClick={() => setClearStatus(null)}
+            className="ins-icon-btn -my-2 -mr-2"
+            aria-label="Dismiss"
+          >
+            <Icon name="XMarkIcon" size={16} variant="outline" />
+          </button>
+        </div>
+      )}
+
+      <div className="ins-resultbar">
+        {filteredQuestions.length > 0 && (
+          <label className="ins-check-hit" title={allSelected ? 'Deselect all' : 'Select all'}>
+            <input
+              type="checkbox"
+              className="ins-check"
+              checked={allSelected}
+              onChange={handleSelectAll}
+              aria-label={
+                allSelected
+                  ? 'Deselect all questions'
+                  : `Select all ${filteredQuestions.length} questions`
+              }
+            />
+          </label>
+        )}
+        <p className="ins-count min-w-0 truncate">
+          {hasActiveFilters ? (
+            <>
+              {filteredQuestions.length} of {questions.length}
+              <span className="hidden sm:inline">
+                {questions.length === 1 ? ' question' : ' questions'}
+              </span>
+            </>
+          ) : (
+            `${filteredQuestions.length} ${filteredQuestions.length === 1 ? 'question' : 'questions'}`
+          )}
+        </p>
+        {hasActiveFilters && (
+          <button type="button" onClick={handleClearFilters} className="ds-link text-[0.86rem]">
+            Clear filters
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleClearDuplicates}
+          disabled={clearingDuplicates}
+          title="Find and remove duplicate questions in your bank"
+          className="ds-btn ds-btn-ghost ds-btn-sm ml-auto"
+        >
+          <Icon
+            name={clearingDuplicates ? 'ArrowPathIcon' : 'SparklesIcon'}
+            size={16}
+            variant="outline"
+            className={clearingDuplicates ? 'animate-spin' : ''}
+          />
+          {clearingDuplicates ? 'Clearing…' : 'Clear duplicates'}
+        </button>
+      </div>
+
+      {filteredQuestions.length > 0 ? (
+        viewMode === 'list' ? (
+          <QuestionTableMobile
+            questions={filteredQuestions}
+            onReview={handleReview}
+            onPractice={handlePractice}
+            selectedQuestions={selectedQuestions}
+            onSelect={handleSelectQuestion}
+          />
+        ) : (
+          <QuestionGrid
+            questions={filteredQuestions}
+            onReview={handleReview}
+            onPractice={handlePractice}
+            selectedQuestions={selectedQuestions}
+            onSelect={handleSelectQuestion}
+          />
+        )
+      ) : (
+        <EmptyState hasFilters={hasActiveFilters} onClearFilters={handleClearFilters} />
+      )}
+
+      <BulkActionsBar
+        selectedCount={selectedQuestions.length}
+        onExport={handleExport}
+        onMarkForReview={handleMarkForReview}
+        onClearSelection={handleClearSelection}
+      />
     </div>
   );
+
+  if (embedded) return content;
+
+  return <div className="lab-page ds-skin min-h-screen pt-[60px]">{content}</div>;
 }

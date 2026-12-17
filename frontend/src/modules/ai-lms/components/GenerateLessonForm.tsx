@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import { lmsService } from '../services/lmsService';
-import type { LmsClass, LmsSubject } from '../types';
+import type { LmsClass, LmsLesson, LmsSubject } from '../types';
 import CreateClassModal from './CreateClassModal';
 import CreateSubjectModal from './CreateSubjectModal';
 import EditClassModal from './EditClassModal';
@@ -13,10 +13,11 @@ import EditSubjectModal from './EditSubjectModal';
 interface GenerateLessonFormProps {
   initialClassSlug?: string;
   initialSubjectSlug?: string;
-  onSuccess?: (createdLesson: any) => void;
+  onSuccess?: (createdLesson: LmsLesson) => void;
 }
 
-type InputMode = 'topic' | 'text' | 'file';
+/** The destination value meaning "a lesson directly under the class, no subject". */
+const CLASS_LESSON = '__class__';
 
 const GENERATION_STEPS = [
   'Analyzing learning material & extracting concepts...',
@@ -37,10 +38,10 @@ export default function GenerateLessonForm({
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [subjects, setSubjects] = useState<LmsSubject[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
+  const [subjectsLoading, setSubjectsLoading] = useState(false);
+  const [subjectsError, setSubjectsError] = useState<string | null>(null);
 
-  const [inputMode, setInputMode] = useState<InputMode>('topic');
-  const [topicInput, setTopicInput] = useState('');
-  const [textInput, setTextInput] = useState('');
+  const [contentInput, setContentInput] = useState('');
   const [uploadedFile, setUploadedFile] = useState<{
     name: string;
     text: string;
@@ -71,14 +72,12 @@ export default function GenerateLessonForm({
         const clsList = await lmsService.getClasses();
         setClasses(clsList);
 
-        if (initialClassSlug) {
-          const match = clsList.find(
-            (c) => c.slug === initialClassSlug || c.id === initialClassSlug
-          );
-          if (match) setSelectedClassId(match.id);
-        } else if (clsList.length > 0) {
-          setSelectedClassId(clsList[0].id);
-        }
+        // ?class= picks the class; a missing or unknown one falls back to the first class.
+        const match = initialClassSlug
+          ? clsList.find((c) => c.slug === initialClassSlug || c.id === initialClassSlug)
+          : undefined;
+        if (match) setSelectedClassId(match.id);
+        else if (clsList.length > 0) setSelectedClassId(clsList[0].id);
       } catch (err) {
         console.error('Failed to load classes', err);
       }
@@ -87,35 +86,47 @@ export default function GenerateLessonForm({
   }, [initialClassSlug]);
 
   // Load subjects when selected class changes
+  // The destination is either a subject id or CLASS_LESSON. A class with no subjects yet (a brand-new class) and the
+  // Other class default to a class lesson, so the first lesson never needs a subject first.
   useEffect(() => {
+    setSubjects([]);
+    setSubjectsError(null);
     if (!selectedClassId) {
-      setSubjects([]);
       setSelectedSubjectId('');
       return;
     }
+    // Switching classes quickly must not let the previous class's list land on the new one.
+    let cancelled = false;
+    setSelectedSubjectId('');
+    setSubjectsLoading(true);
 
-    async function loadSubjects() {
+    (async () => {
       try {
         const subjList = await lmsService.getSubjects(selectedClassId);
+        if (cancelled) return;
         setSubjects(subjList);
-
-        if (initialSubjectSlug) {
-          const match = subjList.find(
-            (s) => s.slug === initialSubjectSlug || s.id === initialSubjectSlug
-          );
-          if (match) setSelectedSubjectId(match.id);
-          else if (subjList.length > 0) setSelectedSubjectId(subjList[0].id);
-          else setSelectedSubjectId('');
-        } else if (subjList.length > 0) {
-          setSelectedSubjectId(subjList[0].id);
-        } else {
-          setSelectedSubjectId('');
-        }
+        const isOther = classes.find((c) => c.id === selectedClassId)?.slug === 'other';
+        const match = initialSubjectSlug
+          ? subjList.find((s) => s.slug === initialSubjectSlug || s.id === initialSubjectSlug)
+          : undefined;
+        if (match) setSelectedSubjectId(match.id);
+        else if (subjList.length > 0 && !isOther) setSelectedSubjectId(subjList[0].id);
+        else setSelectedSubjectId(CLASS_LESSON);
       } catch (err) {
-        console.error('Failed to load subjects', err);
+        if (cancelled) return;
+        setSubjectsError(
+          err instanceof Error ? err.message : 'Could not load this class’s subjects.'
+        );
+        setSelectedSubjectId(CLASS_LESSON);
+      } finally {
+        if (!cancelled) setSubjectsLoading(false);
       }
-    }
-    loadSubjects();
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // `classes` is read only to know whether this is the Other class; it is loaded before any class is selected.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedClassId, initialSubjectSlug]);
 
   // Handle generation progress animation
@@ -139,6 +150,15 @@ export default function GenerateLessonForm({
   const selectedClass = classes.find((c) => c.id === selectedClassId) || null;
   const selectedSubject = subjects.find((s) => s.id === selectedSubjectId) || null;
   const isOtherClass = selectedClass?.slug === 'other';
+  const isClassLesson = selectedSubjectId === CLASS_LESSON;
+  // Where the lesson will be saved, shown next to the Generate button.
+  const placementLabel = selectedClass
+    ? isClassLesson
+      ? `${selectedClass.name} · class lesson`
+      : selectedSubject
+        ? `${selectedClass.name} › ${selectedSubject.name}`
+        : null
+    : null;
 
   const handleClassUpdated = (updated: LmsClass) => {
     setClasses((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -166,8 +186,8 @@ export default function GenerateLessonForm({
       if (!customTitle) {
         setCustomTitle(file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
       }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to extract text from file.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to extract text from file.');
     } finally {
       setIsUploadingFile(false);
     }
@@ -176,22 +196,28 @@ export default function GenerateLessonForm({
   // Submit Generation
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isGenerating) return;
     if (!selectedClassId) {
       setError('Please select a Class.');
       return;
     }
+    if (subjectsLoading || (!isClassLesson && !selectedSubject)) {
+      setError('Choose where to save the lesson.');
+      return;
+    }
 
-    let content = '';
-    if (inputMode === 'topic') {
-      content = topicInput.trim();
-    } else if (inputMode === 'text') {
-      content = textInput.trim();
-    } else if (inputMode === 'file') {
-      content = uploadedFile?.text.trim() || '';
+    let content = contentInput.trim();
+    let inputType: 'topic' | 'text' | 'file' = 'topic';
+
+    if (uploadedFile?.text) {
+      inputType = 'file';
+      content = uploadedFile.text + (content ? `\n\nAdditional Guidance / Focus:\n${content}` : '');
+    } else if (content.length > 120 || content.includes('\n')) {
+      inputType = 'text';
     }
 
     if (!content) {
-      setError('Please provide source learning material (topic, text, or file).');
+      setError('Please provide a topic, paste study notes, or upload a document.');
       return;
     }
 
@@ -201,8 +227,9 @@ export default function GenerateLessonForm({
     try {
       const lesson = await lmsService.generateLesson({
         class_id: selectedClassId,
-        subject_id: selectedSubjectId || undefined,
-        input_type: inputMode,
+        subject_id: isClassLesson ? undefined : selectedSubjectId,
+        placement: isClassLesson ? 'class' : 'subject',
+        input_type: inputType,
         content,
         title: customTitle.trim() || undefined,
       });
@@ -221,15 +248,20 @@ export default function GenerateLessonForm({
           router.push(`/ai-lms/classes/${classSlug}/lesson/${lessonSlug}`);
         }
       }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to generate lesson. Please check your AI API key in Config.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to generate lesson. Please check your AI API key in Config.'
+      );
+    } finally {
       setIsGenerating(false);
     }
   };
 
   return (
     <>
-      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-border bg-card p-6 md:p-8 shadow-xl relative overflow-hidden">
+      <div className="w-full max-w-3xl mx-auto rounded-2xl border border-border bg-card p-[1.5rem] md:p-8 shadow-xl relative overflow-hidden">
         {/* Header */}
         <div className="mb-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20 mb-3">
@@ -240,18 +272,19 @@ export default function GenerateLessonForm({
             Generate an Interactive Lesson
           </h2>
           <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-            Turn topics, technical notes, or uploaded documents into structured, interactive standalone lessons complete with diagrams and quizzes.
+            Turn topics, technical notes, or uploaded documents into structured, interactive
+            standalone lessons complete with diagrams and quizzes.
           </p>
         </div>
 
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-sm flex items-start gap-3">
+          <div className="mb-[1.5rem] p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-500 text-sm flex items-start gap-3">
             <Icon name="ExclamationTriangleIcon" size={20} className="flex-shrink-0 mt-0.5" />
             <div className="flex-1 leading-relaxed">{error}</div>
           </div>
         )}
 
-        <form onSubmit={handleGenerate} className="space-y-6">
+        <form onSubmit={handleGenerate} className="space-y-[1.5rem]">
           {/* Class & Subject Selector Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Class Selection */}
@@ -287,8 +320,11 @@ export default function GenerateLessonForm({
             {/* Subject Selection */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold text-foreground uppercase tracking-wider">
-                  Subject {isOtherClass ? '(Optional for Other)' : '*'}
+                <label
+                  htmlFor="generate-lesson-destination"
+                  className="text-xs font-bold text-foreground uppercase tracking-wider"
+                >
+                  Save to
                 </label>
                 {selectedClass && !isOtherClass && (
                   <button
@@ -302,28 +338,43 @@ export default function GenerateLessonForm({
                 )}
               </div>
 
-              {isOtherClass ? (
-                <div className="px-3.5 py-2.5 rounded-xl border border-dashed border-border bg-muted/30 text-xs text-muted-foreground flex items-center gap-2">
-                  <Icon name="FolderIcon" size={15} />
-                  <span>Other class organizes lessons directly without a subject</span>
-                </div>
+              <select
+                id="generate-lesson-destination"
+                value={selectedSubjectId}
+                onChange={(e) => setSelectedSubjectId(e.target.value)}
+                disabled={isGenerating || subjectsLoading || !selectedClass}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+              >
+                {subjectsLoading && <option value="">Loading subjects…</option>}
+                {!subjectsLoading && (
+                  <>
+                    <option value={CLASS_LESSON}>Class lesson (no subject)</option>
+                    {subjects.length > 0 && (
+                      <optgroup label="Subjects">
+                        {subjects.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.lesson_count} lessons)
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </>
+                )}
+              </select>
+              {subjectsError ? (
+                <p className="mt-1.5 text-[11px] text-rose-500">
+                  {subjectsError} You can still save it as a class lesson.
+                </p>
               ) : (
-                <select
-                  value={selectedSubjectId}
-                  onChange={(e) => setSelectedSubjectId(e.target.value)}
-                  disabled={isGenerating || subjects.length === 0}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
-                >
-                  {subjects.length === 0 ? (
-                    <option value="">No subjects yet — click &ldquo;+ New Subject&rdquo;</option>
-                  ) : (
-                    subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.lesson_count} lessons)
-                      </option>
-                    ))
-                  )}
-                </select>
+                !subjectsLoading &&
+                subjects.length === 0 &&
+                selectedClass &&
+                !isOtherClass && (
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    No subjects yet. The lesson will sit directly in the class; add a subject any
+                    time.
+                  </p>
+                )
               )}
             </div>
           </div>
@@ -372,7 +423,11 @@ export default function GenerateLessonForm({
                 <div className="rounded-lg bg-card/70 border border-border p-3 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-foreground flex items-center gap-1.5">
-                      <Icon name={(selectedClass?.icon || 'BookmarkIcon') as any} size={13} className="text-primary" />
+                      <Icon
+                        name={selectedClass?.icon || 'BookmarkIcon'}
+                        size={13}
+                        className="text-primary"
+                      />
                       <span>{selectedClass?.name || 'Class'}</span>
                     </span>
                     <span className="text-[10px] uppercase font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
@@ -385,7 +440,7 @@ export default function GenerateLessonForm({
                       {selectedClass.description}
                     </p>
                   )}
-                  <p className="text-[11px] text-primary/90 font-mono bg-primary/5 p-1.5 rounded border border-primary/10">
+                  <p className="text-[11px] text-primary/90 bg-primary/5 p-1.5 rounded border border-primary/10">
                     <span className="font-bold">AI Directives: </span>
                     {selectedClass?.ai_context || 'Standard technical defaults'}
                   </p>
@@ -409,155 +464,110 @@ export default function GenerateLessonForm({
                         {selectedSubject.description}
                       </p>
                     )}
-                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono bg-emerald-500/5 p-1.5 rounded border border-emerald-500/10">
+                    <p className="text-[11px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 p-1.5 rounded border border-emerald-500/10">
                       <span className="font-bold">AI Directives: </span>
                       {selectedSubject.ai_context || 'Inherits class directives'}
                     </p>
                   </div>
                 ) : (
                   <div className="rounded-lg bg-card/50 border border-dashed border-border p-3 flex items-center justify-center text-[11px] text-muted-foreground text-center">
-                    {isOtherClass ? 'Lessons generated directly under Other class' : 'Select a subject to view its module context'}
+                    {isClassLesson
+                      ? 'Saved directly in the class, using the class directives only'
+                      : 'Select a subject to view its context'}
                   </div>
                 )}
               </div>
             </div>
           )}
 
-          {/* Source Mode Tabs */}
-          <div>
-            <label className="block text-xs font-bold text-foreground uppercase tracking-wider mb-2.5">
-              Knowledge Source
-            </label>
-            <div className="flex items-center gap-2 p-1.5 rounded-xl bg-muted/60 border border-border w-fit">
-              <button
-                type="button"
-                onClick={() => setInputMode('topic')}
-                disabled={isGenerating}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  inputMode === 'topic'
-                    ? 'bg-card text-foreground shadow-sm border border-border'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Icon name="LightBulbIcon" size={15} />
-                <span>Topic Name</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setInputMode('text')}
-                disabled={isGenerating}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  inputMode === 'text'
-                    ? 'bg-card text-foreground shadow-sm border border-border'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Icon name="DocumentTextIcon" size={15} />
-                <span>Paste Text</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setInputMode('file')}
-                disabled={isGenerating}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  inputMode === 'file'
-                    ? 'bg-card text-foreground shadow-sm border border-border'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Icon name="ArrowUpTrayIcon" size={15} />
-                <span>Upload Document</span>
-              </button>
+          {/* One Text Box and One Upload Button */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold text-foreground uppercase tracking-wider">
+                Topic or Learning Material
+              </label>
+              <span className="text-[11px] text-muted-foreground">
+                Enter a topic or paste study notes
+              </span>
             </div>
-          </div>
 
-          {/* Input Area Based on Selected Mode */}
-          <div className="pt-1">
-            {inputMode === 'topic' && (
-              <div>
-                <label className="block text-xs font-medium text-muted-foreground mb-1.5">
-                  What technical topic do you want to learn?
-                </label>
-                <input
-                  type="text"
-                  required
-                  disabled={isGenerating}
-                  placeholder="e.g. CAP Theorem, Consistent Hashing, Vision Transformers, Raft Consensus..."
-                  value={topicInput}
-                  onChange={(e) => setTopicInput(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-input text-foreground text-base focus:outline-none focus:ring-2 focus:ring-primary/40 font-medium"
-                />
-              </div>
-            )}
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.txt,.md,.docx"
+              onChange={handleFileUpload}
+              className="hidden"
+              id="generate-page-file-input"
+            />
 
-            {inputMode === 'text' && (
-              <div>
-                <label className="block text-xs font-medium text-muted-foreground mb-1.5">
-                  Paste notes, documentation, article, or lecture content:
-                </label>
-                <textarea
-                  rows={8}
-                  required
-                  disabled={isGenerating}
-                  placeholder="Paste educational material, architecture notes, interview answers, or code tutorials..."
-                  value={textInput}
-                  onChange={(e) => setTextInput(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 resize-none font-mono"
-                />
-              </div>
-            )}
-
-            {inputMode === 'file' && (
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.txt,.md,.docx"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
-
-                {!uploadedFile ? (
-                  <div
-                    onClick={() => fileInputRef.current?.click()}
-                    className="cursor-pointer border-2 border-dashed border-border hover:border-primary/60 rounded-2xl p-8 text-center bg-card/50 hover:bg-card transition-all"
-                  >
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary mb-3">
-                      <Icon name="ArrowUpTrayIcon" size={24} />
-                    </div>
-                    <div className="font-heading text-sm font-semibold text-foreground">
-                      {isUploadingFile ? 'Extracting document text...' : 'Click to upload learning file'}
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Supports PDF, Markdown (.md), Plain Text (.txt), or Word (.docx)
-                    </p>
+            {/* Uploaded File Chip (if attached) */}
+            {uploadedFile && (
+              <div className="flex items-center justify-between p-3 rounded-xl border border-primary/30 bg-primary/10 text-xs animate-fadeIn">
+                <div className="flex items-center gap-2.5 truncate">
+                  <div className="p-1.5 rounded-lg bg-primary/20 text-primary">
+                    <Icon name="DocumentCheckIcon" size={18} />
                   </div>
+                  <div className="truncate">
+                    <div className="font-semibold text-foreground truncate">
+                      {uploadedFile.name}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {uploadedFile.wordCount.toLocaleString()} words extracted
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadedFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  title="Remove document"
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-colors ml-2"
+                >
+                  <Icon name="XMarkIcon" size={14} />
+                </button>
+              </div>
+            )}
+
+            {/* The Unified Text Box */}
+            <textarea
+              rows={5}
+              disabled={isGenerating}
+              placeholder="e.g. CAP Theorem, Consistent Hashing, Vision Transformers, Raft Consensus, or paste full documentation/notes..."
+              value={contentInput}
+              onChange={(e) => setContentInput(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl border border-border bg-input text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 resize-y min-h-[110px]"
+            />
+
+            {/* One Upload Button Row */}
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                disabled={isGenerating || isUploadingFile}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border bg-card text-foreground font-medium text-xs hover:bg-muted hover:border-primary/40 disabled:opacity-50 transition-all shadow-sm"
+              >
+                {isUploadingFile ? (
+                  <>
+                    <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    <span>Extracting Document...</span>
+                  </>
                 ) : (
-                  <div className="rounded-xl border border-border bg-card p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-500">
-                        <Icon name="DocumentCheckIcon" size={24} />
-                      </div>
-                      <div>
-                        <div className="font-semibold text-sm text-foreground">{uploadedFile.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {uploadedFile.wordCount.toLocaleString()} words extracted from document
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setUploadedFile(null)}
-                      className="p-1.5 text-muted-foreground hover:text-rose-500 rounded-lg hover:bg-muted"
-                    >
-                      <Icon name="XMarkIcon" size={18} />
-                    </button>
-                  </div>
+                  <>
+                    <Icon name="ArrowUpTrayIcon" size={14} className="text-primary" />
+                    <span>
+                      {uploadedFile ? 'Replace Document' : 'Upload Document (PDF / Text / MD)'}
+                    </span>
+                  </>
                 )}
-              </div>
-            )}
+              </button>
+
+              <span className="text-[11px] text-muted-foreground hidden sm:inline-block">
+                Supports PDF, Markdown, Text, or Word
+              </span>
+            </div>
           </div>
 
           {/* Optional Custom Title */}
@@ -584,18 +594,27 @@ export default function GenerateLessonForm({
                   Generating your interactive lesson...
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground font-mono pl-8">
+              <p className="text-xs text-muted-foreground pl-8">
                 {GENERATION_STEPS[currentStepIdx]}
               </p>
             </div>
           )}
 
           {/* Submit Action */}
-          <div className="pt-4 flex items-center justify-end">
+          <div className="pt-4 flex flex-col-reverse gap-3 md:flex-row md:items-center md:justify-between">
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {placementLabel ? (
+                <>
+                  Saves to <span className="font-medium text-foreground">{placementLabel}</span>
+                </>
+              ) : (
+                'Choose where to save the lesson'
+              )}
+            </p>
             <button
               type="submit"
-              disabled={isGenerating || isUploadingFile}
-              className="w-full md:w-auto px-8 py-3.5 rounded-xl bg-primary text-white font-medium text-sm shadow-lg shadow-primary/25 hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-102 flex items-center justify-center gap-2"
+              disabled={isGenerating || isUploadingFile || subjectsLoading || !placementLabel}
+              className="w-full md:w-auto px-8 py-3.5 rounded-xl bg-primary text-primary-foreground font-medium text-sm shadow-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-102 flex items-center justify-center gap-2"
             >
               <Icon name="SparklesIcon" size={18} />
               <span>{isGenerating ? 'Generating Lesson...' : 'Generate Lesson'}</span>

@@ -130,13 +130,14 @@ def get_view(user_id: str, view_id: str) -> Optional[dict]:
     meta["sections"] = resolved
     # Persist any reconciliation (new/removed sections) back to config so the
     # editor and future reads agree.
-    meta["config"] = {"items": [{"section_id": s["id"], "hidden": s["hidden"]} for s in resolved]}
+    meta["config"] = {**meta["config"], "items": [{"section_id": s["id"], "hidden": s["hidden"]} for s in resolved]}
     return meta
 
 
 def update_view(user_id: str, view_id: str, fields: dict) -> Optional[dict]:
     uid = str(user_id)
-    if _get_meta(uid, view_id) is None:
+    current = _get_meta(uid, view_id)
+    if current is None:
         return None
     sets, params = [], []
     for key in ("title", "template", "accent", "font", "layout", "profile_id"):
@@ -145,7 +146,7 @@ def update_view(user_id: str, view_id: str, fields: dict) -> Optional[dict]:
             params.append(fields[key])
     if "config" in fields and fields["config"] is not None:
         sets.append("config_json = ?")
-        params.append(json.dumps(fields["config"]))
+        params.append(json.dumps({**current.get("config", {}), **fields["config"]}))
     if not sets:
         return get_view(uid, view_id)
     sets.append("updated_at = datetime('now')")
@@ -183,6 +184,7 @@ def resolved_to_widgets(sections: list[dict]) -> list[dict]:
             add(sid + "-hero", "hero", None, {
                 "headline": c.get("name", ""), "subheadline": c.get("title", ""), "tagline": c.get("tagline", ""),
                 "avatar_url": c.get("avatar_url", ""), "available": bool(c.get("available")),
+                "ctaLabel": c.get("ctaLabel", ""), "ctaUrl": c.get("ctaUrl", ""),
             })
             if c.get("email") or c.get("phone") or c.get("location") or c.get("links"):
                 add(sid + "-contact", "contact", s.get("title") or "Contact", {

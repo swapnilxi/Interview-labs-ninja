@@ -1,9 +1,34 @@
 # Career Studio (frontend feature)
 
-Self-contained "AI Career Studio" feature — resume/profile builder, portfolio builder,
+Self-contained "AI Career Studio" feature — resume/profile builder, portfolio maker,
 Template Designer, cover letters, job matching, and public sharing. As of 2026-08, the
 module is organized into one folder per feature vertical (mirrors the backend's
 `backend/modules/career_studio/` layout) instead of one flat folder of ~40 files.
+
+## What Portfolio Maker builds
+
+Career Studio creates a portfolio **view** from a reusable profile. The view
+selects a visual template and controls section order and visibility; the profile
+supplies the content. In the editor, `/career/view/{viewId}?mode=preview` renders
+the same React template used by the public `/p/{slug}` route. Publishing freezes
+the current widgets and theme into a shareable snapshot. Later profile edits
+appear in the editor preview, while the public page changes only after
+republishing.
+
+`modern3d` is the flagship professional 3D website template. It uses Three.js
+for a scroll-linked world with content-specific camera stops, project image
+textures, and optional orbit exploration, plus GSAP for the hero name entrance.
+The scene preset is stored in `career_views.config_json` as `sceneStyle` and
+included in preview and publish responses as `theme.sceneStyle`. `visionary`
+is another live Three.js template; the remaining eight templates use CSS and
+the shared widget shell. The live 3D pages work in the browser. HTML/PDF export
+uses print-safe static rendering because the server cannot run WebGL.
+
+Project entries can include `image_url`, `live_url`, and `repo_url`. Their images
+and links appear in the live 3D gallery, the project dialog, and shared 2D
+templates. The public page also supports approved visitor recommendations.
+See [`portfolio/templates/modern3d/prompt.md`](portfolio/templates/modern3d/prompt.md)
+for the current visual and interaction contract.
 
 ## Where things live
 
@@ -53,22 +78,19 @@ src/modules/career-studio/
                           #   widget-content renderers, base CSS, page shell) so they aren't
                           #   duplicated eight times; `index.ts`'s REGISTRY/getTemplate()/
                           #   getCss() replace what used to be one big portfolioTemplateCss()
-                          #   switch statement. `modern3d/` (Modern3DView.tsx) and `visionary/`
-                          #   (VisionaryView.tsx) live in this folder too but are deliberately
-                          #   absent from the registry — each is a full live Three.js page
-                          #   component (GSAP scroll reveals + custom cursor for Modern3D;
-                          #   glass-panel/motion + custom cursor for Visionary), handled
-                          #   directly in PortfolioWidgetsView. Both hero names auto-shrink
-                          #   (ResizeObserver measuring scrollWidth vs clientWidth, paired with
-                          #   a `min-width: 0` fix on their flex container) so any name length
-                          #   stays on one line at any viewport width instead of wrapping.
+                          #   switch statement. `modern3d/` (Modern3DView.tsx, ThreeDScene.tsx,
+                          #   stations.ts, textures.ts) and `visionary/` (VisionaryView.tsx)
+                          #   are full live Three.js pages outside the CSS registry. Modern3D
+                          #   has scroll-linked camera travel, project cover textures, GSAP
+                          #   hero entrance, and orbit controls. Both hero names use a
+                          #   ResizeObserver fit for long names; Modern3D can wrap the name
+                          #   on narrow mobile screens to keep it legible.
                           #
                           #   Every template folder also has a sibling `prompt.md` — an
                           #   editable design spec in plain English (concept, palette, sections,
                           #   what's deliberately excluded). To change a template's look, edit
-                          #   its `prompt.md` first, then ask Claude Code to sync the
-                          #   implementation to match, rather than hand-editing the component
-                          #   directly — keeps the spec and the code from drifting apart.
+                          #   its `prompt.md` alongside implementation changes so the spec
+                          #   and code stay in sync.
   cover-letter/            # CoverLetterPanel.tsx
   job-match/               # JobMatchPanel.tsx, GapAnalysisResult.tsx
   templates-designer/      # TemplateDesigner.tsx (the visual knob editor), TemplatePreviewThumb.tsx

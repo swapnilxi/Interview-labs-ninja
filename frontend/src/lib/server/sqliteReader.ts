@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import os from 'node:os';
 
 export interface SqliteDbResult {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12,13 +13,30 @@ export interface SqliteDbResult {
  * Vercel mounts the git-tracked files here but the directory is immutable.
  */
 function getBundledPath(dbName: string): string | null {
+  if (process.env.LABNINJA_DB_DIR) {
+    const override = path.join(process.env.LABNINJA_DB_DIR, `${dbName}.sqlite3`);
+    if (fs.existsSync(override)) return override;
+  }
+
   const cwd = process.cwd();
   const sources = [
     path.join(cwd, 'backend', 'data', `${dbName}.sqlite3`),
     path.join(cwd, '..', 'backend', 'data', `${dbName}.sqlite3`),
-    path.join(cwd, 'data', `${dbName}.sqlite3`),
-    path.join(cwd, `${dbName}.sqlite3`),
   ];
+
+  // Try walking up from __dirname to reliably find backend/data
+  let current = __dirname;
+  for (let i = 0; i < 10; i++) {
+    const candidate = path.join(current, 'backend', 'data', `${dbName}.sqlite3`);
+    if (fs.existsSync(candidate)) {
+      sources.push(candidate);
+      break;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+
   return sources.find((p) => fs.existsSync(p)) ?? null;
 }
 
@@ -27,22 +45,21 @@ function getBundledPath(dbName: string): string | null {
  * /tmp is per-Lambda-invocation on Vercel but survives within the same warm instance,
  * so consecutive requests in the same instance share the same writable copy.
  */
-function getWritablePath(dbName: string): string {
-  // In local development (non-Vercel), use the project's SQLite DB directly so Next.js
-  // and FastAPI share the exact same database file in real-time.
+export function getWritablePath(dbName: string): string {
+  // Local development (non-Vercel): use backend/data/<name>.sqlite3 directly so Next.js and
+  // FastAPI share the exact same file. Never fall back to another copy: fail loudly instead.
   if (!process.env.VERCEL) {
     const localSrc = getBundledPath(dbName);
-    if (localSrc) {
-      try {
-        fs.accessSync(localSrc, fs.constants.R_OK | fs.constants.W_OK);
-        return localSrc;
-      } catch {
-        // Fall back to /tmp if not writable
-      }
+    if (!localSrc) {
+      throw new Error(`[sqliteReader] backend/data/${dbName}.sqlite3 was not found. Refusing to use any other database.`);
     }
+    fs.accessSync(localSrc, fs.constants.R_OK | fs.constants.W_OK);
+    return localSrc;
   }
 
-  const tmpPath = `/tmp/${dbName}.sqlite3`;
+  // Vercel only: the deployed repo is read-only, so a writable /tmp copy of backend/data/<name>.sqlite3
+  // is unavoidable there (it is re-seeded from Neon / the bundled file on every cold start).
+  const tmpPath = path.join(os.tmpdir(), `${dbName}.sqlite3`);
   if (!fs.existsSync(tmpPath)) {
     const src = getBundledPath(dbName);
     if (src) {

@@ -3,15 +3,15 @@
 import { useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import {
-  type TaskStatus,
   type TaskPriority,
-  type GenerationType,
+  type TaskStatus,
   type ViewMode,
   STATUS_CONFIG,
   PRIORITY_CONFIG,
 } from '@/lib/services/todoService';
+import { PRIORITY_COLOR, STATUS_COLOR } from '../shared/semanticColors';
 
-interface Filters {
+export interface TaskFilters {
   status: TaskStatus | 'all';
   priority: string;
   time: string;
@@ -22,22 +22,20 @@ interface Filters {
 }
 
 interface FilterBarProps {
-  filters: Filters;
-  onChange: (filters: Filters) => void;
-  onAnalyze?: () => void;
-  analyzeLoading?: boolean;
+  filters: TaskFilters;
+  onChange: (filters: TaskFilters) => void;
 }
 
 type ChipDef = { key: string; label: string; color?: string };
 
 const STATUS_CHIPS: ChipDef[] = [
   { key: 'all', label: 'All' },
-  ...Object.entries(STATUS_CONFIG).map(([k, v]) => ({ key: k, label: v.label, color: v.color })),
+  ...Object.entries(STATUS_CONFIG).map(([k, v]) => ({ key: k, label: v.label, color: STATUS_COLOR[k as TaskStatus] })),
 ];
 
 const PRIORITY_CHIPS: ChipDef[] = [
   { key: 'all', label: 'All' },
-  ...Object.entries(PRIORITY_CONFIG).map(([k, v]) => ({ key: k, label: v.label.split(' ')[0], color: v.color })),
+  ...Object.entries(PRIORITY_CONFIG).map(([k, v]) => ({ key: k, label: v.label.split(' ')[0], color: PRIORITY_COLOR[k as TaskPriority] })),
 ];
 
 const TIME_CHIPS: ChipDef[] = [
@@ -50,146 +48,202 @@ const TIME_CHIPS: ChipDef[] = [
 const GEN_CHIPS: ChipDef[] = [
   { key: 'all', label: 'All' },
   { key: 'manual', label: 'Manual' },
-  { key: 'dive_deeper', label: '🔍 Dive Deeper' },
-  { key: 'chunk', label: '⚡ Chunk' },
+  { key: 'dive_deeper', label: 'Dive Deeper' },
+  { key: 'chunk', label: 'Chunk' },
 ];
 
-const VIEW_MODES: { key: ViewMode; label: string; icon: string }[] = [
-  { key: 'tree', label: 'Tree', icon: '🌲' },
-  { key: 'list', label: 'List', icon: '📋' },
-  { key: 'focus', label: 'Focus', icon: '🎯' },
+// Top 20% is a filter like the others (it narrows the list), so it lives in the panel rather than as a loose button.
+const LEVERAGE_CHIPS: ChipDef[] = [
+  { key: 'all', label: 'All' },
+  { key: 'top20', label: 'Top 20%' },
 ];
 
-export default function FilterBar({ filters, onChange, onAnalyze, analyzeLoading }: FilterBarProps) {
+
+/** How many narrowing filters are on. Search and the layout are not filters; Top 20% is. */
+export function countActiveFilters(f: TaskFilters): number {
+  return (
+    (f.status !== 'all' ? 1 : 0) +
+    (f.priority !== 'all' ? 1 : 0) +
+    (f.time !== 'all' ? 1 : 0) +
+    (f.genType !== 'all' ? 1 : 0) +
+    (f.top20 ? 1 : 0)
+  );
+}
+
+/** Resets every narrowing filter but keeps the search text and the chosen layout. */
+export function clearNarrowingFilters(f: TaskFilters): TaskFilters {
+  return { ...f, status: 'all', priority: 'all', time: 'all', genType: 'all', top20: false };
+}
+
+/**
+ * One row of filter chips. Declared at module level on purpose: defined inside FilterBar it was a new
+ * component type on every render, so React remounted the buttons and a keyboard user lost focus after
+ * each click.
+ */
+function ChipGroup({ label, chips, activeKey, onPick }: {
+  label: string;
+  chips: ChipDef[];
+  activeKey: string;
+  onPick: (key: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`${label} filter`}>
+      <span className="mr-2 w-[4.5rem] shrink-0 text-[12px] font-medium text-muted-foreground">{label}</span>
+      {chips.map(chip => {
+        const isActive = activeKey === chip.key;
+        return (
+          <button
+            key={chip.key}
+            type="button"
+            aria-pressed={isActive}
+            onClick={() => onPick(chip.key)}
+            className={`todo-focus inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-smooth ${
+              isActive ? 'todo-btn-active' : 'text-muted-foreground hover:text-foreground hover:mix-bg-foreground/[0.07]'
+            }`}
+          >
+            {chip.color && isActive && (
+              <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: chip.color }} aria-hidden="true" />
+            )}
+            {chip.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The active narrowing filters as plain {label, how to remove it} pairs, for the summary under the toolbar. */
+function activeFilterChips(filters: TaskFilters): { id: string; group: string; label: string; color?: string; next: Partial<TaskFilters> }[] {
+  const chips: { id: string; group: string; label: string; color?: string; next: Partial<TaskFilters> }[] = [];
+  const pick = (defs: ChipDef[], key: string) => defs.find(c => c.key === key);
+  if (filters.status !== 'all') {
+    const c = pick(STATUS_CHIPS, filters.status);
+    chips.push({ id: 'status', group: 'Status', label: c?.label ?? filters.status, color: c?.color, next: { status: 'all' } });
+  }
+  if (filters.priority !== 'all') {
+    const c = pick(PRIORITY_CHIPS, filters.priority);
+    chips.push({ id: 'priority', group: 'Priority', label: c?.label ?? filters.priority, color: c?.color, next: { priority: 'all' } });
+  }
+  if (filters.time !== 'all') {
+    chips.push({ id: 'time', group: 'Time', label: pick(TIME_CHIPS, filters.time)?.label ?? filters.time, next: { time: 'all' } });
+  }
+  if (filters.genType !== 'all') {
+    chips.push({ id: 'genType', group: 'Type', label: pick(GEN_CHIPS, filters.genType)?.label ?? filters.genType, next: { genType: 'all' } });
+  }
+  if (filters.top20) {
+    chips.push({ id: 'top20', group: 'Leverage', label: 'Top 20%', next: { top20: false } });
+  }
+  return chips;
+}
+
+export default function FilterBar({ filters, onChange }: FilterBarProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const update = (key: keyof Filters, value: string) => {
+  const update = (key: keyof TaskFilters, value: string) => {
     onChange({ ...filters, [key]: value });
   };
 
-  const ChipGroup = ({ label, chips, activeKey, filterKey }: {
-    label: string;
-    chips: ChipDef[];
-    activeKey: string;
-    filterKey: keyof Filters;
-  }) => (
-    <div className="flex items-center gap-1.5 flex-wrap">
-      <span className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground/60 mr-1">{label}</span>
-      {chips.map(chip => (
-        <button
-          key={chip.key}
-          onClick={() => update(filterKey, chip.key)}
-          className={`text-[10px] px-2 py-1 rounded-full border transition-smooth font-medium ${
-            activeKey === chip.key
-              ? 'border-primary bg-primary/10 text-primary'
-              : 'border-border text-muted-foreground hover:border-primary/30 hover:text-foreground'
-          }`}
-        >
-          {chip.color && activeKey === chip.key && (
-            <span className="inline-block w-1.5 h-1.5 rounded-full mr-1" style={{ backgroundColor: chip.color }} />
-          )}
-          {chip.label}
-        </button>
-      ))}
-    </div>
-  );
+  const activeFilterCount = countActiveFilters(filters);
+  const activeChips = activeFilterChips(filters);
 
   return (
-    <div className="space-y-3">
-      {/* Top bar: search + view toggle + expand filters */}
-      <div className="flex items-center gap-3">
-        {/* Search (feedback #8) */}
-        <div className="flex-1 relative">
-          <Icon name="MagnifyingGlassIcon" size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+    <div className="flex flex-col gap-3">
+      {/* One row: find, then narrow. How the list is drawn is the page's view switch (SmartTodo). */}
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Icon name="MagnifyingGlassIcon" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
-            type="text"
+            type="search"
             value={filters.search}
             onChange={e => update('search', e.target.value)}
-            placeholder="Search tasks..."
-            className="w-full bg-input border border-border rounded-lg pl-9 pr-3 py-2 text-xs text-foreground focus-ring placeholder:text-muted-foreground"
+            placeholder="Search tasks…"
+            aria-label="Search tasks and their context"
+            className="todo-input todo-input-quiet h-9 py-0 pl-9 pr-9 text-sm [&::-webkit-search-cancel-button]:hidden"
           />
           {filters.search && (
             <button
+              type="button"
               onClick={() => update('search', '')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-smooth"
+              className="todo-focus absolute right-1.5 top-1/2 flex h-[1.5rem] w-[1.5rem] -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-smooth hover:text-foreground"
+              aria-label="Clear search"
             >
               <Icon name="XMarkIcon" size={14} />
             </button>
           )}
         </div>
 
-        {/* Top 20% toggle */}
-        <button
-          onClick={() => onChange({ ...filters, top20: !filters.top20 })}
-          className={`text-[10px] px-2.5 py-1.5 rounded-lg border transition-smooth flex items-center gap-1 font-semibold whitespace-nowrap ${
-            filters.top20
-              ? 'border-amber-400/60 bg-amber-400/10 text-amber-600 dark:text-amber-400'
-              : 'border-border text-muted-foreground hover:text-foreground'
-          }`}
-          title="Show only Top 20% high-leverage tasks"
-        >
-          ⭐ <span className="hidden sm:inline">Top 20%</span>
-        </button>
-
-        {/* 80/20 Analyze button */}
-        {onAnalyze && (
+        <div className="flex items-center">
           <button
-            onClick={onAnalyze}
-            disabled={analyzeLoading}
-            className="text-[10px] px-2.5 py-1.5 rounded-lg border border-amber-400/50 bg-amber-400/5 text-amber-600 dark:text-amber-400 hover:bg-amber-400/10 transition-smooth flex items-center gap-1 font-semibold disabled:opacity-50 whitespace-nowrap"
-            title="Run AI 80/20 analysis on all tasks"
+            type="button"
+            onClick={() => setExpanded(!expanded)}
+            aria-expanded={expanded}
+            aria-controls="todo-filter-panel"
+            className={`todo-btn todo-btn-quiet h-9 px-3 ${activeFilterCount > 0 ? 'todo-btn-active' : expanded ? 'mix-bg-foreground/[0.11]' : ''}`}
           >
-            {analyzeLoading ? (
-              <span className="w-3 h-3 border border-amber-500/40 border-t-amber-500 rounded-full animate-spin" />
-            ) : '⭐'}
-            <span className="hidden sm:inline">80/20 Analyze</span>
+            <Icon name="FunnelIcon" size={14} />
+            Filters
+            {activeFilterCount > 0 && (
+              <span
+                className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs font-medium leading-none text-primary-foreground"
+                aria-label={`${activeFilterCount} active`}
+              >
+                {activeFilterCount}
+              </span>
+            )}
+            <Icon name="ChevronDownIcon" size={12} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
           </button>
-        )}
 
-        {/* View toggle */}
-        <div className="flex items-center bg-muted rounded-lg p-0.5 border border-border">
-          {VIEW_MODES.map(mode => (
-            <button
-              key={mode.key}
-              onClick={() => update('view', mode.key)}
-              className={`text-[10px] px-2.5 py-1.5 rounded-md transition-smooth font-medium flex items-center gap-1 ${
-                filters.view === mode.key
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <span>{mode.icon}</span>
-              <span className="hidden sm:inline">{mode.label}</span>
-            </button>
-          ))}
         </div>
-
-        {/* Expand filters button */}
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className={`text-[10px] px-2.5 py-1.5 rounded-lg border transition-smooth flex items-center gap-1 ${
-            expanded ? 'border-primary text-primary bg-primary/5' : 'border-border text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          <Icon name="FunnelIcon" size={12} />
-          <span className="hidden sm:inline">Filters</span>
-          <Icon name="ChevronDownIcon" size={10} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
-        </button>
       </div>
 
-      {/* Expanded filter chips */}
+      {/* What is narrowing the list, without opening the panel: one tap on a chip drops that filter. */}
+      {!expanded && activeChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Active filters">
+          {activeChips.map(chip => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => onChange({ ...filters, ...chip.next })}
+              aria-label={`Remove filter ${chip.group}: ${chip.label}`}
+              title={`Remove: ${chip.group} · ${chip.label}`}
+              className="todo-focus group inline-flex items-center gap-1.5 rounded-full py-1 pl-2.5 pr-2 text-xs font-medium text-foreground transition-smooth mix-bg-foreground/[0.07] hover:mix-bg-foreground/[0.12]"
+            >
+              {chip.color && <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: chip.color }} aria-hidden="true" />}
+              <span className="text-muted-foreground">{chip.group}</span>
+              {chip.label}
+              <Icon name="XMarkIcon" size={12} className="text-muted-foreground group-hover:text-foreground" />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => onChange(clearNarrowingFilters(filters))}
+            className="todo-focus rounded px-1.5 py-1 text-xs font-medium text-primary transition-smooth hover:underline"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+
+      {/* Expanded filter chips: a soft panel, not an outlined card */}
       {expanded && (
-        <div className="space-y-2 p-3 rounded-lg bg-card border border-border animate-fade-in">
-          <ChipGroup label="Status" chips={STATUS_CHIPS} activeKey={filters.status} filterKey="status" />
-          <ChipGroup label="Priority" chips={PRIORITY_CHIPS} activeKey={filters.priority} filterKey="priority" />
-          <ChipGroup label="Time" chips={TIME_CHIPS} activeKey={filters.time} filterKey="time" />
-          <ChipGroup label="Type" chips={GEN_CHIPS} activeKey={filters.genType} filterKey="genType" />
+        <div id="todo-filter-panel" className="todo-surface flex flex-col gap-3 px-[1.25rem] py-4 animate-fade-in">
+          <ChipGroup label="Status" chips={STATUS_CHIPS} activeKey={filters.status} onPick={key => update('status', key)} />
+          <ChipGroup label="Priority" chips={PRIORITY_CHIPS} activeKey={filters.priority} onPick={key => update('priority', key)} />
+          <ChipGroup label="Time" chips={TIME_CHIPS} activeKey={filters.time} onPick={key => update('time', key)} />
+          <ChipGroup label="Type" chips={GEN_CHIPS} activeKey={filters.genType} onPick={key => update('genType', key)} />
+          <ChipGroup
+            label="Leverage"
+            chips={LEVERAGE_CHIPS}
+            activeKey={filters.top20 ? 'top20' : 'all'}
+            onPick={key => onChange({ ...filters, top20: key === 'top20' })}
+          />
 
           {/* Clear all */}
-          {(filters.status !== 'all' || filters.priority !== 'all' || filters.time !== 'all' || filters.genType !== 'all' || filters.top20) && (
+          {activeFilterCount > 0 && (
             <button
-              onClick={() => onChange({ ...filters, status: 'all', priority: 'all', time: 'all', genType: 'all', top20: false })}
-              className="text-[10px] text-primary hover:text-primary/80 transition-smooth font-medium"
+              type="button"
+              onClick={() => onChange(clearNarrowingFilters(filters))}
+              className="todo-focus self-start rounded text-xs font-medium text-primary transition-smooth hover:underline"
             >
               Clear all filters
             </button>

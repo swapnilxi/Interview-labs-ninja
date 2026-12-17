@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import GoalCard from './GoalCard';
 import { GoalNode, GoalLevel, GOAL_LEVELS } from '@/lib/services/goalService';
@@ -35,6 +35,8 @@ function rootOf(node: GoalNode, byId: Map<number, GoalNode>): GoalNode {
 
 const byOrder = (a: GoalNode, b: GoalNode) => a.order_index - b.order_index || a.id - b.id;
 
+const SCROLL_AMOUNT = 288;
+
 export default function GoalTimelineBoard({
   allGoals,
   byId,
@@ -52,6 +54,14 @@ export default function GoalTimelineBoard({
   // Collapse state is keyed by root goal, not by (column, root) — so folding a
   // goal away hides its sub-goals in every column at once.
   const [collapsedRoots, setCollapsedRoots] = useState<Set<number>>(new Set());
+  const [canScrollLeft, setCanScrollLeft]   = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [isDragging, setIsDragging]         = useState(false);
+  const scrollRef  = useRef<HTMLDivElement>(null);
+  // Drag tracking — refs avoid re-renders on every mouse-move
+  const dragRef    = useRef({ active: false, startX: 0, scrollLeft: 0 });
+  // Timer that re-enables scroll-snap after the user pauses scrolling/dragging
+  const snapTimer  = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toggleRoot = (rootId: number) => {
     setCollapsedRoots((prev) => {
@@ -61,6 +71,112 @@ export default function GoalTimelineBoard({
       return next;
     });
   };
+
+  // ── Shared snap helpers ────────────────────────────────────────────────────
+  // Removing scroll-snap lets the user scroll freely; we restore it once they
+  // stop so the cards still snap into place on touch / after drag ends.
+  const killSnap = (el: HTMLDivElement) => {
+    el.style.scrollSnapType = 'none';
+    if (snapTimer.current) clearTimeout(snapTimer.current);
+  };
+
+  const scheduleSnapRestore = (el: HTMLDivElement) => {
+    if (snapTimer.current) clearTimeout(snapTimer.current);
+    snapTimer.current = setTimeout(() => {
+      el.style.scrollSnapType = ''; // inherits from CSS class again
+      snapTimer.current = null;
+    }, 180); // ms after last wheel/drag event
+  };
+
+  // ── Sync arrow visibility ──────────────────────────────────────────────────
+  const syncScrollState = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 8);
+    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 8);
+  }, []);
+
+  // ── Mouse-wheel → horizontal scroll ───────────────────────────────────────
+  // We directly mutate scrollLeft (no scrollBy / smooth) so there's zero
+  // animation fighting against snap. Snap is disabled for the duration and
+  // restored 180 ms after the last wheel event.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const target = e.target as HTMLElement;
+      // Let vertical-scroll children handle their own scroll
+      if (target.closest('[data-vscroll]') && el.contains(target.closest('[data-vscroll]')!)) return;
+
+      const dy = e.deltaY;
+      const dx = e.deltaX;
+
+      // Only intercept when the dominant axis is vertical (trackpad natural scroll
+      // or mouse wheel), converting it to horizontal movement.
+      if (Math.abs(dy) > Math.abs(dx)) {
+        e.preventDefault();
+        killSnap(el);
+        el.scrollLeft += dy;
+        scheduleSnapRestore(el);
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Track scroll position for nav-arrow visibility ────────────────────────
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    syncScrollState();
+    el.addEventListener('scroll', syncScrollState, { passive: true });
+    const ro = new ResizeObserver(syncScrollState);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', syncScrollState);
+      ro.disconnect();
+    };
+  }, [syncScrollState]);
+
+  const scrollBy = (dir: 'left' | 'right') => {
+    scrollRef.current?.scrollBy({
+      left: dir === 'right' ? SCROLL_AMOUNT : -SCROLL_AMOUNT,
+      behavior: 'smooth',
+    });
+  };
+
+  // ── Drag-to-scroll handlers ───────────────────────────────────────────────
+  const onDragStart = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    // Don't hijack clicks on interactive children
+    if (target.closest('[data-vscroll]') || target.closest('button') || target.closest('a')) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    dragRef.current = { active: true, startX: e.pageX - el.offsetLeft, scrollLeft: el.scrollLeft };
+    killSnap(el);
+    setIsDragging(true);
+    e.preventDefault();
+  };
+
+  const onDragMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const x    = e.pageX - el.offsetLeft;
+    const walk = (x - dragRef.current.startX) * 1.5;
+    el.scrollLeft = dragRef.current.scrollLeft - walk;
+  };
+
+  const onDragEnd = () => {
+    if (!dragRef.current.active) return;
+    dragRef.current.active = false;
+    const el = scrollRef.current;
+    if (el) scheduleSnapRestore(el); // snap after momentum settles
+    setIsDragging(false);
+  };
+
 
   // Shared root ordering so a goal's group sits in the same relative position in every column.
   const rootRank = new Map<number, number>();
@@ -113,75 +229,141 @@ export default function GoalTimelineBoard({
   );
 
   return (
-    <div className="h-full overflow-x-auto overflow-y-hidden scrollbar-clean pb-2">
+    <div className="w-full">
       {allGoals.length === 0 && (
-        <div className="flex items-center gap-2 text-muted-foreground text-xs mb-3 px-1">
-          <span className="text-base">🧭</span>
+        <div className="todo-glass mb-[1.25rem] flex items-center gap-3 px-4 py-3.5 text-[14px] text-muted-foreground">
+          <Icon name="SparklesIcon" size={16} className="lab-ink shrink-0" />
           <span>
-            No goals yet — use a column's own <strong>+ Add</strong> below to start at any time horizon, no
-            main goal required.
+            <strong className="text-foreground font-medium">Start with what matters</strong> — create a
+            goal for any time horizon, from your bigger vision to your next milestone.
           </span>
         </div>
       )}
-      <div className="flex gap-3 h-full min-w-max">
-        {columns.map((col) => (
-          <div
-            key={col.id}
-            className="w-[260px] shrink-0 flex flex-col bg-muted/20 border border-border/60 rounded-xl overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-3 py-2 border-b border-border/50 bg-muted/30 shrink-0">
-              <span className="text-xs font-bold text-foreground">{col.label}</span>
-              <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded-sm">
-                {col.count}
-              </span>
+
+      {/* Wrapper — relative so arrows can be positioned at its edges */}
+      <div className="relative">
+
+        {/* Left nav arrow — desktop only */}
+        <button
+          onClick={() => scrollBy('left')}
+          aria-label="Scroll left"
+          className={[
+            'absolute left-0 top-1/2 z-10 -translate-y-1/2 -translate-x-1/2',
+            'hidden sm:flex items-center justify-center',
+            'h-9 w-9 rounded-full border border-border bg-card shadow-lg',
+            'text-muted-foreground hover:text-foreground hover:bg-muted',
+            'transition-[opacity,background-color,color] duration-200',
+            canScrollLeft ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
+          ].join(' ')}
+        >
+          <Icon name="ChevronLeftIcon" size={16} />
+        </button>
+
+        {/* Right nav arrow — desktop only */}
+        <button
+          onClick={() => scrollBy('right')}
+          aria-label="Scroll right"
+          className={[
+            'absolute right-0 top-1/2 z-10 -translate-y-1/2 translate-x-1/2',
+            'hidden sm:flex items-center justify-center',
+            'h-9 w-9 rounded-full border border-border bg-card shadow-lg',
+            'text-muted-foreground hover:text-foreground hover:bg-muted',
+            'transition-[opacity,background-color,color] duration-200',
+            canScrollRight ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
+          ].join(' ')}
+        >
+          <Icon name="ChevronRightIcon" size={16} />
+        </button>
+
+        {/*
+          Scroll track
+          - overflow-x-auto  : enables horizontal scrolling
+          - [scroll-snap-type:x_mandatory] : snappy card-by-card feel on touch
+          - scrollbar-clean  : thin / hidden custom scrollbar
+          - pb-3             : room for scrollbar on desktop
+        */}
+        <div
+          ref={scrollRef}
+          className={[
+            // Phones: the track bleeds to the screen edges (cards slide under the edge, as in a native carousel) and
+            // snaps each column to the page gutter.
+            'goal-track flex gap-3 sm:gap-4 items-start overflow-x-auto [scroll-snap-type:x_mandatory] scrollbar-clean pb-3 todo-stagger',
+            '-mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0',
+            isDragging ? 'cursor-grabbing select-none' : 'cursor-grab',
+          ].join(' ')}
+          onMouseDown={onDragStart}
+          onMouseMove={onDragMove}
+          onMouseUp={onDragEnd}
+          onMouseLeave={onDragEnd}
+        >
+          {columns.map((col) => (
+            <div
+              key={col.id}
+              className="goal-column shrink-0 flex flex-col overflow-hidden [scroll-snap-align:start] w-[82vw] max-w-[22rem] sm:w-[260px]"
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1 pt-4">
+                <span className="font-heading text-[15px] font-semibold tracking-[-0.01em] text-foreground">{col.label}</span>
+                <span className="text-[12px] tabular-nums text-muted-foreground">
+                  {col.count}
+                </span>
+              </div>
+
+              {/* data-vscroll: wheel handler skips this zone so inner vertical scroll still works */}
+              <div data-vscroll="" className="max-h-[460px] overflow-y-auto overscroll-contain scrollbar-clean space-y-2.5 p-3">
+                {col.standalone.length === 0 && col.groups.length === 0 && (
+                  <p className="py-5 text-center text-[13px] text-muted-foreground">No {col.label.toLowerCase()} goals yet</p>
+                )}
+
+                {col.standalone.map((item) => renderCard(item))}
+
+                {col.groups.map((group) => {
+                  const collapsed = collapsedRoots.has(group.root.id);
+                  return (
+                    <div key={group.root.id} className="space-y-1.5">
+                      <button
+                        onClick={() => toggleRoot(group.root.id)}
+                        className="flex w-full items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-left transition-smooth mix-bg-muted/40 hover:mix-bg-muted/70"
+                        aria-expanded={!collapsed}
+                        title={`${collapsed ? 'Expand' : 'Collapse'} everything under "${group.root.title}"`}
+                      >
+                        <Icon
+                          name="ChevronRightIcon"
+                          size={13}
+                          className={`shrink-0 text-muted-foreground transition-transform duration-200 ${
+                            collapsed ? '' : 'rotate-90'
+                          }`}
+                        />
+                        <span className="flex-1 truncate text-[12px] font-medium text-muted-foreground">
+                          ↳ {group.root.title}
+                        </span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                          {group.items.length}
+                        </span>
+                      </button>
+
+                      {!collapsed && (
+                        <div className="space-y-2 pl-1.5 border-l mix-border-border/50 ml-1">
+                          {group.items.map((item) => renderCard(item, true))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="shrink-0 p-3 pt-0">
+                <button
+                  onClick={() => onAddAtLevel(col.id)}
+                  className="todo-add-slot todo-focus flex w-full items-center justify-center gap-1.5 rounded-[12px] py-2.5 text-[13px] font-medium"
+                >
+                  <Icon name="PlusIcon" size={15} /> Add {col.label}
+                </button>
+              </div>
             </div>
-
-            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-clean p-2 space-y-2">
-              {col.standalone.map((item) => renderCard(item))}
-
-              {col.groups.map((group) => {
-                const collapsed = collapsedRoots.has(group.root.id);
-                return (
-                  <div key={group.root.id} className="space-y-1.5">
-                    <button
-                      onClick={() => toggleRoot(group.root.id)}
-                      className="w-full flex items-center gap-1 px-1.5 py-1 rounded-md bg-muted/40 hover:bg-muted/70 transition-smooth text-left"
-                      title={`${collapsed ? 'Expand' : 'Collapse'} everything under "${group.root.title}"`}
-                    >
-                      <Icon
-                        name="ChevronRightIcon"
-                        size={10}
-                        className={`shrink-0 text-muted-foreground transition-transform duration-200 ${
-                          collapsed ? '' : 'rotate-90'
-                        }`}
-                      />
-                      <span className="text-[10px] font-bold text-muted-foreground truncate flex-1">
-                        ↳ {group.root.title}
-                      </span>
-                      <span className="text-[9px] text-muted-foreground bg-muted px-1 rounded-sm shrink-0">
-                        {group.items.length}
-                      </span>
-                    </button>
-
-                    {!collapsed && (
-                      <div className="space-y-2 pl-1.5 border-l border-border/50 ml-1">
-                        {group.items.map((item) => renderCard(item, true))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-
-              <button
-                onClick={() => onAddAtLevel(col.id)}
-                className="w-full py-1.5 rounded-lg border border-dashed border-border/70 text-[11px] font-semibold text-muted-foreground hover:text-foreground hover:border-border hover:bg-muted/40 transition-smooth flex items-center justify-center gap-1"
-              >
-                <Icon name="PlusIcon" size={11} /> Add {col.label}
-              </button>
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );
 }
+

@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import Icon from '@/components/ui/AppIcon';
+import BackButton from '@/components/ui/BackButton';
+import { buildUrl, sameAddress } from '@/lib/navigation/urlState';
 import { PdfDocument, DocumentChunk } from '../types';
 import PdfChunkCardItem from './PdfChunkCardItem';
 import { useReaderStorage, Bookmark } from '../utils/useReaderStorage';
@@ -9,22 +11,56 @@ import ChunkSearchPanel from './ChunkSearchPanel';
 
 interface PdfDeckReaderViewProps {
   document: PdfDocument;
+  /** "Back" in the header, and "Upload Different Document" on the finished screen. */
   onBackToInput: () => void;
+  /**
+   * Set when the reader is a screen with its own URL (the Swipe PDF Reader page): the card on screen is kept in
+   * the address (&card=<n>) and Back is a real link to `backHref`. Left out when the reader is embedded in
+   * another page (the AI LMS "swipe read" mode), which then behaves exactly as before.
+   */
+  routed?: { backHref: string; card: string | null };
+}
+
+/** `?card=` as a 0-based chunk index; `total` for the finished screen (`card=done`); null when absent or not a valid card. */
+function cardParamToIndex(value: string | null, total: number): number | null {
+  if (value === 'done') return total;
+  if (value === null || !/^\d+$/.test(value)) return null;
+  const n = parseInt(value, 10);
+  return n >= 1 && n <= total ? n - 1 : null;
 }
 
 export default function PdfDeckReaderView({
   document,
   onBackToInput,
+  routed,
 }: PdfDeckReaderViewProps) {
   const storage = useReaderStorage();
   const chunks = document.chunks;
 
+  // The card on screen is mirrored into the URL (&card=<n>, or &card=done for the finish screen), so a refresh or a
+  // shared link reopens the same card. A card named by the URL wins over the position saved on this device.
+  const cardFromUrl = useRef<number | null | undefined>(undefined);
+  if (cardFromUrl.current === undefined) cardFromUrl.current = routed ? cardParamToIndex(routed.card, chunks.length) : null;
+
   // ── Core state ─────────────────────────────────────────────────────────────
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [exitDirection, setExitDirection] = useState<'left' | 'right' | null>(null);
+  const [currentIndex, setCurrentIndex] = useState(cardFromUrl.current ?? 0);
+  const [positionReady, setPositionReady] = useState(false);
+  // Card motion is written straight to the DOM (refs), never through React state: a re-render per touchmove
+  // is what made the old drag feel laggy. State only changes when a card is actually committed.
+  const frontRef = useRef<HTMLDivElement>(null);
+  const peekNextRef = useRef<HTMLDivElement>(null);
+  const peekPrevRef = useRef<HTMLDivElement>(null);
+  const hintNextRef = useRef<HTMLDivElement>(null);
+  const hintPrevRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+  const animatingRef = useRef(false);
+  const commitTimerRef = useRef<number | null>(null);
+  const lastMoveRef = useRef({ x: 0, t: 0, v: 0 });
   const startPosRef = useRef({ x: 0, y: 0 });
+  // Which way the current gesture is going. Locking the axis lets a vertical
+  // drag scroll long card text while a horizontal drag still changes cards.
+  const gestureAxisRef = useRef<'none' | 'x' | 'y'>('none');
+  const dragXRef = useRef(0);
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [resumeBanner, setResumeBanner] = useState<{ chunkIndex: number } | null>(null);
@@ -40,6 +76,7 @@ export default function PdfDeckReaderView({
 
   const currentChunk: DocumentChunk | undefined = chunks[currentIndex];
   const nextChunk: DocumentChunk | undefined = chunks[currentIndex + 1];
+  const prevChunk: DocumentChunk | undefined = chunks[currentIndex - 1];
   const isFinished = currentIndex >= chunks.length;
   const progressPct = Math.round((Math.min(currentIndex + 1, chunks.length) / chunks.length) * 100);
 
@@ -54,12 +91,13 @@ export default function PdfDeckReaderView({
         storage.getBookmarksAsync(document.id),
       ]);
       if (cancelled) return;
-      if (saved && saved.chunkIndex > 0 && saved.chunkIndex < chunks.length) {
+      if (saved && saved.chunkIndex > 0 && saved.chunkIndex < chunks.length && cardFromUrl.current === null) {
         setCurrentIndex(saved.chunkIndex);
         setResumeBanner({ chunkIndex: saved.chunkIndex });
       }
       setBookmarks(bms);
       hasInitializedRef.current = true;
+      setPositionReady(true);
     }
     loadState();
     return () => { cancelled = true; };
@@ -74,11 +112,26 @@ export default function PdfDeckReaderView({
     }
   }, [currentIndex, document.id, chunks, isFinished, storage]);
 
-  // ── Reset card animation state when switching chunks ─────────────────────
+  // ── Mirror the card into the URL ──────────────────────────────────────────
+  // history.replaceState (not router.replace): it changes the address at once, with no server round trip per
+  // swipe, and Next.js keeps useSearchParams in step with it. replace, so swiping adds no history entries.
+  const isRouted = !!routed;
   useEffect(() => {
-    setDragOffset({ x: 0, y: 0 });
-    setExitDirection(null);
-  }, [currentIndex]);
+    if (!isRouted || !positionReady) return;
+    const here = `${window.location.pathname}${window.location.search}`;
+    if (new URLSearchParams(window.location.search).get('doc') !== document.id) return; // already navigating away
+    const next = buildUrl(window.location.pathname, window.location.search, {
+      card: currentIndex >= chunks.length ? 'done' : currentIndex + 1,
+    });
+    if (!sameAddress(next, here)) window.history.replaceState(window.history.state, '', next);
+  }, [isRouted, positionReady, currentIndex, chunks.length, document.id]);
+
+  // ── Reset card animation state when switching chunks ─────────────────────
+  // Runs before paint, so the card that just slid in is already at rest when the new index renders.
+  useLayoutEffect(() => {
+    paintMotion(0, 0, false);
+    animatingRef.current = false;
+  }, [currentIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Focus jump input when shown ───────────────────────────────────────────
   useEffect(() => {
@@ -93,22 +146,68 @@ export default function PdfDeckReaderView({
     setCurrentIndex(clamped);
   }, [chunks.length]);
 
-  const handleNext = useCallback(() => {
-    if (currentIndex < chunks.length - 1) {
-      setExitDirection('right');
-      setTimeout(() => setCurrentIndex((p) => p + 1), 200);
-    } else if (currentIndex === chunks.length - 1) {
-      setExitDirection('right');
-      setTimeout(() => setCurrentIndex(chunks.length), 200);
-    }
-  }, [currentIndex, chunks.length]);
+  // ── Card motion ───────────────────────────────────────────────────────────
+  const reducedMotion = () =>
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-  const handlePrev = useCallback(() => {
-    if (currentIndex > 0) {
-      setExitDirection('left');
-      setTimeout(() => setCurrentIndex((p) => p - 1), 200);
+  /**
+   * Position everything for a horizontal offset x (negative = towards "next", positive = towards "prev").
+   * `progress` (0..1) drives the card underneath: it grows and brightens as the front card leaves, so the
+   * next card feels like it is already on its way in instead of popping in afterwards.
+   */
+  const paintMotion = (x: number, ms: number, spring: boolean, easing?: string) => {
+    const front = frontRef.current;
+    if (!front) return;
+    const width = front.offsetWidth || 320;
+    const progress = Math.min(Math.abs(x) / (width * 0.6), 1);
+    const ease = easing ?? (spring ? 'cubic-bezier(0.34, 1.56, 0.64, 1)' : 'cubic-bezier(0.22, 0.8, 0.3, 1)');
+    const t = ms > 0 ? `${ms}ms ${ease}` : 'none';
+    front.style.transition = ms > 0 ? `transform ${t}, opacity ${t}` : 'none';
+    front.style.transform = `translate3d(${x}px, 0, 0) rotate(${(x / width) * 9}deg)`;
+    front.style.opacity = String(1 - Math.min(Math.max(Math.abs(x) / width - 0.6, 0), 1) * 0.6);
+
+    const towardsNext = x < 0;
+    const rest = (el: HTMLDivElement | null, active: boolean, idle: boolean) => {
+      if (!el) return;
+      el.style.transition = ms > 0 ? `transform ${t}, opacity ${t}` : 'none';
+      if (active) {
+        el.style.transform = `translate3d(0, ${12 * (1 - progress)}px, 0) scale(${0.95 + 0.05 * progress})`;
+        el.style.opacity = String(0.55 + 0.45 * progress);
+      } else {
+        // The idle peek of the next card, or fully hidden for the prev card.
+        el.style.transform = 'translate3d(0, 12px, 0) scale(0.95)';
+        el.style.opacity = idle ? '0.55' : '0';
+      }
+    };
+    rest(peekNextRef.current, towardsNext && x !== 0, true);
+    rest(peekPrevRef.current, !towardsNext && x !== 0, false);
+    if (hintNextRef.current) hintNextRef.current.style.opacity = String(towardsNext ? Math.min(progress * 1.6, 1) : 0);
+    if (hintPrevRef.current) hintPrevRef.current.style.opacity = String(!towardsNext && x !== 0 ? Math.min(progress * 1.6, 1) : 0);
+  };
+
+  /** Slide the front card off, then commit the new index once it has left. dir 1 = next, -1 = prev. */
+  const commitMove = useCallback((dir: 1 | -1) => {
+    const target = currentIndex + dir;
+    if (target < 0 || target > chunks.length || animatingRef.current) return;
+    animatingRef.current = true;
+    const width = frontRef.current?.offsetWidth || 320;
+    try { navigator.vibrate?.(6); } catch {}
+    if (reducedMotion()) {
+      setCurrentIndex(target);
+      return;
     }
-  }, [currentIndex]);
+    paintMotion(-dir * width * 1.15, 260, false);
+    // Light up the full-size card underneath as the front one leaves.
+    commitTimerRef.current = window.setTimeout(() => setCurrentIndex(target), 250);
+  }, [currentIndex, chunks.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => { if (commitTimerRef.current) clearTimeout(commitTimerRef.current); }, []);
+
+  const handleNext = useCallback(() => commitMove(1), [commitMove]);
+  const handlePrev = useCallback(() => commitMove(-1), [commitMove]);
+
+  /** Spring the card back to rest (swipe too short, or no card to go to). */
+  const snapBack = () => paintMotion(0, reducedMotion() ? 0 : 420, true);
 
   // ── Jump navigation ───────────────────────────────────────────────────────
   const handleJumpSubmit = (e: React.FormEvent) => {
@@ -185,35 +284,66 @@ export default function PdfDeckReaderView({
   const panelOpen = showBookmarksPanel || showSearchPanel;
 
   const handleTouchStart = (e: React.TouchEvent | React.MouseEvent) => {
-    if (isFinished || panelOpen) return;
-    setIsDragging(true);
+    if (isFinished || panelOpen || animatingRef.current) return;
+    draggingRef.current = true;
+    gestureAxisRef.current = 'none';
+    dragXRef.current = 0;
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
     startPosRef.current = { x: clientX, y: clientY };
+    lastMoveRef.current = { x: clientX, t: performance.now(), v: 0 };
   };
 
   const handleTouchMove = (e: React.TouchEvent | React.MouseEvent) => {
-    if (!isDragging || isFinished || panelOpen) return;
+    if (!draggingRef.current || isFinished || panelOpen) return;
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
-    setDragOffset({
-      x: clientX - startPosRef.current.x,
-      y: clientY - startPosRef.current.y,
-    });
+    const dx = clientX - startPosRef.current.x;
+    const dy = clientY - startPosRef.current.y;
+
+    if (gestureAxisRef.current === 'none') {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      gestureAxisRef.current = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+
+    // Vertical gesture: let the browser scroll the card content.
+    if (gestureAxisRef.current === 'y') return;
+
+    // Track release velocity (px/ms, smoothed) so a quick flick counts even when it is short.
+    const now = performance.now();
+    const dt = now - lastMoveRef.current.t;
+    if (dt > 0) {
+      const inst = (clientX - lastMoveRef.current.x) / dt;
+      lastMoveRef.current = { x: clientX, t: now, v: lastMoveRef.current.v * 0.6 + inst * 0.4 };
+    }
+
+    // Rubber band: resist when there is nothing in that direction (before card 1 only; the last card flows into the finish screen).
+    const resisted = dx > 0 && currentIndex === 0 ? dx * 0.28 : dx;
+    dragXRef.current = resisted;
+    paintMotion(resisted, 0, false);
   };
 
   const handleTouchEnd = () => {
-    if (!isDragging || isFinished || panelOpen) return;
-    setIsDragging(false);
-    const threshold = 70;
-    if (dragOffset.x > threshold) {
-      handleNext();
-    } else if (dragOffset.x < -threshold) {
-      if (currentIndex > 0) handlePrev();
-      else setDragOffset({ x: 0, y: 0 });
-    } else {
-      setDragOffset({ x: 0, y: 0 });
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    const axis = gestureAxisRef.current;
+    gestureAxisRef.current = 'none';
+    if (axis !== 'x') {
+      dragXRef.current = 0;
+      if (frontRef.current?.style.transform) snapBack();
+      return;
     }
+
+    const dx = dragXRef.current;
+    dragXRef.current = 0;
+    const width = frontRef.current?.offsetWidth || 320;
+    const distance = Math.max(60, Math.min(width * 0.25, 120));
+    const v = lastMoveRef.current.v; // px/ms
+    const flick = Math.abs(v) > 0.45 && Math.abs(dx) > 16;
+    const dir = dx < 0 ? 1 : -1; // left = next, right = prev
+    const passed = Math.abs(dx) > distance || (flick && Math.sign(v) === Math.sign(dx));
+    if (passed && !(dir === -1 && currentIndex === 0)) commitMove(dir as 1 | -1);
+    else snapBack();
   };
 
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
@@ -251,7 +381,10 @@ export default function PdfDeckReaderView({
   const hasShare = typeof navigator !== 'undefined' && !!navigator.share;
 
   return (
-    <div className="w-full max-w-lg mx-auto px-3 sm:px-4 py-2 sm:py-3 flex flex-col items-center min-h-[calc(100vh-64px)] sm:min-h-[calc(100vh-80px)] justify-between relative">
+    // Explicit dvh height (not min-height) so the deck can size itself with
+    // flexbox — the card stack cannot use percentage heights against a
+    // min-height parent, it collapses to zero.
+    <div className="w-full max-w-lg mx-auto px-3 sm:px-4 py-2 sm:py-3 flex flex-col items-center h-[calc(100dvh-64px)] sm:h-[calc(100dvh-80px)] justify-between relative">
 
       {/* ── Search Panel ─────────────────────────────────────────────────── */}
       {showSearchPanel && (
@@ -264,9 +397,9 @@ export default function PdfDeckReaderView({
 
       {/* ── Resume Banner ─────────────────────────────────────────────────── */}
       {resumeBanner && (
-        <div className="fixed top-[60px] left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-3 animate-slideInUp">
-          <div className="flex items-center gap-3 bg-card border border-blue-500/30 shadow-xl rounded-2xl px-4 py-3">
-            <Icon name="ClockIcon" size={16} className="text-blue-500 shrink-0" />
+        <div className="fixed top-[calc(var(--chrome-top)+0.5rem)] left-1/2 -translate-x-1/2 z-50 w-full max-w-sm px-3 animate-slideInUp">
+          <div className="flex items-center gap-3 bg-card border mix-border-primary/30 shadow-xl rounded-2xl px-4 py-3">
+            <Icon name="ClockIcon" size={16} className="lab-ink shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="text-xs font-semibold text-foreground">
                 Resumed at Chunk {resumeBanner.chunkIndex + 1}
@@ -300,12 +433,12 @@ export default function PdfDeckReaderView({
         </div>
       )}
       {bookmarkedFlash && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-full shadow-lg animate-fadeIn flex items-center gap-1.5">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-full shadow-lg animate-fadeIn flex items-center gap-1.5">
           <Icon name="BookmarkIcon" size={14} /> Bookmarked!
         </div>
       )}
       {sharedFlash && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-full shadow-lg animate-fadeIn flex items-center gap-1.5">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-full shadow-lg animate-fadeIn flex items-center gap-1.5">
           <Icon name="ShareIcon" size={14} /> Shared!
         </div>
       )}
@@ -322,10 +455,10 @@ export default function PdfDeckReaderView({
           <div className="w-full max-w-xs bg-card border-l border-border flex flex-col shadow-2xl animate-slideInRight overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
               <div className="flex items-center gap-2">
-                <Icon name="BookmarkIcon" size={18} className="text-blue-500" />
+                <Icon name="BookmarkIcon" size={18} className="lab-ink" />
                 <h3 className="text-sm font-bold text-foreground">Bookmarks</h3>
                 {docBookmarks.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded-full mix-bg-primary/15 lab-ink text-[10px] font-bold">
                     {docBookmarks.length}
                   </span>
                 )}
@@ -350,13 +483,13 @@ export default function PdfDeckReaderView({
                 docBookmarks.map((bm) => (
                   <div
                     key={bm.id}
-                    className="group relative p-3 rounded-xl border border-border bg-muted/30 hover:bg-muted/60 transition-all cursor-pointer"
+                    className="group relative p-3 rounded-xl border border-border mix-bg-muted/30 hover:mix-bg-muted/60 transition-all cursor-pointer"
                     onClick={() => handleJumpToBookmark(bm)}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 mb-1">
-                          <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-bold lab-ink mix-bg-primary/10 px-1.5 py-0.5 rounded">
                             Chunk {bm.chunkIndex}
                           </span>
                           {bm.pageNumber && (
@@ -396,15 +529,24 @@ export default function PdfDeckReaderView({
       )}
 
       {/* ── Top Header ────────────────────────────────────────────────────── */}
-      <div className="w-full flex items-center justify-between gap-2 py-2 border-b border-border/60">
-        <button
-          type="button"
-          onClick={onBackToInput}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card text-xs font-semibold text-muted-foreground hover:text-foreground transition-all shrink-0"
-        >
-          <Icon name="ArrowLeftIcon" size={15} />
-          <span className="hidden sm:inline">Back</span>
-        </button>
+      <div className="w-full flex items-center justify-between gap-2 py-2 border-b mix-border-border/60">
+        {routed ? (
+          // Arrow only on phones (the header row is full there, as before); the word shows from `sm` up.
+          <BackButton
+            href={routed.backHref}
+            label="Back"
+            className="shrink-0 [&>span]:sr-only sm:[&>span]:not-sr-only"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={onBackToInput}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card text-xs font-semibold text-muted-foreground hover:text-foreground transition-all shrink-0"
+          >
+            <Icon name="ArrowLeftIcon" size={15} />
+            <span className="hidden sm:inline">Back</span>
+          </button>
+        )}
 
         {/* Center: doc title + chunk/page info (clickable to jump) */}
         <div className="text-center min-w-0 flex-1 px-1">
@@ -419,9 +561,9 @@ export default function PdfDeckReaderView({
                 value={jumpValue}
                 onChange={(e) => setJumpValue(e.target.value)}
                 placeholder={`1–${chunks.length}`}
-                className="w-20 text-center text-xs px-2 py-0.5 rounded-lg border border-blue-500/50 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="w-20 text-center text-base sm:text-xs px-2 py-0.5 rounded-lg border mix-border-primary/50 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
-              <button type="submit" className="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline">
+              <button type="submit" className="text-[10px] font-bold lab-ink hover:underline">
                 Go
               </button>
               <button type="button" onClick={() => setShowJumpInput(false)} className="text-[10px] text-muted-foreground hover:text-foreground">
@@ -439,7 +581,7 @@ export default function PdfDeckReaderView({
                 {isFinished ? 'Finished' : `Chunk ${currentIndex + 1} / ${chunks.length}`}
               </span>
               {currentChunk?.pageNumber && !isFinished && (
-                <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 rounded">
+                <span className="text-[10px] font-bold lab-ink mix-bg-primary/10 px-1.5 rounded">
                   Page {currentChunk.pageNumber}
                 </span>
               )}
@@ -465,7 +607,7 @@ export default function PdfDeckReaderView({
             onClick={() => setShowBookmarksPanel(true)}
             className={`p-2 rounded-xl border transition-all ${
               docBookmarks.length > 0
-                ? 'border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                ? 'mix-border-primary/40 mix-bg-primary/10 lab-ink'
                 : 'border-border bg-card text-muted-foreground hover:text-foreground'
             }`}
             title="Bookmarks"
@@ -494,19 +636,19 @@ export default function PdfDeckReaderView({
       </div>
 
       {/* ── Overall Progress Bar ──────────────────────────────────────────── */}
-      <div className="w-full h-1 bg-muted/60 rounded-full overflow-hidden -mt-1 mb-1">
+      <div className="w-full h-1 mix-bg-muted/60 rounded-full overflow-hidden -mt-1 mb-1">
         <div
-          className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full transition-all duration-300"
+          className="h-full bg-primary rounded-full transition-[width] duration-500 ease-out"
           style={{ width: `${isFinished ? 100 : progressPct}%` }}
         />
       </div>
 
       {/* ── Main Deck ─────────────────────────────────────────────────────── */}
-      <div className="w-full flex-1 flex items-center justify-center my-2 sm:my-3 relative min-h-[360px] sm:min-h-[440px]">
+      <div className="w-full flex-1 flex my-2 sm:my-3 relative min-h-0">
         {isFinished ? (
           /* Finished Screen */
           <div className="w-full p-8 rounded-3xl bg-card border border-border shadow-xl text-center space-y-5 animate-fadeIn">
-            <div className="w-16 h-16 mx-auto rounded-full bg-blue-500/15 text-blue-500 flex items-center justify-center shadow-lg shadow-blue-500/10">
+            <div className="w-16 h-16 mx-auto rounded-full mix-bg-primary/15 lab-ink flex items-center justify-center shadow-lg">
               <Icon name="SparklesIcon" size={36} />
             </div>
             <div>
@@ -515,25 +657,25 @@ export default function PdfDeckReaderView({
                 You swiped through all {chunks.length} chunks of &quot;{document.name}&quot;.
               </p>
             </div>
-            <div className="p-4 rounded-2xl bg-muted/40 border border-border/60 flex items-center justify-around">
+            <div className="p-4 rounded-2xl mix-bg-muted/40 border mix-border-border/60 flex items-center justify-around">
               <div>
-                <span className="text-[10px] uppercase font-bold text-muted-foreground">Total Chunks</span>
+                <span className="text-xs font-semibold text-muted-foreground">Total Chunks</span>
                 <p className="text-lg font-bold text-foreground">{chunks.length}</p>
               </div>
               {document.totalPages && (
                 <>
-                  <div className="h-8 w-px bg-border/80" />
+                  <div className="h-8 w-px mix-bg-border/80" />
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground">Pages</span>
-                    <p className="text-lg font-bold text-blue-500">{document.totalPages}</p>
+                    <span className="text-xs font-semibold text-muted-foreground">Pages</span>
+                    <p className="text-lg font-bold lab-ink">{document.totalPages}</p>
                   </div>
                 </>
               )}
               {docBookmarks.length > 0 && (
                 <>
-                  <div className="h-8 w-px bg-border/80" />
+                  <div className="h-8 w-px mix-bg-border/80" />
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-muted-foreground">Bookmarks</span>
+                    <span className="text-xs font-semibold text-muted-foreground">Bookmarks</span>
                     <p className="text-lg font-bold text-amber-500">{docBookmarks.length}</p>
                   </div>
                 </>
@@ -543,7 +685,7 @@ export default function PdfDeckReaderView({
               <button
                 type="button"
                 onClick={() => setCurrentIndex(0)}
-                className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all shadow-md shadow-blue-500/20"
+                className="w-full py-3 px-4 rounded-xl bg-primary hover:mix-bg-primary/90 text-primary-foreground font-semibold text-sm transition-all shadow-md"
               >
                 Re-read Document
               </button>
@@ -551,7 +693,7 @@ export default function PdfDeckReaderView({
                 <button
                   type="button"
                   onClick={() => setShowBookmarksPanel(true)}
-                  className="w-full py-2.5 px-4 rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-semibold hover:bg-blue-500/15 transition-all"
+                  className="w-full py-2.5 px-4 rounded-xl border mix-border-primary/30 mix-bg-primary/10 lab-ink text-xs font-semibold hover:mix-bg-primary/15 transition-all"
                 >
                   Review {docBookmarks.length} Saved Bookmarks
                 </button>
@@ -567,41 +709,60 @@ export default function PdfDeckReaderView({
           </div>
         ) : (
           /* Card Stack */
-          <div className="w-full h-full max-w-sm sm:max-w-md relative flex items-center justify-center">
-            {/* Background preview card */}
+          <div className="w-full self-stretch max-w-sm sm:max-w-md relative flex items-center justify-center min-h-0">
+            {/* Card underneath, going forward: the next card (peeks while idle, grows as you drag) */}
             {nextChunk && (
-              <div className="absolute inset-0 transform scale-95 translate-y-3 opacity-55 pointer-events-none transition-all">
-                <PdfChunkCardItem
-                  chunk={nextChunk}
-                  documentTitle={document.name}
-                  sourceType={document.sourceType}
-                />
+              <div
+                ref={peekNextRef}
+                className="absolute inset-0 pointer-events-none will-change-transform"
+                style={{ transform: 'translate3d(0, 12px, 0) scale(0.95)', opacity: 0.55 }}
+              >
+                <PdfChunkCardItem chunk={nextChunk} documentTitle={document.name} sourceType={document.sourceType} />
+              </div>
+            )}
+            {/* Card underneath, going back: hidden until you drag right */}
+            {prevChunk && (
+              <div
+                ref={peekPrevRef}
+                className="absolute inset-0 pointer-events-none will-change-transform"
+                style={{ transform: 'translate3d(0, 12px, 0) scale(0.95)', opacity: 0 }}
+              >
+                <PdfChunkCardItem chunk={prevChunk} documentTitle={document.name} sourceType={document.sourceType} />
               </div>
             )}
 
             {/* Front interactive card */}
             {currentChunk && (
               <div
+                ref={frontRef}
                 onTouchStart={handleTouchStart}
                 onTouchMove={handleTouchMove}
                 onTouchEnd={handleTouchEnd}
+                onTouchCancel={handleTouchEnd}
                 onMouseDown={handleTouchStart}
                 onMouseMove={handleTouchMove}
                 onMouseUp={handleTouchEnd}
                 onMouseLeave={handleTouchEnd}
-                style={{
-                  transform: exitDirection
-                    ? `translateX(${exitDirection === 'right' ? 500 : -500}px) rotate(${exitDirection === 'right' ? 15 : -15}deg)`
-                    : `translateX(${dragOffset.x}px) translateY(${dragOffset.y * 0.15}px) rotate(${dragOffset.x * 0.04}deg)`,
-                  transition: isDragging ? 'none' : 'transform 0.22s ease-out',
-                }}
-                className="w-full h-full absolute inset-0 cursor-grab active:cursor-grabbing touch-none z-10"
+                className="w-full h-full absolute inset-0 cursor-grab active:cursor-grabbing touch-pan-y z-10 will-change-transform"
               >
-                <PdfChunkCardItem
-                  chunk={currentChunk}
-                  documentTitle={document.name}
-                  sourceType={document.sourceType}
-                />
+                <PdfChunkCardItem chunk={currentChunk} documentTitle={document.name} sourceType={document.sourceType} />
+                {/* Direction cues that fade in with the drag */}
+                <div
+                  ref={hintNextRef}
+                  aria-hidden
+                  className="pointer-events-none absolute top-4 right-4 z-20 flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-primary-foreground shadow-lg"
+                  style={{ opacity: 0 }}
+                >
+                  {currentIndex === chunks.length - 1 ? 'Finish' : 'Next'} <Icon name="ArrowRightIcon" size={12} />
+                </div>
+                <div
+                  ref={hintPrevRef}
+                  aria-hidden
+                  className="pointer-events-none absolute top-4 left-4 z-20 flex items-center gap-1 rounded-full bg-slate-700 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white shadow-lg"
+                  style={{ opacity: 0 }}
+                >
+                  <Icon name="ArrowLeftIcon" size={12} /> Back
+                </div>
               </div>
             )}
           </div>
@@ -643,7 +804,7 @@ export default function PdfDeckReaderView({
             type="button"
             onClick={handleNext}
             title="Next chunk (→)"
-            className="flex items-center gap-2 px-5 py-2 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-all shadow-md shadow-blue-500/20 active:scale-95"
+            className="flex items-center gap-2 px-5 py-2 rounded-2xl bg-primary hover:mix-bg-primary/90 text-primary-foreground text-xs font-semibold transition-all shadow-md active:scale-95"
           >
             <span className="hidden sm:inline">Next</span>
             <Icon name="ArrowRightIcon" size={15} />
@@ -656,8 +817,8 @@ export default function PdfDeckReaderView({
             title="Bookmark chunk (↑)"
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border text-xs font-semibold transition-all shadow-sm active:scale-95 ${
               isCurrentBookmarked || bookmarkedFlash
-                ? 'border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                : 'border-border bg-card text-muted-foreground hover:text-blue-500 hover:border-blue-500/30'
+                ? 'mix-border-primary/40 mix-bg-primary/10 lab-ink'
+                : 'border-border bg-card text-muted-foreground hover:lab-ink hover:mix-border-primary/30'
             }`}
           >
             <Icon name="BookmarkIcon" size={15} />
@@ -680,7 +841,7 @@ export default function PdfDeckReaderView({
       )}
 
       {/* ── Keyboard hint (desktop only) ─────────────────────────────────── */}
-      <div className="hidden sm:flex items-center gap-3 pb-1 text-[10px] text-muted-foreground/50 font-medium">
+      <div className="hidden sm:flex items-center gap-3 pb-1 text-[10px] mix-text-muted-foreground/50 font-medium">
         <span>← → navigate</span>
         <span>↑ bookmark</span>
         <span>C copy</span>

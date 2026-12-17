@@ -1,0 +1,40 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.45in]{geometry}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{@@ACCENT@@}
+\hypersetup{colorlinks=true, urlcolor=accent, linkcolor=accent}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1pt}
+
+% FAANGPath-inspired clean single-column engineering CV layout
+\titleformat{\section}{\vspace{-4pt}\large\bfseries\MakeUppercase\color{accent}}{}{0em}{}[\color{accent}\titlerule\vspace{-4pt}]
+\setlist[itemize]{leftmargin=14pt, itemsep=1pt, topsep=1pt, parsep=0pt}
+
+\newcommand{\resumeSubheading}[4]{%
+  \textbf{#1} \hfill #2 \\%
+  \textit{#3} \hfill \textit{#4}\vspace{1pt}}
+
+\newcommand{\resumeProjectHeading}[2]{%
+  \textbf{#1} \hfill #2\vspace{1pt}}
+
+\newcommand{\resumeItem}[1]{\item #1}
+
+\begin{document}
+
+\begin{center}
+  {\Huge\bfseries @@NAME@@}\\[2pt]
+  {\large\color{accent} @@TITLE@@}\\[3pt]
+  @@CONTACT@@
+\end{center}
+\vspace{-4pt}
+
+@@BODY@@
+
+\end{document}

@@ -159,7 +159,17 @@ export function NoteEditor({ content, onChange, placeholder, label }: { content:
 }
 
 // ── Items list (experience / education / projects / …) ──────────────────────
-type Item = { id?: string; title?: string; subtitle?: string; date?: string; bullets?: string[]; custom_fields?: CustomField[] };
+type Item = {
+  id?: string;
+  title?: string;
+  subtitle?: string;
+  date?: string;
+  bullets?: string[];
+  image_url?: string;
+  live_url?: string;
+  repo_url?: string;
+  custom_fields?: CustomField[];
+};
 
 const DEFAULT_ITEM_LABELS: Record<string, string> = { title: 'Title', subtitle: 'Subtitle', date: 'Date', bullets: 'Highlights' };
 
@@ -219,6 +229,20 @@ function ItemCard({
               onChange={(e) => onPatch({ bullets: e.target.value.split('\n') })}
               placeholder={'One bullet per line\n- Led migration reducing latency 40%'}
             />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div>
+              <label className={labelCls}>Live URL</label>
+              <input type="url" className={inputCls} value={item.live_url || ''} onChange={(e) => onPatch({ live_url: e.target.value })} placeholder="https://..." />
+            </div>
+            <div>
+              <label className={labelCls}>Repo URL</label>
+              <input type="url" className={inputCls} value={item.repo_url || ''} onChange={(e) => onPatch({ repo_url: e.target.value })} placeholder="https://github.com/..." />
+            </div>
+            <div>
+              <label className={labelCls}>Cover Image URL</label>
+              <input type="url" className={inputCls} value={item.image_url || ''} onChange={(e) => onPatch({ image_url: e.target.value })} placeholder="https://..." />
+            </div>
           </div>
           <div>
             <label className={labelCls}>Custom fields</label>

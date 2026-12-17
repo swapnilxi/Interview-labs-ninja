@@ -65,10 +65,40 @@ def create_project(
         conn.close()
 
 
+def _sync_lab_projects_to_todo(cursor: sqlite3.Cursor, user_id: int) -> None:
+    cursor.execute("PRAGMA table_info(projects)")
+    cols = {row[1] for row in cursor.fetchall()}
+    if "lab_project_id" not in cols:
+        cursor.execute("ALTER TABLE projects ADD COLUMN lab_project_id INTEGER DEFAULT NULL")
+    cursor.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lab_projects'")
+    if not cursor.fetchone():
+        return
+    cursor.execute(
+        """
+        SELECT lp.id, lp.name, lp.description, lp.context, lp.status
+        FROM lab_projects lp
+        WHERE lp.user_id = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM projects p WHERE p.user_id = ? AND p.lab_project_id = lp.id
+          )
+        """,
+        (user_id, user_id),
+    )
+    for lp_id, name, description, context, status in cursor.fetchall():
+        desc = ((description or context or "")[:500]) or None
+        todo_status = "archived" if status == "archived" else "active"
+        cursor.execute(
+            "INSERT INTO projects (user_id, title, description, status, lab_project_id) VALUES (?, ?, ?, ?, ?)",
+            (user_id, name, desc, todo_status, lp_id),
+        )
+
+
 def get_all_projects(user_id: int) -> List[Dict[str, Any]]:
     conn = sqlite3.connect(get_db_path())
     try:
         cursor = conn.cursor()
+        _sync_lab_projects_to_todo(cursor, user_id)
+        conn.commit()
         cursor.execute(f"SELECT {_PROJECT_COLUMNS} FROM projects WHERE user_id = ? ORDER BY id DESC", (user_id,))
         projects = [_project_row_to_dict(row) for row in cursor.fetchall()]
 
@@ -114,7 +144,7 @@ def update_project(project_id: int, user_id: int, **fields) -> Optional[Dict[str
         cursor = conn.cursor()
         cursor.execute(f"UPDATE projects SET {set_clause} WHERE id = ? AND user_id = ?", values)
         conn.commit()
-        cursor.execute(f"SELECT {_PROJECT_COLUMNS} FROM projects WHERE id = ?", (project_id,))
+        cursor.execute(f"SELECT {_PROJECT_COLUMNS} FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id))
         row = cursor.fetchone()
         return _project_row_to_dict(row) if row else None
     finally:

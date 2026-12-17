@@ -3,11 +3,25 @@
 import { useEffect, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import { linkedinService, type LinkedInTemplate } from '@/lib/services/linkedinService';
+import { useUrlState } from '@/lib/navigation/urlState';
 import GeneratorPanel from './generator/GeneratorPanel';
 import TemplateLibrary from './templates/TemplateLibrary';
 
+type PageTab = 'generate' | 'templates';
+
 export default function LinkedInPostGeneratorModule() {
-  const [pageTab, setPageTab] = useState<'generate' | 'templates'>('generate');
+  // The tab lives in the URL (?tab=templates) so Back/Forward, a refresh and a shared link keep it.
+  // The generator is the default screen, so a missing or unknown value falls back to it.
+  const { get, update } = useUrlState();
+  const tabParam = get('tab');
+  const pageTab: PageTab = tabParam === 'templates' ? 'templates' : 'generate';
+  const setPageTab = (tab: PageTab) => {
+    if (tab !== pageTab) update({ tab: tab === 'generate' ? null : tab });
+  };
+  // An unknown ?tab= shows the generator; drop it so the address matches what is on screen (replace: no history entry).
+  useEffect(() => {
+    if (tabParam !== null && tabParam !== 'generate' && tabParam !== 'templates') update({ tab: null }, 'replace');
+  }, [tabParam, update]);
   const [templates, setTemplates] = useState<LinkedInTemplate[]>([]);
 
   const refreshTemplates = () => {

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import GoalTimelineBoard from './GoalTimelineBoard';
 import CreateGoalModal from './CreateGoalModal';
 import GoalDetailModal from './GoalDetailModal';
 import { GoalNode, GoalLevel, goalService } from '@/lib/services/goalService';
+import { confirmDialog } from '@/lib/ui/confirm';
 
 interface GoalsProps {
   model: 'ollama' | 'gemini';
@@ -48,6 +49,8 @@ function getRelatedIds(id: number, byId: Map<number, GoalNode>): Set<number> {
 export default function Goals({ model }: GoalsProps) {
   const [tree, setTree] = useState<GoalNode[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [aiError, setAiError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [busy, setBusy] = useState<Record<number, string | undefined>>({});
@@ -56,10 +59,17 @@ export default function Goals({ model }: GoalsProps) {
   const [editingGoal, setEditingGoal] = useState<GoalNode | null>(null);
 
   const loadTree = useCallback(async () => {
-    setLoading(true);
-    const fetched = await goalService.fetchGoalTree();
-    setTree(fetched);
-    setLoading(false);
+    const version = ++loadVersion.current;
+    try {
+      const fetched = await goalService.fetchGoalTreeStrict();
+      if (version !== loadVersion.current) return;
+      setTree(fetched);
+      setLoadError(null);
+    } catch (err) {
+      if (version === loadVersion.current) setLoadError(err instanceof Error ? err.message : 'Couldn’t load your goals.');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -83,11 +93,19 @@ export default function Goals({ model }: GoalsProps) {
   };
 
   const handleDelete = async (node: GoalNode) => {
-    if (!confirm(`Delete "${node.title}" and everything chunked under it?`)) return;
-    const ok = await goalService.deleteGoal(node.id);
-    if (ok) {
+    const confirmed = await confirmDialog({
+      title: `Delete "${node.title}"?`,
+      message: 'This also deletes everything chunked under it. It can\'t be undone.',
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      await goalService.deleteGoal(node.id);
       if (selectedId === node.id) setSelectedId(null);
       await loadTree();
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Failed to delete goal.');
     }
   };
 
@@ -120,53 +138,72 @@ export default function Goals({ model }: GoalsProps) {
   const handleMove = async (node: GoalNode, dest: 'smart' | 'quick' | 'plan') => {
     setNodeBusy(node.id, `move-${dest}`);
     try {
+      // These return null on failure (and the service toasts why), so there is nothing to
+      // catch for a rejected request — but an unexpected throw shouldn't escape unhandled.
       if (dest === 'smart') await goalService.moveToSmart(node.id);
       else if (dest === 'quick') await goalService.moveToQuick(node.id);
       else await goalService.moveToPlan(node.id);
       await loadTree();
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : `Couldn't move "${node.title}".`);
     } finally {
       setNodeBusy(node.id, undefined);
     }
   };
 
   return (
-    <div className="flex flex-col h-full gap-3 relative">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-card border border-border/80 rounded-xl p-3 shadow-sm">
-        <div>
-          <h2 className="font-heading text-sm font-bold text-foreground flex items-center gap-2">
-            <span className="text-lg">🎯</span> Goals
-          </h2>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
-            Set a goal at any time horizon and chunk it down — no fixed flow required.
+    <div className="relative flex flex-col gap-[1.25rem] sm:gap-[1.75rem]">
+      {/* Section header: what this tab is, and its one primary action. */}
+      <div className="todo-section-head">
+        <div className="min-w-0">
+          <h2 className="todo-section-title font-semibold">Goals</h2>
+          <p className="todo-section-sub">
+            Set a goal at any time horizon, then break it down
           </p>
         </div>
         <button
           onClick={() => handleAddAtLevel('main')}
-          className="px-4 py-1.5 bg-primary text-primary-foreground text-xs font-bold rounded-lg hover:bg-primary/90 transition-smooth flex items-center gap-2 justify-center shrink-0"
+          className="todo-btn todo-btn-primary shrink-0 px-4"
         >
-          <Icon name="PlusIcon" size={14} variant="solid" /> New Goal
+          <Icon name="PlusIcon" size={16} /> New goal
         </button>
       </div>
 
-      {/* AI action error */}
+      {/* AI/action error */}
       {aiError && (
-        <div className="p-2.5 rounded-md bg-red-500/10 border border-red-500/20 flex items-start gap-2">
-          <span className="text-xs shrink-0">⚠️</span>
-          <p className="text-[11px] text-red-600 dark:text-red-400 flex-1 leading-relaxed">{aiError}</p>
-          <button onClick={() => setAiError(null)} className="text-red-500/70 hover:text-red-500 shrink-0">
-            <Icon name="XMarkIcon" size={12} />
+        <div className="todo-alert todo-alert-error" role="alert">
+          <Icon name="ExclamationTriangleIcon" size={16} className="mt-0.5 shrink-0" />
+          <p className="flex-1 text-[13px] leading-relaxed text-inherit">{aiError}</p>
+          <button
+            onClick={() => setAiError(null)}
+            aria-label="Dismiss"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full opacity-70 hover:opacity-100"
+          >
+            <Icon name="XMarkIcon" size={14} />
           </button>
         </div>
       )}
 
+      {loadError && (
+        <div className="todo-alert todo-alert-error" role="alert">
+          <p className="flex-1">{loadError}</p>
+          <button type="button" onClick={() => void loadTree()} className="todo-btn todo-btn-ghost">Retry</button>
+        </div>
+      )}
+
       {/* Board */}
-      <div className="flex-1 min-h-0">
+      <div>
         {loading ? (
-          <div className="h-full flex flex-col items-center justify-center text-muted-foreground space-y-3">
-            <span className="w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
+          <div className="flex gap-4 overflow-hidden" aria-busy="true" aria-label="Loading goals">
+            {[0, 1].map((i) => (
+              <div key={i} className="goal-column w-[82vw] shrink-0 p-4 sm:w-[260px]">
+                <div className="skeleton mb-4 h-4 w-[6rem] rounded-full" />
+                <div className="skeleton mb-3 h-20 rounded-[14px]" />
+                <div className="skeleton h-20 rounded-[14px]" />
+              </div>
+            ))}
           </div>
-        ) : (
+        ) : loadError && tree.length === 0 ? null : (
           <GoalTimelineBoard
             allGoals={allGoals}
             byId={byId}

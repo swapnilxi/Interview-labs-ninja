@@ -54,6 +54,9 @@ export function Items({ items, dark, layout = 'stack' }: { items: any[]; dark?: 
     <div className={wrapCls}>
       {items.map((it, i) => (
         <div key={i} className={tiled ? `rounded-lg border p-3 ${dark ? 'border-white/10' : 'border-neutral-200'} ${layout === 'row' ? 'flex-1 min-w-[180px]' : ''}` : ''}>
+          {it.image_url ? (
+            <img src={it.image_url} alt={it.title || ''} loading="lazy" className="h-28 w-full object-cover rounded-md mb-2" />
+          ) : null}
           <div className="flex items-baseline justify-between gap-3">
             <span className={`text-sm font-semibold ${dark ? 'text-white' : 'text-neutral-800'}`}>{it.title}{it.subtitle ? <span className={dark ? 'font-normal text-white/60' : 'font-normal text-neutral-600'}> — {it.subtitle}</span> : null}</span>
             {it.date ? <span className={`text-[11px] ${dark ? 'text-white/45' : 'text-neutral-500'}`}>{it.date}</span> : null}
@@ -69,6 +72,20 @@ export function Items({ items, dark, layout = 'stack' }: { items: any[]; dark?: 
               </ul>
             );
           })()}
+          {(it.live_url || it.repo_url) ? (
+            <div className="mt-1.5 flex flex-wrap gap-3 text-xs">
+              {it.live_url ? (
+                <a href={it.live_url} target="_blank" rel="noreferrer" className={`underline underline-offset-2 ${dark ? 'text-white/80 hover:text-white' : 'text-neutral-700 hover:text-neutral-900'}`}>
+                  Live ↗
+                </a>
+              ) : null}
+              {it.repo_url ? (
+                <a href={it.repo_url} target="_blank" rel="noreferrer" className={`underline underline-offset-2 ${dark ? 'text-white/80 hover:text-white' : 'text-neutral-700 hover:text-neutral-900'}`}>
+                  Code ↗
+                </a>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ))}
     </div>

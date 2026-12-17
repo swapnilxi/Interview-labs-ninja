@@ -14,12 +14,8 @@
  *    of the backend-rendered HTML (identical to the export — resumes have no
  *    live-component renderer); portfolios render the real
  *    PortfolioWidgetsView component directly, matching the published page
- *    exactly (Modern3D's Three.js/GSAP hero included) instead of a static
- *    fallback. Note: Modern3D's scroll-progress bar and horizontal
- *    project-rail pin assume the whole window scrolls, so those two effects
- *    specifically (not the rest of the page) can look slightly off inside
- *    this pane's own scroll container — cosmetic only, the published page
- *    scrolls normally.
+ *    exactly (Modern3D's Three.js/GSAP experience included) instead of a
+ *    static fallback. The 3D camera follows this pane's scroll container.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -28,11 +24,14 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import Icon from '@/components/ui/AppIcon';
+import BackButton from '@/components/ui/BackButton';
+import { toast } from '@/lib/ui/toast';
+import { useUrlState } from '@/lib/navigation/urlState';
 import { careerService } from '@/lib/services/careerService';
 import { viewsService } from '@/lib/services/viewsService';
 import { templatesService } from '@/lib/services/templatesService';
 import { portfolioService } from '@/lib/services/portfolioService';
-import { ACCENTS, PORTFOLIO_STYLE_TEMPLATES, type AnalyticsSummaryEntry, type CareerTemplate, type CareerView, type PortfolioPreviewData, type PublishHistoryEntry, type Resume, type TestimonialSubmission } from '../shared/types';
+import { ACCENTS, PORTFOLIO_STYLE_TEMPLATES, type AnalyticsSummaryEntry, type CareerTemplate, type CareerView, type PortfolioPreviewData, type PublishHistoryEntry, type Resume, type TestimonialSubmission, type ThreeDSceneStyle } from '../shared/types';
 import { downloadBlob, printHtmlBlob } from '../shared/exportUtils';
 import AnalysisPanel from '../resume/AnalysisPanel';
 import ViewTailorPanel from './ViewTailorPanel';
@@ -46,6 +45,7 @@ import PortfolioWidgetsView from '../portfolio/PortfolioWidgetsView';
 import { useResumeStore } from '../resume/store/resumeStore';
 import ResumeEditor from '../resume/ResumeEditor';
 import { setActiveProfile } from '../shared/activeProfileStore';
+import { useDesignerParam } from '../shared/screenParams';
 
 const SECTION_LABEL: Record<string, string> = {
   personal_info: 'Personal Info', summary: 'Summary', experience: 'Experience', education: 'Education',
@@ -82,6 +82,7 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [portfolioPreview, setPortfolioPreview] = useState<PortfolioPreviewData | null>(null);
+  const [sceneStyle, setSceneStyle] = useState<ThreeDSceneStyle>('nebula');
   const [publishInfo, setPublishInfo] = useState<{ slug: string; is_public: boolean; view_count: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [slugInput, setSlugInput] = useState('');
@@ -97,14 +98,25 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [tailorOpen, setTailorOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<CareerTemplate[]>([]);
-  const [designerTemplate, setDesignerTemplate] = useState<CareerTemplate | null>(null);
+  const [templatesReady, setTemplatesReady] = useState(false);
+  // The Template Designer is a screen of its own: ?design=<templateId> on this page.
+  const { designId, openDesigner, closeDesigner, dropDesigner } = useDesignerParam();
+  const designerTemplate = designId ? customTemplates.find((t) => t.id === designId) ?? null : null;
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  // Edit / Preview is the same editor seen two ways, so it lives in the URL (?mode=preview; anything else is Edit) but
+  // replaces the entry: toggling must not stack history entries (Back would then step through them instead of leaving).
+  const { get, update } = useUrlState();
+  const mode: 'edit' | 'preview' = get('mode') === 'preview' ? 'preview' : 'edit';
   const lastUrl = useRef<string | null>(null);
+  const loadedViewId = useRef<string | null>(null); // the view this editor has successfully loaded at least once
 
   const isPortfolio = view?.kind === 'portfolio';
   const fallbackTemplates = isPortfolio ? PORTFOLIO_STYLE_TEMPLATES.map((t) => ({ id: t.id, name: t.name })) : RESUME_TEMPLATES;
   const templates = customTemplates.length ? customTemplates : fallbackTemplates;
+
+  useEffect(() => {
+    setSceneStyle(view?.config?.sceneStyle || 'nebula');
+  }, [view?.id, view?.config?.sceneStyle]);
 
   // Drives the inline "Edit" canvas below — the same profile-editing store
   // ProfileEditorModal uses, just embedded directly instead of behind a modal.
@@ -155,22 +167,30 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
       const [v, ps] = await Promise.all([viewsService.get(viewId), careerService.listProfiles()]);
       setView(v);
       setProfiles(ps);
+      loadedViewId.current = viewId;
       // The template picker offers the user's own templates for this kind
       // (built-in presets are seeded there too); best-effort.
       templatesService
         .list(v.kind)
         .then(setCustomTemplates)
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => setTemplatesReady(true));
       await refreshPreview(viewId, v.kind);
       const st = (await viewsService.getPublishStatus(viewId)) as any;
       setPublishInfo(st && st.slug ? st : null);
       setSlugInput(st?.slug || '');
     } catch (e: any) {
+      if (loadedViewId.current !== viewId) {
+        // The address names a resume/portfolio that cannot be opened (deleted, someone else's, signed out, a typo):
+        // fall back to the list it would have been opened from. replace, so Back doesn't land on the dead address.
+        toast.error(e?.message || 'That resume or portfolio could not be opened.');
+        router.replace('/career');
+        return; // keep the spinner up until the list takes over
+      }
       setError(e?.message || 'Failed to load');
-    } finally {
-      setLoading(false);
     }
-  }, [viewId, refreshPreview]);
+    setLoading(false);
+  }, [viewId, refreshPreview, router]);
 
   useEffect(() => {
     void load();
@@ -239,12 +259,12 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
     if (profileIds === viewIds) return;
     const hiddenById = new Map(view.sections.map((s) => [s.id, s.hidden]));
     const items = editedResume.sections.map((s) => ({ section_id: s.id, hidden: hiddenById.get(s.id) ?? false }));
-    void patch({ config: { items } }, true);
+    void patch({ config: { ...view.config, items } }, true);
   }, [editedResume, view?.profile_id, view?.sections, patch]);
 
   const commitSections = (sections: NonNullable<CareerView['sections']>) => {
     setView((v) => (v ? { ...v, sections } : v));
-    void patch({ config: { items: sections.map((s) => ({ section_id: s.id, hidden: s.hidden })) } });
+    void patch({ config: { ...view?.config, items: sections.map((s) => ({ section_id: s.id, hidden: s.hidden })) } });
   };
 
   const toggleSection = (idx: number) => {
@@ -321,8 +341,13 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
 
   const onTemplateSaved = (saved: CareerTemplate) => {
     setCustomTemplates((ts) => (ts.some((x) => x.id === saved.id) ? ts.map((x) => (x.id === saved.id ? saved : x)) : [...ts, saved]));
-    setDesignerTemplate(null);
+    closeDesigner();
   };
+
+  // ?design= naming a template this view's list does not have (deleted, the other kind, a typo) falls back to the editor.
+  useEffect(() => {
+    if (designId && templatesReady && !designerTemplate) dropDesigner();
+  }, [designId, templatesReady, designerTemplate, dropDesigner]);
 
   const toggleHistory = async () => {
     setShowHistory((v) => !v);
@@ -379,46 +404,38 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
   };
 
   if (loading && !view) return <div className="pt-[60px] h-screen flex items-center justify-center bg-background"><span className="w-6 h-6 border-2 border-primary/30 border-t-primary rounded-full animate-spin" /></div>;
-  if (error && !view) {
-    return (
-      <div className="pt-[60px] min-h-screen flex items-center justify-center p-6 bg-background">
-        <div className="lab-card p-8 text-center max-w-md">
-          <Icon name="ExclamationTriangleIcon" size={30} className="text-error mx-auto mb-2" />
-          <p className="text-sm text-foreground mb-4">{error}</p>
-          <button onClick={() => router.push('/career')} className="px-4 py-2 rounded-lg border border-border text-sm text-foreground hover:bg-muted">Back to Career Studio</button>
-        </div>
-      </div>
-    );
-  }
   if (!view) return null;
 
   const backTab = isPortfolio ? 'portfolios' : 'resumes';
 
   return (
-    <div className="pt-[60px] h-screen flex flex-col bg-background">
+    // h-app-screen: a full-height shell that, on phones, stops above the bottom tab bar (see tailwind.css).
+    <div className="pt-[60px] h-app-screen flex flex-col bg-background">
       {/* Toolbar */}
-      <div className="h-[52px] flex items-center gap-2 px-3 sm:px-4 border-b border-border bg-card shadow-sm flex-shrink-0">
-        <button onClick={() => router.push(`/career?tab=${backTab}`)} className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-smooth" title="Back"><Icon name="ArrowLeftIcon" size={18} /></button>
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary bg-primary/10 px-2.5 py-1 rounded-full">
+      {/* On a phone the actions do not fit: the toolbar scrolls sideways inside itself instead of widening the page. */}
+      <div className="h-[52px] flex items-center gap-2 px-3 sm:px-4 border-b border-border bg-card shadow-sm flex-shrink-0 max-md:overflow-x-auto max-md:scrollbar-clean">
+        {/* Arrow only on phones (the toolbar is full there); the word shows from `sm` up. */}
+        <BackButton href={`/career?tab=${backTab}`} label="Back" className="shrink-0 [&>span]:sr-only sm:[&>span]:not-sr-only" />
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary bg-primary/10 px-2.5 py-1 rounded-full">
           <Icon name={isPortfolio ? 'GlobeAltIcon' : 'DocumentTextIcon'} size={13} /> {isPortfolio ? 'Portfolio' : 'Resume'}
         </span>
         <input
           value={view.title}
           onChange={(e) => setView((v) => (v ? { ...v, title: e.target.value } : v))}
           onBlur={(e) => patch({ title: e.target.value }, true)}
-          className="min-w-0 flex-1 max-w-[280px] bg-transparent text-sm font-semibold text-foreground focus:outline-none focus:bg-muted/50 rounded px-2 py-1"
+          className="min-w-0 max-md:min-w-[7rem] flex-1 max-w-[280px] bg-transparent text-sm font-semibold text-foreground focus:outline-none focus:bg-muted/50 rounded px-2 py-1"
           placeholder="Untitled"
         />
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <div className="flex items-center bg-muted rounded-lg p-0.5">
             <button
-              onClick={() => setMode('edit')}
+              onClick={() => update({ mode: null }, 'replace')}
               className={`px-2.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-smooth ${mode === 'edit' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
             >
               <Icon name="PencilSquareIcon" size={14} /> Edit
             </button>
             <button
-              onClick={() => { setMode('preview'); void refreshPreview(viewId, view.kind); }}
+              onClick={() => { update({ mode: 'preview' }, 'replace'); void refreshPreview(viewId, view.kind); }}
               className={`px-2.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-smooth ${mode === 'preview' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
             >
               <Icon name="EyeIcon" size={14} /> Preview
@@ -461,7 +478,7 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
               )}
             </div>
             {showPublishPopover && publishInfo?.is_public && publicUrl && (
-              <div className="absolute right-0 top-full mt-2 w-[280px] rounded-lg border border-border bg-card shadow-lg p-3 z-20 space-y-2">
+              <div className="absolute right-0 top-full mt-2 w-[280px] rounded-lg border border-border bg-card shadow-lg p-3 z-20 space-y-2 max-md:hidden">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-foreground inline-flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-success" /> Published</span>
                   <button onClick={() => setShowPublishPopover(false)} className="text-muted-foreground hover:text-foreground"><Icon name="XMarkIcon" size={14} /></button>
@@ -512,7 +529,7 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
                   spec={(t as any).spec}
                   selected={view.template === t.id}
                   onClick={() => patch({ template: t.id })}
-                  onEdit={customTemplates.length > 0 ? () => setDesignerTemplate(t as CareerTemplate) : undefined}
+                  onEdit={customTemplates.length > 0 ? () => openDesigner(t.id) : undefined}
                 />
               ))}
             </div>
@@ -523,7 +540,7 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
               template={designerTemplate}
               profiles={profiles}
               initialProfileId={view.profile_id}
-              onClose={() => setDesignerTemplate(null)}
+              onClose={closeDesigner}
               onSaved={onTemplateSaved}
             />
           )}
@@ -545,6 +562,26 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
                   <button key={l} onClick={() => patch({ layout: l })} className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize border ${view.layout === l ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>{l}</button>
                 ))}
               </div>
+              {view.template === 'modern3d' && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[11px] font-medium text-muted-foreground mr-1">3D Scene</span>
+                  {(['nebula', 'cybergrid', 'studio'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => {
+                        setSceneStyle(st);
+                        void patch({ config: { items: view.config?.items || [], ...view.config, sceneStyle: st } }, true)
+                          .catch((e: Error) => setError(e.message || 'Could not save 3D scene'));
+                      }}
+                      className={`px-2 py-1 rounded-md text-xs font-medium capitalize border ${sceneStyle === st ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                  <p className="w-full text-[11px] text-muted-foreground">The scene saves here; publish again to update your public website.</p>
+                </div>
+              )}
             </div>
           )}
 
@@ -696,7 +733,11 @@ export default function ViewEditor({ viewId }: { viewId: string }) {
           ) : isPortfolio ? (
             portfolioPreview ? (
               <div className="w-full flex-1 min-h-0 rounded-lg border border-border bg-white shadow-sm overflow-y-auto">
-                <PortfolioWidgetsView widgets={portfolioPreview.widgets} theme={portfolioPreview.theme} emptyText="This portfolio is empty." />
+                <PortfolioWidgetsView
+                  widgets={portfolioPreview.widgets}
+                  theme={{ ...portfolioPreview.theme, sceneStyle }}
+                  emptyText="This portfolio is empty."
+                />
               </div>
             ) : (
               <div className="w-full flex-1 min-h-0 flex items-center justify-center text-sm text-muted-foreground">Rendering preview…</div>

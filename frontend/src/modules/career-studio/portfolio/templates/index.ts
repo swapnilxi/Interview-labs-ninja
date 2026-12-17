@@ -9,13 +9,11 @@
  * CSS treatment over the shared widget shell. Each template's css() is
  * self-scoped to its own `.pf-tpl-<id>` class, so a live-only template can't
  * just borrow another one's css() here — the id wouldn't match the selector.
- * templatePreview.ts's card-thumbnail renderer aliases `modern3d`/`visionary`
- * to `minimal` for exactly this reason; see the comment there before "fixing"
- * this by adding them to CSS_REGISTRY.
+ * templatePreview.ts renders dedicated dark thumbnails for `modern3d` and
+ * `visionary` without adding them to CSS_REGISTRY.
  *
  * Every built-in template also has a sibling `prompt.md` in its folder — an
- * editable design spec. Edit it and ask Claude Code to sync the
- * implementation to match, instead of hand-editing the component directly.
+ * editable design spec. Keep it aligned with implementation changes.
  */
 
 import type { ComponentType } from 'react';

@@ -1,0 +1,1827 @@
+/*
+ * Daily Session skin, imported by DailySessionContainer.tsx and scoped to `.ds-skin`.
+ *
+ * Plain CSS on CSS variables, so it is free of the two Tailwind traps in this repo (no opacity modifiers on var()
+ * colours, no pixel spacing keys). Tailwind does the layout (flex, grid, gap, padding); these classes do colour,
+ * surfaces, type and motion.
+ *
+ * Since 2026-11 it sits on the app-wide design tokens (tailwind.css, "Graphite & Fern"), so Daily Session looks like
+ * the rest of the app: surfaces, lines, text, shadows and the action colour come from the global system (the action
+ * colour is --color-primary, and so follows the Settings accent like every other screen). What stays its own are the
+ * meaning-carrying hues, each as solid / soft fill / ink for text on the soft fill:
+ *   Action  = --ds-indigo (name kept) -> the app accent: focus and every primary action
+ *   Saffron = reward: streak, XP, hints (the diya on Deepu's head)
+ *   Jade    = growth: answered, correct, complete
+ *   Rose is semantic only (Hard, "needs review", errors).
+ *
+ * Visual guideline (2026-11-17, see VISUAL-GUIDELINES.md): the chrome is neutral. Icon tiles, chips and the streak / XP
+ * pills are graphite whatever their tone; hue is kept for what carries meaning: the primary action and selection
+ * (accent), progress fills, difficulty dots, results (jade / rose) and errors (banners). A selected chip shows it by its
+ * fill and a check mark, not by a colour.
+ */
+
+.ds-skin {
+  --ds-indigo: var(--color-primary);
+  --ds-indigo-hover: color-mix(in srgb, var(--color-primary) 90%, var(--color-foreground));
+  --ds-indigo-soft: color-mix(in srgb, var(--color-primary) 13%, transparent);
+  --ds-indigo-ink: var(--lab-accent-ink);
+
+  --ds-gold: #d97f12;
+  --ds-gold-soft: #fcefd9;
+  --ds-gold-ink: #85470a;
+
+  --ds-jade: #11865f;
+  --ds-jade-soft: #dcf2e8;
+  --ds-jade-ink: #0b5741;
+
+  --ds-rose: #d1344a;
+  --ds-rose-soft: #fbe5e9;
+  --ds-rose-ink: #8c1f36;
+
+  --ds-bg: var(--color-background);
+  --ds-surface: var(--color-card);
+  --ds-surface-2: var(--color-muted);
+  --ds-line: var(--color-separator);
+  --ds-line-strong: var(--color-border);
+  --ds-ink: var(--color-foreground);
+  --ds-ink-2: color-mix(in srgb, var(--color-muted-foreground) 70%, var(--color-foreground));
+  --ds-ink-3: var(--color-muted-foreground);
+  --ds-on-solid: var(--color-primary-foreground);
+
+  --ds-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --ds-shadow-md: var(--shadow-card);
+  --ds-shadow-lg: var(--shadow-float);
+  --ds-glass: var(--material-strong);
+
+  --ds-radius: 20px;
+  --ds-radius-sm: 12px;
+
+  background: var(--ds-bg);
+  color: var(--ds-ink);
+}
+
+.dark .ds-skin {
+  --ds-indigo-ink: color-mix(in srgb, var(--color-primary) 70%, var(--color-foreground));
+
+  --ds-gold: #f5a53c;
+  --ds-gold-soft: rgba(245, 165, 60, 0.15);
+  --ds-gold-ink: #f8cd8f;
+
+  --ds-jade: #2fc795;
+  --ds-jade-soft: rgba(47, 199, 149, 0.15);
+  --ds-jade-ink: #8de3c6;
+
+  --ds-rose: #ff6b73;
+  --ds-rose-soft: rgba(255, 107, 115, 0.15);
+  --ds-rose-ink: #ffb3b8;
+}
+
+/* Tones: an element with .ds-tone-* tints its .ds-icon-tile / .ds-chip / .ds-tone-text children. */
+.ds-skin .ds-tone-indigo {
+  --t: var(--ds-indigo);
+  --t-soft: var(--ds-indigo-soft);
+  --t-ink: var(--ds-indigo-ink);
+}
+.ds-skin .ds-tone-gold {
+  --t: var(--ds-gold);
+  --t-soft: var(--ds-gold-soft);
+  --t-ink: var(--ds-gold-ink);
+}
+.ds-skin .ds-tone-jade {
+  --t: var(--ds-jade);
+  --t-soft: var(--ds-jade-soft);
+  --t-ink: var(--ds-jade-ink);
+}
+.ds-skin .ds-tone-rose {
+  --t: var(--ds-rose);
+  --t-soft: var(--ds-rose-soft);
+  --t-ink: var(--ds-rose-ink);
+}
+.ds-skin .ds-tone-neutral {
+  --t: var(--ds-ink-3);
+  --t-soft: var(--ds-surface-2);
+  --t-ink: var(--ds-ink-2);
+}
+
+/* ── Type ─────────────────────────────────────────────────────────────── */
+.ds-skin .ds-display {
+  font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.15rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  color: var(--ds-ink);
+}
+.ds-skin .ds-h2 {
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--ds-ink);
+}
+.ds-skin .ds-h3 {
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--ds-ink);
+}
+.ds-skin .ds-question {
+  font-size: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+  color: var(--ds-ink);
+}
+/* Small label above a heading: sentence case, like an iOS grouped-list header (tracked capitals read as chrome). */
+.ds-skin .ds-eyebrow {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-body {
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--ds-ink-2);
+}
+.ds-skin .ds-muted {
+  color: var(--ds-ink-2);
+}
+.ds-skin .ds-faint {
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-ink {
+  color: var(--ds-ink);
+}
+.ds-skin .ds-tone-text {
+  color: var(--t-ink);
+}
+.ds-skin .ds-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Surfaces ─────────────────────────────────────────────────────────── */
+.ds-skin .ds-card {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius);
+  box-shadow: var(--ds-shadow-sm);
+}
+.ds-skin .ds-card-raised {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius);
+  box-shadow: var(--ds-shadow-md);
+}
+.ds-skin .ds-inset {
+  background: var(--ds-surface-2);
+  border-radius: var(--ds-radius-sm);
+}
+/* The hero: the screen's one main card. Calm on purpose (no glow, no gradient): a plain surface with a hairline,
+   one step larger in radius than the cards around it. Put content in a `relative` child. */
+.ds-skin .ds-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  border-radius: 24px;
+  box-shadow: var(--ds-shadow-md);
+}
+.dark .ds-skin .ds-hero,
+.dark .ds-skin .ds-card,
+.dark .ds-skin .ds-card-raised {
+  /* Dark mode: elevation is the lighter surface; a drop shadow on near-black only reads as smudge. */
+  box-shadow: none;
+}
+.ds-skin .ds-divide > * + * {
+  border-top: 1px solid var(--ds-line);
+}
+.ds-skin .ds-hairline {
+  border-color: var(--ds-line);
+}
+
+/* ── Page header + section switcher ───────────────────────────────────── */
+.ds-skin .ds-header {
+  position: relative;
+}
+/* An iOS segmented control: one capsule track, a raised thumb that glides to the active section
+   (DailySessionTabSwitcher positions .ds-tabs-thumb). On a phone the track scrolls sideways and fades at the edge. */
+.ds-skin .ds-tabs-wrap {
+  position: relative;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 1rem, #000 calc(100% - 1.75rem), transparent);
+  mask-image: linear-gradient(90deg, transparent 0, #000 1rem, #000 calc(100% - 1.75rem), transparent);
+}
+.ds-skin .ds-tabs-wrap::-webkit-scrollbar {
+  display: none;
+}
+.ds-skin .ds-tabs-wrap[data-fits='true'] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+@media (min-width: 640px) {
+  .ds-skin .ds-tabs-wrap {
+    margin: 0;
+    padding: 0;
+  }
+}
+.ds-skin .ds-tabs {
+  position: relative;
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-line);
+  background: var(--color-fill);
+}
+.ds-skin .ds-tabs-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 0;
+  border-radius: 999px;
+  background: var(--ds-surface);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1), 0 3px 10px -3px rgba(16, 24, 40, 0.12);
+  transition:
+    transform 0.42s var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1)),
+    width 0.42s var(--ease-ios, cubic-bezier(0.32, 0.72, 0, 1));
+  pointer-events: none;
+}
+.dark .ds-skin .ds-tabs-thumb {
+  background: #2f3747;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.ds-skin .ds-tabs-thumb[data-ready='false'] {
+  transition: none;
+}
+.ds-skin .ds-tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--ds-ink-3);
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color 0.2s ease;
+}
+.ds-skin .ds-tab:hover {
+  color: var(--ds-ink);
+}
+.ds-skin .ds-tab:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 1px;
+}
+.ds-skin .ds-tab[aria-current='page'] {
+  color: var(--ds-ink);
+}
+.ds-skin .ds-tab svg {
+  transition: color 0.2s ease;
+}
+.ds-skin .ds-tab[aria-current='page'] svg {
+  color: var(--ds-indigo-ink);
+}
+@media (pointer: coarse) {
+  .ds-skin .ds-tab {
+    height: 2.5rem;
+  }
+}
+
+/* ── Stat pills (streak / XP) ─────────────────────────────────────────── */
+.ds-skin .ds-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  padding: 0 0.85rem 0 0.65rem;
+  border-radius: 999px;
+  background: var(--color-fill);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ds-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ds-skin .ds-stat svg {
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-stat small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ds-ink-3);
+}
+
+/* Phones: the streak/XP chips shrink to icon + number (labels stay for screen readers) so they share the
+   title's row instead of taking a row of their own. */
+@media (max-width: 639px) {
+  .ds-skin .ds-stats .ds-stat {
+    height: 2.1rem;
+    padding: 0 0.7rem 0 0.55rem;
+    gap: 0.3rem;
+  }
+  .ds-skin .ds-stats .ds-stat small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────────── */
+.ds-skin .ds-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  border-radius: var(--ds-radius-sm);
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.ds-skin .ds-btn:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 2px;
+}
+.ds-skin .ds-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+.ds-skin .ds-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ds-skin .ds-btn-lg {
+  min-height: 3.25rem;
+  padding: 0 1.4rem;
+  font-size: 1rem;
+  border-radius: 14px;
+}
+.ds-skin .ds-btn-sm {
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  font-size: 0.82rem;
+  border-radius: 10px;
+}
+.ds-skin .ds-btn-icon {
+  min-height: 2.5rem;
+  width: 2.5rem;
+  padding: 0;
+}
+.ds-skin .ds-btn-primary {
+  background: var(--ds-indigo);
+  color: var(--ds-on-solid);
+}
+.ds-skin .ds-btn-primary:hover:not(:disabled) {
+  background: var(--ds-indigo-hover);
+}
+/* A solid button in a tone (feedback "Continue"). */
+.ds-skin .ds-btn-solid {
+  background: var(--t);
+  color: var(--ds-on-solid);
+}
+.ds-skin .ds-btn-solid:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+/* Secondary: a tinted fill, no outline (iOS "gray" button). Reads as a button on any surface, in both themes. */
+.ds-skin .ds-btn-secondary {
+  background: var(--color-fill);
+  color: var(--ds-ink);
+}
+.ds-skin .ds-btn-secondary:hover:not(:disabled) {
+  background: var(--color-fill-strong);
+}
+.ds-skin .ds-btn-ghost {
+  color: var(--ds-ink-2);
+}
+.ds-skin .ds-btn-ghost:hover:not(:disabled) {
+  background: var(--ds-surface-2);
+  color: var(--ds-ink);
+}
+.ds-skin .ds-btn-soft {
+  background: var(--t-soft);
+  color: var(--t-ink);
+}
+.ds-skin .ds-btn-soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--t) 22%, var(--ds-surface));
+}
+.ds-skin .ds-btn-danger {
+  color: var(--ds-rose-ink);
+}
+.ds-skin .ds-btn-danger:hover:not(:disabled) {
+  background: var(--ds-rose-soft);
+}
+.ds-skin .ds-link {
+  color: var(--ds-indigo-ink);
+  font-weight: 500;
+  text-underline-offset: 3px;
+}
+.ds-skin .ds-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Segmented control ────────────────────────────────────────────────── */
+.ds-skin .ds-seg {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ds-surface-2);
+}
+.ds-skin .ds-seg > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--ds-ink-2);
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.ds-skin .ds-seg > button:hover {
+  color: var(--ds-ink);
+}
+.ds-skin .ds-seg > button:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 1px;
+}
+.ds-skin .ds-seg > button[aria-pressed='true'],
+.ds-skin .ds-seg > button[aria-selected='true'] {
+  background: var(--ds-surface);
+  color: var(--ds-ink);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1), 0 2px 8px -2px rgba(16, 24, 40, 0.08);
+}
+.dark .ds-skin .ds-seg > button[aria-pressed='true'],
+.dark .ds-skin .ds-seg > button[aria-selected='true'] {
+  background: #3a4457;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.ds-skin .ds-seg small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ds-ink-3);
+}
+
+/* ── Option tiles (topic, answer style, mood) ─────────────────────────── */
+.ds-skin .ds-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.8rem 0.9rem;
+  text-align: left;
+  border-radius: 16px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line-strong);
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.12s ease;
+}
+.ds-skin .ds-option:hover {
+  border-color: color-mix(in srgb, var(--ds-indigo) 40%, var(--ds-line-strong));
+}
+.ds-skin .ds-option:active {
+  transform: scale(0.99);
+}
+.ds-skin .ds-option:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 2px;
+}
+.ds-skin .ds-option[aria-pressed='true'] {
+  border-color: var(--ds-indigo);
+  background: color-mix(in srgb, var(--ds-indigo-soft) 70%, var(--ds-surface));
+  box-shadow: inset 0 0 0 0.5px var(--ds-indigo);
+}
+.ds-skin .ds-option .ds-check {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  display: none;
+  color: var(--ds-indigo);
+}
+.ds-skin .ds-option[aria-pressed='true'] .ds-check {
+  display: block;
+}
+
+.ds-skin .ds-icon-tile {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 12px;
+  background: var(--color-fill);
+  color: var(--ds-ink-2);
+}
+.ds-skin .ds-icon-tile svg {
+  color: inherit;
+}
+.ds-skin .ds-icon-tile-lg {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 14px;
+}
+.ds-skin .ds-icon-tile-sm {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 10px;
+}
+
+/* ── Chips ────────────────────────────────────────────────────────────── */
+.ds-skin .ds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.6rem;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  background: var(--ds-surface-2);
+  color: var(--ds-ink-2);
+  white-space: nowrap;
+}
+/* Every chip is neutral; a chip that carries a meaning (difficulty, a warning) says it with its .ds-dot or icon. */
+.ds-skin .ds-stepnum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 999px;
+  background: var(--ds-indigo-soft);
+  color: var(--ds-indigo-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ds-skin .ds-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--t);
+  flex-shrink: 0;
+}
+
+/* ── Progress ─────────────────────────────────────────────────────────── */
+.ds-skin .ds-track {
+  position: relative;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--ds-surface-2);
+  overflow: hidden;
+}
+.dark .ds-skin .ds-track {
+  background: var(--ds-line-strong);
+}
+.ds-skin .ds-track > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--t, var(--ds-indigo));
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ds-skin .ds-ring-track {
+  stroke: var(--ds-surface-2);
+}
+.dark .ds-skin .ds-ring-track {
+  stroke: var(--ds-line-strong);
+}
+.ds-skin .ds-ring-fill {
+  stroke: var(--t, var(--ds-indigo));
+  transition: stroke-dashoffset 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Week strip */
+.ds-skin .ds-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-day i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: var(--color-fill);
+  color: var(--ds-ink-3);
+  font-style: normal;
+}
+.ds-skin .ds-day[data-done='true'] i {
+  background: var(--ds-indigo);
+  color: var(--ds-on-solid);
+}
+.ds-skin .ds-day[data-today='true'] {
+  color: var(--ds-ink);
+}
+.ds-skin .ds-day[data-today='true'] i {
+  box-shadow: inset 0 0 0 2px var(--ds-indigo);
+  background: transparent;
+}
+.ds-skin .ds-day[data-today='true'][data-done='true'] i {
+  background: var(--ds-indigo);
+  box-shadow: none;
+}
+
+/* ── Fields ───────────────────────────────────────────────────────────── */
+.ds-skin .ds-field {
+  display: block;
+  width: 100%;
+  padding: 0.8rem 0.95rem;
+  border-radius: 14px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line-strong);
+  color: var(--ds-ink);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.ds-skin .ds-field::placeholder {
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-field:focus {
+  outline: none;
+  border-color: var(--ds-indigo);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ds-indigo) 14%, transparent);
+}
+
+/* ── Dropdowns / Popovers ─────────────────────────────────────────────── */
+.ds-skin .ds-dropdown-trigger {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.5rem 0.85rem !important;
+  min-height: 2.375rem;
+  border-radius: 12px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line-strong);
+  color: var(--ds-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.ds-skin .ds-dropdown-trigger:focus,
+.ds-skin .ds-dropdown-trigger:focus-visible {
+  outline: none;
+  border-color: var(--ds-indigo);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-indigo) 14%, transparent);
+}
+.ds-skin .ds-dropdown-menu {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line-strong);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.15);
+  border-radius: 14px;
+}
+.dark .ds-skin .ds-dropdown-menu {
+  background: var(--ds-surface);
+  border-color: var(--ds-line-strong);
+  box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+}
+.ds-skin .ds-dropdown-header {
+  border-bottom: 1px solid var(--ds-line);
+}
+.ds-skin .ds-dropdown-search-wrap {
+  position: relative;
+  flex: 1;
+}
+.ds-skin .ds-dropdown-search-icon {
+  position: absolute;
+  left: 0.8rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--ds-ink-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ds-skin .ds-dropdown-search-input {
+  display: block;
+  width: 100%;
+  padding: 0.55rem 0.85rem 0.55rem 2.4rem !important;
+  border-radius: 10px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line-strong);
+  color: var(--ds-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.ds-skin .ds-dropdown-search-input::placeholder {
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-dropdown-search-input:focus {
+  outline: none;
+  border-color: var(--ds-indigo);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-indigo) 14%, transparent);
+}
+.ds-skin .ds-dropdown-item {
+  color: var(--ds-ink-2);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.ds-skin .ds-dropdown-item:hover {
+  background: var(--ds-surface-2);
+  color: var(--ds-ink);
+}
+.ds-skin .ds-dropdown-check {
+  border: 1px solid var(--ds-line-strong);
+  background: var(--ds-surface);
+}
+.ds-skin .ds-dropdown-check.is-checked {
+  background: var(--ds-indigo);
+  border-color: var(--ds-indigo);
+}
+
+/* Disclosure (Tailor to you) */
+.ds-skin .ds-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.ds-skin .ds-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.ds-skin .ds-disclosure > summary .ds-caret {
+  transition: transform 0.2s ease;
+}
+.ds-skin .ds-disclosure[open] > summary .ds-caret {
+  transform: rotate(180deg);
+}
+
+/* ── Rows / list items ────────────────────────────────────────────────── */
+.ds-skin .ds-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.75rem 0.75rem;
+  margin: 0 -0.75rem;
+  border-radius: 14px;
+  transition: background-color 0.18s ease;
+}
+.ds-skin a.ds-row:hover,
+.ds-skin button.ds-row:hover {
+  background: var(--ds-surface-2);
+}
+.ds-skin .ds-row:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: -2px;
+}
+.ds-skin .ds-row .ds-chevron {
+  color: var(--ds-ink-3);
+  transition: transform 0.18s ease;
+}
+.ds-skin .ds-row:hover .ds-chevron {
+  transform: translateX(2px);
+  color: var(--ds-ink-2);
+}
+
+/* Question preview card (links to the review page) */
+.ds-skin .ds-qcard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem 1.1rem;
+  border-radius: 16px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  text-align: left;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+.ds-skin .ds-qcard:hover {
+  border-color: var(--ds-line-strong);
+  box-shadow: var(--ds-shadow-md);
+  transform: translateY(-1px);
+}
+.ds-skin .ds-qcard:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 2px;
+}
+
+/* ── Banners ──────────────────────────────────────────────────────────── */
+.ds-skin .ds-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.8rem 1rem;
+  border-radius: 14px;
+  background: var(--t-soft);
+  color: var(--t-ink);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.ds-skin .ds-banner svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+/* ── Speech bubble (Deepu) ────────────────────────────────────────────── */
+/* A message bubble (iMessage-style): a soft fill, no outline, the tail corner towards the mascot. */
+.ds-skin .ds-bubble {
+  position: relative;
+  padding: 0.55rem 0.85rem;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--color-fill);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ds-ink);
+  text-align: left;
+  transition: background-color 0.18s ease;
+}
+.ds-skin .ds-bubble:hover {
+  background: var(--color-fill-strong);
+}
+.ds-skin .ds-bubble:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 2px;
+}
+
+/* Companion controls: plain icon buttons beside the bubble (no box). */
+.ds-skin .ds-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.ds-skin .ds-ctrl > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: var(--ds-ink-3);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+.ds-skin .ds-ctrl > button:hover {
+  background: var(--color-fill);
+  color: var(--ds-ink);
+}
+.ds-skin .ds-ctrl > button:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: -2px;
+}
+.ds-skin .ds-ctrl > button[data-on='true'] {
+  color: var(--ds-indigo-ink);
+}
+
+/* ── Grouped list (iOS inset grouped) ─────────────────────────────────── */
+/* Rows on one rounded cell, inset hairlines between them. Rows are <a>, <button> or <div>, direct children or each
+   inside an <li>. Use .ds-list-icon for the leading tile, .ds-chevron for the trailing arrow. */
+.ds-skin .ds-list {
+  overflow: hidden;
+  border-radius: var(--ds-radius);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+}
+.ds-skin .ds-list-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.7rem 1rem;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease;
+}
+.ds-skin .ds-list > .ds-list-row + .ds-list-row::before,
+.ds-skin .ds-list > li + li > .ds-list-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--ds-list-inset, 1rem);
+  height: 1px;
+  background: var(--ds-line);
+}
+.ds-skin .ds-list[data-icons='true'] {
+  --ds-list-inset: 3.85rem;
+}
+.ds-skin :is(a, button).ds-list-row:hover {
+  background: color-mix(in srgb, var(--ds-ink) 4%, transparent);
+}
+.ds-skin :is(a, button).ds-list-row:active {
+  background: color-mix(in srgb, var(--ds-ink) 8%, transparent);
+}
+.ds-skin .ds-list-row:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: -2px;
+}
+.ds-skin .ds-list-row .ds-chevron {
+  flex-shrink: 0;
+  color: var(--ds-ink-3);
+  opacity: 0.7;
+  transition: transform 0.18s ease;
+}
+.ds-skin .ds-list-row:hover .ds-chevron {
+  transform: translateX(2px);
+}
+
+/* Inside a sheet the lists are the sheet's cells (lighter than the sheet in dark mode, white on grey in light). */
+.ds-skin.ios-sheet .ds-list {
+  background: var(--sheet-cell);
+  border-color: transparent;
+}
+
+/* Section header above a card or list: sentence case, small, with an optional trailing action. */
+.ds-skin .ds-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+  padding: 0 0.25rem;
+}
+.ds-skin .ds-section-head > h2,
+.ds-skin .ds-section-head > h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ds-ink);
+}
+.ds-skin .ds-section-head > :is(span, p) {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ds-ink-3);
+}
+
+.ds-skin .ds-section-head-center {
+  align-items: center;
+}
+/* A row whose content is taller than one line (a question): top-aligned, a little more air. */
+.ds-skin .ds-list-row-top {
+  align-items: flex-start;
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
+}
+.ds-skin .ds-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* <details> styled as a list: the summary is a row, the body follows under a hairline. */
+.ds-skin details.ds-list > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.ds-skin details.ds-list > summary::-webkit-details-marker {
+  display: none;
+}
+.ds-skin details.ds-list[open] > summary {
+  border-bottom: 1px solid var(--ds-line);
+  margin-bottom: 0.75rem;
+}
+
+/* Big number + label (a stat in a row of three or four). */
+.ds-skin .ds-stat-tile {
+  border-radius: var(--ds-radius-sm);
+  background: var(--color-fill);
+  padding: 0.75rem 0.9rem;
+}
+.ds-skin .ds-stat-tile dt,
+.ds-skin .ds-stat-tile .ds-stat-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-stat-tile dd,
+.ds-skin .ds-stat-tile .ds-stat-value {
+  margin-top: 0.15rem;
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-ink);
+}
+
+/* A toggle switch (iOS). Put on an <input type="checkbox" role="switch">. */
+.ds-skin .ds-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 2.9rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: var(--color-fill-strong);
+  cursor: pointer;
+  transition: background-color 0.25s var(--ease-ios, ease);
+}
+.ds-skin .ds-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(1.75rem - 4px);
+  height: calc(1.75rem - 4px);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  transition: transform 0.25s var(--ease-ios, ease);
+}
+.ds-skin .ds-switch:checked {
+  background: var(--ds-jade);
+}
+.ds-skin .ds-switch:checked::after {
+  transform: translateX(1.15rem);
+}
+.ds-skin .ds-switch:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 2px;
+}
+
+/* ── Sticky bars ──────────────────────────────────────────────────────── */
+/* Floating glass bar at the top of a run (focus mode) */
+.ds-skin .ds-topbar {
+  position: sticky;
+  top: calc(60px + 0.75rem);
+  z-index: 30;
+  border-radius: 18px;
+  background: var(--ds-glass);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  backdrop-filter: saturate(1.6) blur(16px);
+  border: 1px solid var(--ds-line);
+  box-shadow: var(--ds-shadow-md);
+}
+.ds-skin .ds-actionbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--mobile-tab-h, 0px);
+  z-index: 40;
+  padding: 0.85rem 1rem calc(0.85rem + var(--safe-bottom));
+  background: var(--ds-glass);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  backdrop-filter: saturate(1.6) blur(16px);
+  border-top: 1px solid var(--ds-line);
+  transition: background-color 0.25s ease;
+}
+.ds-skin .ds-actionbar[data-tone] {
+  background: color-mix(in srgb, var(--t) 14%, var(--ds-surface));
+  border-top-color: color-mix(in srgb, var(--t) 30%, transparent);
+}
+.dark .ds-skin .ds-actionbar[data-tone] {
+  background: color-mix(in srgb, var(--t) 18%, var(--ds-surface));
+}
+
+/* Keyboard hint */
+.ds-skin .ds-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  border-radius: 6px;
+  border: 1px solid var(--ds-line-strong);
+  border-bottom-width: 2px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--ds-ink-3);
+  background: var(--ds-surface);
+}
+
+/* ── Motion ───────────────────────────────────────────────────────────── */
+@keyframes ds-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ds-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    transform: none;
+  }
+}
+.ds-skin .ds-enter {
+  animation: ds-enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ds-skin .ds-enter-2 {
+  animation: ds-enter 0.45s 0.06s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ds-skin .ds-enter-3 {
+  animation: ds-enter 0.45s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ds-skin .ds-pop {
+  animation: ds-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ds-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A section switch: a short, quiet fade (no transform left behind, so sticky children keep working). */
+.ds-skin .ds-fade {
+  animation: ds-fade 0.28s var(--ease-ios, ease) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-skin .ds-enter,
+  .ds-skin .ds-enter-2,
+  .ds-skin .ds-enter-3,
+  .ds-skin .ds-pop,
+  .ds-skin .ds-fade {
+    animation: none;
+  }
+  .ds-skin * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Variants (the rules above outrank single-class utilities, so layout tweaks live here) ── */
+.ds-skin .ds-row-flush {
+  margin: 0;
+  padding: 0.7rem 0.75rem;
+}
+.ds-skin .ds-banner-center {
+  align-items: center;
+}
+@media (min-width: 640px) {
+  .ds-skin .ds-seg-inline {
+    display: inline-grid;
+  }
+}
+.ds-skin .ds-option-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.9rem;
+}
+/* Phones: a stacked tile (icon over text) turns into icon-beside-text, so a 2-column grid of topics stays short. */
+@media (max-width: 639px) {
+  .ds-skin .ds-option-stack:not(.ds-option-center) {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 0.75rem;
+    border-radius: 14px;
+  }
+  .ds-skin .ds-option-stack:not(.ds-option-center) .ds-icon-tile {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 10px;
+  }
+  .ds-skin .ds-option-stack:not(.ds-option-center) .ds-icon-tile svg {
+    width: 16px;
+    height: 16px;
+  }
+  .ds-skin .ds-option-stack:not(.ds-option-center) .ds-check {
+    top: 0.4rem;
+    right: 0.4rem;
+    width: 15px;
+    height: 15px;
+  }
+}
+.ds-skin .ds-option-center {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.4rem;
+}
+.ds-skin .ds-option-compact {
+  padding: 0.65rem 0.35rem;
+  border-radius: 14px;
+}
+.ds-skin .ds-field-mic {
+  padding-right: 3.25rem;
+  padding-bottom: 3rem;
+  font-size: 1rem;
+}
+
+/* A titled panel (AI coach results), tinted by .ds-tone-* */
+.ds-skin .ds-panel {
+  padding: 1rem;
+  border-radius: 14px;
+  background: var(--t-soft, var(--ds-surface-2));
+}
+.ds-skin .ds-panel-title {
+  margin-bottom: 0.5rem;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--t-ink, var(--ds-ink-3));
+}
+/* Focus mode (a question on screen, phones): the app's floating tab bar steps aside so the run's own action bar sits
+   on the bottom edge, as in a lesson. DailySessionContainer sets html.ds-focus; leaving the run brings the bar back. */
+@media (max-width: 767px) {
+  html.has-mobile-tabs.ds-focus {
+    --mobile-tab-h: 0px;
+  }
+  html.ds-focus .mobile-tabbar {
+    opacity: 0;
+    transform: translateY(1.5rem);
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      opacity 0.2s ease,
+      transform 0.3s var(--ease-ios, ease),
+      visibility 0s 0.3s;
+  }
+}
+
+/* ── Question screen (a session's quiz) ───────────────────────────────────────────────────────────────────────
+   Apple-style chrome for a question on screen. Top: a slim glass run bar (title, time, overview, and one pip per
+   question that is both the progress bar and the navigator). Middle: calm cards. Bottom: a floating dock of
+   Previous / Skip / Save & next. Phones follow the iOS tab bar the dock replaces (a floating glass capsule, same
+   material); on desktop the dock sits under the question column. Scoped to this screen on purpose: PracticeMode
+   keeps the shared .ds-topbar / .ds-actionbar. */
+.ds-skin {
+  /* The bars' glass: the card surface, 82% opaque, over a 24px blur (a lift in dark mode too, where --material is
+     darker than the page). */
+  --ds-bar: color-mix(in srgb, var(--ds-surface) 82%, transparent);
+  --ds-bar-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 10px 28px -14px rgba(16, 24, 40, 0.22);
+}
+.dark .ds-skin {
+  --ds-bar-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.7);
+}
+
+/* Run bar */
+.ds-skin .ds-runbar {
+  top: calc(var(--chrome-top, 60px) + 0.5rem);
+  padding: 0.45rem 0.6rem 0.2rem;
+  border-radius: 20px;
+  border: 1px solid var(--ds-line);
+  background: var(--ds-bar);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  box-shadow: var(--ds-bar-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ds-skin .ds-runbar,
+  .ds-skin .ds-dock-bar {
+    background: var(--ds-surface);
+  }
+}
+.ds-skin .ds-runbar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.ds-skin .ds-runbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+}
+.ds-skin .ds-runbar-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.25;
+  color: var(--ds-ink);
+}
+.ds-skin .ds-runbar-name > span {
+  font-weight: 500;
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-runbar-sub {
+  margin-top: 1px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ds-ink-3);
+}
+.ds-skin .ds-runbar-time {
+  display: none;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ds-ink-3);
+}
+/* Phones: both bar buttons are plain 44px icon buttons, like the two ends of an iOS navigation bar. */
+@media (max-width: 639px) {
+  .ds-skin .ds-runbar .ds-btn-icon,
+  .ds-skin .ds-runbar-all {
+    width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+  }
+  .ds-skin .ds-runbar-all {
+    background: transparent;
+    color: var(--ds-ink-2);
+  }
+  .ds-skin .ds-runbar-all:hover:not(:disabled) {
+    background: var(--ds-surface-2);
+    color: var(--ds-ink);
+  }
+}
+@media (min-width: 640px) {
+  .ds-skin .ds-runbar {
+    padding: 0.45rem 0.6rem 0.15rem;
+  }
+  .ds-skin .ds-runbar-row {
+    gap: 0.5rem;
+  }
+  .ds-skin .ds-runbar-title {
+    padding-left: 0.15rem;
+    text-align: left;
+  }
+  .ds-skin .ds-runbar-name {
+    font-size: 1rem;
+  }
+  .ds-skin .ds-runbar-time {
+    display: inline-flex;
+  }
+}
+
+/* Pips: one per question. Grey = to do, green = answered, a taller dark/light one = the question on screen. */
+.ds-skin .ds-pips {
+  display: flex;
+  gap: 4px;
+  padding: 0 0.45rem;
+}
+.ds-skin .ds-pip {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 6px;
+  height: 1.5rem;
+  -webkit-tap-highlight-color: transparent;
+}
+.ds-skin .ds-pip::before {
+  content: '';
+  position: absolute;
+  top: calc(50% - 2px);
+  right: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-fill-strong);
+  transition:
+    background-color 0.25s ease,
+    top 0.25s var(--ease-ios, ease),
+    height 0.25s var(--ease-ios, ease);
+}
+.ds-skin .ds-pip[data-done='true']::before {
+  background: var(--ds-jade);
+}
+.ds-skin .ds-pip[aria-current='true']::before {
+  top: calc(50% - 3px);
+  height: 6px;
+  background: var(--ds-ink);
+}
+.ds-skin button.ds-pip:not([aria-current='true']):hover::before {
+  top: calc(50% - 3px);
+  height: 6px;
+}
+/* The focus ring hugs the visible bar, not its taller touch area. */
+.ds-skin .ds-pip:focus-visible {
+  outline: none;
+}
+.ds-skin .ds-pip:focus-visible::before {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 3px;
+}
+@media (pointer: coarse) {
+  .ds-skin .ds-pip {
+    height: 1.75rem;
+  }
+}
+/* Forced colours (Windows high contrast): keep the three states apart with system colours. */
+@media (forced-colors: active) {
+  .ds-skin .ds-pip {
+    forced-color-adjust: none;
+  }
+  .ds-skin .ds-pip::before {
+    background: GrayText;
+  }
+  .ds-skin .ds-pip[data-done='true']::before {
+    background: Highlight;
+  }
+  .ds-skin .ds-pip[aria-current='true']::before {
+    background: CanvasText;
+  }
+}
+/* A short landscape phone has no height to spare: the run bar scrolls away with the page instead of staying pinned. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .ds-skin .ds-runbar {
+    position: static;
+  }
+}
+
+/* The question card */
+.ds-skin .ds-qmain {
+  padding: 1.25rem;
+}
+@media (min-width: 640px) {
+  .ds-skin .ds-qmain {
+    padding: 1.5rem 1.75rem 1.75rem;
+  }
+}
+.ds-skin .ds-qmeta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.ds-skin .ds-qmeta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+/* "Full review": a quiet pill link; icon only on phones (its label is still announced). The negative margins keep the
+   chips' row height, so a 32px target does not make the row taller. */
+.ds-skin .ds-reviewlink {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+  margin: -0.2rem -0.5rem -0.2rem 0;
+  padding: 0 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ds-indigo-ink);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.18s ease;
+}
+.ds-skin .ds-reviewlink:hover {
+  background: var(--ds-indigo-soft);
+}
+.ds-skin .ds-reviewlink:focus-visible {
+  outline: 2px solid var(--ds-indigo);
+  outline-offset: 1px;
+}
+.ds-skin .ds-qmain .ds-question {
+  text-wrap: pretty;
+}
+
+/* The answer card: the text box is a filled "well", the same tone as the code space under it (not a white box on a
+   white card), and the kind of question is a quiet caption, not a third chip. */
+.ds-skin .ds-answer .ds-field {
+  background: var(--bs-code-bg);
+}
+.ds-skin .ds-answer .ds-field:focus {
+  background: var(--ds-surface);
+}
+.ds-skin .ds-kind {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ds-ink-3);
+}
+
+/* The side column (desktop): hint and tools, held in view under the run bar while the question column scrolls. */
+@media (min-width: 1024px) {
+  .ds-skin .ds-rail {
+    position: sticky;
+    top: calc(var(--chrome-top, 60px) + 6.5rem);
+  }
+}
+
+/* Dock: previous, skip, save & next. The wrapper only places the capsule (it lets clicks through), the capsule is the bar. */
+.ds-skin .ds-dock {
+  position: fixed;
+  right: 0;
+  bottom: max(0.75rem, calc(var(--safe-bottom) - 0.25rem));
+  left: 0;
+  z-index: 40;
+  padding: 0 1rem;
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.26s var(--ease-ios, ease);
+  animation: ds-dock-in 0.5s var(--ease-ios, ease) backwards;
+}
+@keyframes ds-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.ds-skin .ds-dock-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.ds-skin .ds-dock-bar {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 6px;
+  border: 1px solid var(--ds-line);
+  border-radius: 999px;
+  background: var(--ds-bar);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 12px 32px -12px rgba(16, 24, 40, 0.3),
+    0 1px 3px rgba(16, 24, 40, 0.06);
+  pointer-events: auto;
+}
+.dark .ds-skin .ds-dock-bar {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 12px 32px -12px rgba(0, 0, 0, 0.6);
+}
+.ds-skin .ds-dock-bar .ds-btn {
+  min-height: 3rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+}
+.ds-skin .ds-dock-prev {
+  width: 3rem;
+  padding: 0;
+}
+.ds-skin .ds-dock-skip {
+  padding: 0 1rem;
+}
+.ds-skin .ds-dock-end {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+.ds-skin .ds-dock-next {
+  flex: 1 1 auto;
+  padding: 0 1.25rem;
+}
+@media (min-width: 640px) {
+  .ds-skin .ds-dock {
+    padding: 0 2rem;
+  }
+  /* A compact capsule centred under the question column, not a bar across the page. */
+  .ds-skin .ds-dock-bar {
+    justify-self: center;
+    width: min(100%, 30rem);
+  }
+  .ds-skin .ds-dock-prev {
+    width: auto;
+    padding: 0 1.1rem 0 0.9rem;
+  }
+  .ds-skin .ds-dock-end {
+    flex: 0 0 auto;
+  }
+  .ds-skin .ds-dock-next {
+    flex: 0 0 auto;
+    min-width: 10.5rem;
+  }
+}
+@media (min-width: 768px) {
+  .ds-skin .ds-dock {
+    bottom: 1.25rem;
+  }
+  /* The desktop rail takes the left 60px of the page (body padding): centre on what is left, like the header does. */
+  html.has-sidebar-rail .ds-skin .ds-dock,
+  body.has-sidebar-rail .ds-skin .ds-dock {
+    left: calc(60px + var(--safe-left));
+  }
+  html.has-sidebar-expanded .ds-skin .ds-dock,
+  body.has-sidebar-expanded .ds-skin .ds-dock {
+    left: calc(var(--sidebar-expanded-w) + var(--safe-left));
+  }
+}
+@media (min-width: 1024px) {
+  /* The same two columns as the screen's grid, so the capsule is centred under the question column. */
+  .ds-skin .ds-dock-inner {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    column-gap: 1.25rem;
+  }
+}
+/* While the on-screen keyboard is up (MobileTabBar sets html.keyboard-open) the dock steps aside, as the tab bar does:
+   it would ride on top of the keyboard, over the text box. */
+@media (max-width: 767px) {
+  html.keyboard-open .ds-skin .ds-dock {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  html.keyboard-open .ds-skin .ds-dock-bar {
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-skin .ds-dock {
+    animation: none;
+  }
+}
+
+/* ── Topic picker chips ───────────────────────────────────────────────── */
+.ds-skin .ds-chip-btn {
+  min-height: 2rem;
+  padding: 0 0.8rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--ds-line-strong);
+  background: transparent;
+  color: var(--ds-ink-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.12s ease;
+}
+.ds-skin .ds-chip-btn:hover {
+  background: var(--color-fill);
+  color: var(--ds-ink);
+}
+.ds-skin .ds-chip-btn:active {
+  transform: scale(0.97);
+}
+.ds-skin .ds-chip-add {
+  background: transparent;
+  border: 1px dashed var(--ds-line-strong);
+  color: var(--ds-ink-3);
+}
+@media (pointer: coarse) {
+  .ds-skin .ds-chip-btn,
+  .ds-skin .ds-chip-x {
+    min-height: 2.35rem;
+  }
+}
+.ds-skin .ds-chip-btn:focus-visible,
+.ds-skin .ds-chip-x:focus-visible {
+  outline: 2px solid var(--ds-indigo-ink, currentColor);
+  outline-offset: 2px;
+}
+.ds-skin .ds-chip-on,
+.ds-skin .ds-chip-on:hover {
+  border-color: transparent;
+  background: var(--color-fill-strong);
+  color: var(--ds-ink);
+}
+.ds-skin .ds-chip-custom {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: 0;
+}
+.ds-skin .ds-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  width: 1.9rem;
+  border: 0;
+  border-radius: 0 999px 999px 0;
+  background: var(--color-fill);
+  color: var(--ds-ink-3);
+  cursor: pointer;
+}
+.ds-skin .ds-chip-on + .ds-chip-x {
+  background: var(--ds-indigo-soft);
+  color: var(--ds-indigo-ink);
+}
+.ds-skin .ds-chip-x:hover {
+  color: var(--ds-rose-ink, currentColor);
+}
+
+/* ── Loader: shown while a session is picked or opened ───────────────────────────────────────────────────────── */
+.ds-skin .ds-loader {
+  position: relative;
+  width: 4.5rem;
+  height: 4.5rem;
+  display: grid;
+  place-items: center;
+}
+.ds-skin .ds-loader::before {
+  content: '';
+  position: absolute;
+  inset: -0.75rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ds-indigo) 30%, transparent), transparent 68%);
+  animation: ds-loader-glow 2.4s ease-in-out infinite;
+}
+.ds-skin .ds-loader-track,
+.ds-skin .ds-loader-arc,
+.ds-skin .ds-loader-arc-inner {
+  position: absolute;
+  border-radius: 50%;
+}
+.ds-skin .ds-loader-track {
+  inset: 0;
+  border: 2px solid color-mix(in srgb, var(--ds-indigo) 14%, transparent);
+}
+/* A conic arc that fades to nothing at its tail, cut into a ring with a mask. */
+.ds-skin .ds-loader-arc {
+  inset: 0;
+  background: conic-gradient(from 0deg, transparent 0 8%, color-mix(in srgb, var(--ds-indigo) 25%, transparent) 30%, var(--ds-indigo) 92%, transparent 92%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: ds-loader-spin 1.3s cubic-bezier(0.55, 0.15, 0.4, 0.85) infinite;
+}
+.ds-skin .ds-loader-arc-inner {
+  inset: 0.7rem;
+  background: conic-gradient(from 180deg, transparent 0 55%, color-mix(in srgb, var(--ds-indigo) 55%, transparent) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+  animation: ds-loader-spin 2.1s linear infinite reverse;
+}
+.ds-skin .ds-loader-core {
+  position: relative;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--ds-indigo);
+  box-shadow: 0 0 0.875rem color-mix(in srgb, var(--ds-indigo) 70%, transparent);
+  animation: ds-loader-breathe 1.8s ease-in-out infinite;
+}
+.ds-skin .ds-loader-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  background: linear-gradient(100deg, var(--ds-ink-2) 35%, var(--ds-ink, var(--ds-ink-2)) 50%, var(--ds-ink-2) 65%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ds-loader-shimmer 2.4s linear infinite;
+}
+@keyframes ds-loader-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes ds-loader-breathe {
+  0%, 100% { transform: scale(0.75); opacity: 0.7; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+@keyframes ds-loader-glow {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+@keyframes ds-loader-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-skin .ds-loader::before,
+  .ds-skin .ds-loader-arc-inner,
+  .ds-skin .ds-loader-text { animation: none; }
+  .ds-skin .ds-loader-text { color: var(--ds-ink-2); background: none; }
+  .ds-skin .ds-loader-arc { animation-duration: 3s; }
+}

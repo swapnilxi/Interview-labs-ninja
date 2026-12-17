@@ -7,9 +7,11 @@
  * every view built from it.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { openLoginModal } from '@/components/auth/LoginModal';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import Icon from '@/components/ui/AppIcon';
 import { isLoggedIn } from '@/lib/auth/tokenStore';
 import { careerService } from '@/lib/services/careerService';
@@ -23,6 +25,8 @@ import ProfileSelector from '../profile/ProfileSelector';
 import ProfileEditorModal from '../profile/ProfileEditorModal';
 import { openProfileEditor } from '../profile/profileEditorStore';
 import { getActiveProfile } from '../shared/activeProfileStore';
+import { useDesignerParam } from '../shared/screenParams';
+import { useUrlState } from '@/lib/navigation/urlState';
 import TemplateDesigner from '../templates-designer/TemplateDesigner';
 import { TemplatePickerCard, TemplatePreviewThumb } from '../templates-designer/TemplatePreviewThumb';
 import GapAnalysisResult from '../job-match/GapAnalysisResult';
@@ -30,8 +34,17 @@ import JobMatchPanel from '../job-match/JobMatchPanel';
 import AnalyzerPanel from '../resume/AnalyzerPanel';
 import CoverLetterPanel from '../cover-letter/CoverLetterPanel';
 import { LIST as RESUME_TEMPLATES } from '../resume/templates';
+import CareerStudioIndex from './CareerStudioIndex';
+import JobFinderPanel from '../job-finder/JobFinderPanel';
+import TrackerPanel from '../tracker/TrackerPanel';
 
-type Tab = 'profiles' | 'analyzer' | 'generate' | 'match' | 'coverletters' | 'resumes' | 'portfolios' | 'templates';
+const LatexCvGenerator = dynamic(() => import('../resume/latex/LatexCvGenerator'), {
+  loading: () => <p className="text-sm text-muted-foreground">Loading CV editor…</p>,
+});
+
+const TAB_IDS = ['overview', 'jobfinder', 'tracker', 'profiles', 'analyzer', 'generate', 'match', 'coverletters', 'resumes', 'latex', 'portfolios', 'templates'] as const;
+type Tab = (typeof TAB_IDS)[number];
+const isTab = (v: string | null): v is Tab => !!v && (TAB_IDS as readonly string[]).includes(v);
 type Toast = { message: string; type: 'success' | 'error' } | null;
 
 function fmt(v?: string) {
@@ -42,27 +55,32 @@ function fmt(v?: string) {
 
 export default function CareerStudioTabs() {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>('resumes');
+  const { get, update } = useUrlState();
+  // The tab is the URL's ?tab= (Back/Forward, a refresh and a shared link keep it); a missing or unknown value is the Overview index.
+  const tabParam = get('tab');
+  const tab: Tab = isTab(tabParam) ? tabParam : 'overview';
+  // Sub-screens (?letter=, ?design=, ?profile= with its &pane=) belong to the tab they were opened on, so a tab change drops them.
+  const goToTab = (next: Tab) => {
+    if (next !== tab) {
+      if (next === 'overview') {
+        update({ tab: null, letter: null, design: null, profile: null, pane: null });
+      } else {
+        update({ tab: next, letter: null, design: null, profile: null, pane: null });
+      }
+    }
+  };
   const [authed, setAuthed] = useState(true);
   const [profiles, setProfiles] = useState<Resume[]>([]);
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
   const [creator, setCreator] = useState<{ kind: ViewKind; template?: string } | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importInitialSource, setImportInitialSource] = useState<'resume' | 'json' | 'text'>('resume');
 
   const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
-  }, []);
-
-  useEffect(() => {
-    if (!isLoggedIn()) {
-      setAuthed(false);
-      return;
-    }
-    const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
-    if (q && ['profiles', 'analyzer', 'generate', 'match', 'coverletters', 'resumes', 'portfolios', 'templates'].includes(q)) setTab(q as Tab);
-    void loadProfiles();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadProfiles = useCallback(async () => {
@@ -74,6 +92,29 @@ export default function CareerStudioTabs() {
       setProfilesLoaded(true);
     }
   }, [showToast]);
+
+  useEffect(() => {
+    if (!isLoggedIn()) {
+      setAuthed(false);
+      return;
+    }
+    void loadProfiles();
+  }, [loadProfiles]);
+
+  // An unknown ?tab= shows Resumes; drop it so the address matches what is on screen (replace: no history entry).
+  useEffect(() => {
+    if (tabParam !== null && !isTab(tabParam)) update({ tab: null }, 'replace');
+  }, [tabParam, update]);
+
+  // The tab row scrolls sideways on a phone: keep the open tab in view (after a reload or a deep link it can start off-screen).
+  const tabbarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = tabbarRef.current;
+    const active = bar?.querySelector<HTMLElement>('.cs-tab-active');
+    if (!bar || !active) return;
+    const offset = active.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft;
+    bar.scrollTo({ left: Math.max(0, offset - (bar.clientWidth - active.offsetWidth) / 2) });
+  }, [tab, authed]);
 
   const createProfile = async () => {
     try {
@@ -87,7 +128,7 @@ export default function CareerStudioTabs() {
   const startCreateView = (kind: ViewKind, template?: string) => {
     if (profiles.length === 0) {
       showToast('Create a data profile first', 'error');
-      setTab('profiles');
+      goToTab('profiles');
       return;
     }
     setCreator({ kind, template });
@@ -99,18 +140,22 @@ export default function CareerStudioTabs() {
         <Icon name="LockClosedIcon" size={32} variant="outline" className="text-muted-foreground mx-auto mb-3" />
         <h3 className="font-heading text-lg font-semibold text-foreground mb-1">Log in to use Career Studio</h3>
         <p className="text-sm text-muted-foreground mb-5">Your profiles, resumes, and portfolios are saved to your account.</p>
-        <Link href="/login" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90"><Icon name="UserCircleIcon" size={16} /> Log in</Link>
+        <button type="button" onClick={() => openLoginModal()} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90"><Icon name="UserCircleIcon" size={16} /> Log in</button>
       </div>
     );
   }
 
   const TABS: { id: Tab; label: string; icon: string }[] = [
+    { id: 'overview', label: 'All Services', icon: 'Squares2X2Icon' },
+    { id: 'jobfinder', label: 'Job Finder', icon: 'MagnifyingGlassIcon' },
+    { id: 'tracker', label: 'Tracker', icon: 'ViewColumnsIcon' },
     { id: 'profiles', label: 'Profiles', icon: 'IdentificationIcon' },
-    { id: 'analyzer', label: 'Analyzer', icon: 'MagnifyingGlassCircleIcon' },
-    { id: 'generate', label: 'Generate', icon: 'SparklesIcon' },
-    { id: 'match', label: 'Job Matcher', icon: 'ScaleIcon' },
-    { id: 'coverletters', label: 'Cover Letters', icon: 'EnvelopeIcon' },
     { id: 'resumes', label: 'Resumes', icon: 'DocumentTextIcon' },
+    { id: 'latex', label: 'LaTeX to CV', icon: 'CodeBracketIcon' },
+    { id: 'coverletters', label: 'Cover Letters', icon: 'EnvelopeIcon' },
+    { id: 'analyzer', label: 'Analyzer', icon: 'MagnifyingGlassCircleIcon' },
+    { id: 'match', label: 'Job Matcher', icon: 'ScaleIcon' },
+    { id: 'generate', label: 'Generate', icon: 'SparklesIcon' },
     { id: 'portfolios', label: 'Portfolios', icon: 'GlobeAltIcon' },
     { id: 'templates', label: 'Template Designer', icon: 'SwatchIcon' },
   ];
@@ -118,23 +163,94 @@ export default function CareerStudioTabs() {
   return (
     <div className="relative">
       {toast && (
-        <div className={`fixed top-20 right-6 z-[300] px-4 py-2.5 rounded-lg text-sm font-medium shadow-lg animate-fade-in ${toast.type === 'success' ? 'bg-success/10 text-success border border-success/30' : 'bg-error/10 text-error border border-error/30'}`}>{toast.message}</div>
+        <div
+          role="status"
+          data-tone={toast.type}
+          className="todo-toast fixed left-1/2 top-[calc(var(--chrome-top)+0.75rem)] z-[300] w-max -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0"
+        >
+          <Icon
+            name={toast.type === 'success' ? 'CheckCircleIcon' : 'ExclamationCircleIcon'}
+            size={18}
+            className={`mt-px shrink-0 ${toast.type === 'success' ? 'text-success' : 'text-error'}`}
+          />
+          <span className="font-medium">{toast.message}</span>
+        </div>
       )}
 
-      <div className="cs-tabbar">
+      <div ref={tabbarRef} className="cs-tabbar">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={`cs-tab ${tab === t.id ? 'cs-tab-active' : ''}`}>
+          <button key={t.id} onClick={() => goToTab(t.id)} className={`cs-tab ${tab === t.id ? 'cs-tab-active' : ''}`}>
             <Icon name={t.icon as any} size={16} /> {t.label}
           </button>
         ))}
       </div>
 
-      {tab === 'profiles' && <ProfilesTab profiles={profiles} loaded={profilesLoaded} onCreate={createProfile} onChanged={loadProfiles} showToast={showToast} />}
-      {tab === 'analyzer' && <AnalyzerPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => setTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
-      {tab === 'generate' && <GenerateTab profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => setTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
-      {tab === 'match' && <JobMatchPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => setTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
-      {tab === 'coverletters' && <CoverLetterPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => setTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
-      {tab === 'resumes' && <ViewsTab kind="resume" profiles={profiles} onProfilesChanged={loadProfiles} showToast={showToast} />}
+      {tab !== 'overview' && (
+        <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-2 text-xs text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => goToTab('overview')}
+            className="inline-flex items-center gap-1 font-medium hover:text-foreground transition-colors"
+          >
+            <Icon name="ArrowLeftIcon" size={13} />
+            All Services
+          </button>
+          <span className="text-muted-foreground/40">/</span>
+          <span className="font-semibold text-foreground">
+            {TABS.find((t) => t.id === tab)?.label || tab}
+          </span>
+        </nav>
+      )}
+
+      {tab === 'overview' && (
+        <CareerStudioIndex
+          profiles={profiles}
+          loaded={profilesLoaded}
+          onSelectTab={goToTab}
+          onOpenWizard={() => setWizardOpen(true)}
+          onOpenImport={() => {
+            setImportInitialSource('resume');
+            setImportOpen(true);
+          }}
+        />
+      )}
+      {tab === 'jobfinder' && (
+        <JobFinderPanel
+          profiles={profiles}
+          loaded={profilesLoaded}
+          onGoToProfiles={() => goToTab('profiles')}
+          onSelectTab={goToTab}
+          showToast={showToast}
+        />
+      )}
+      {tab === 'tracker' && <TrackerPanel showToast={showToast} onGoToJobs={() => goToTab('jobfinder')} />}
+      {tab === 'profiles' && (
+        <ProfilesTab
+          profiles={profiles}
+          loaded={profilesLoaded}
+          onCreate={createProfile}
+          onChanged={loadProfiles}
+          onOpenWizard={() => setWizardOpen(true)}
+          onOpenImport={(src) => {
+            setImportInitialSource(src || 'resume');
+            setImportOpen(true);
+          }}
+          showToast={showToast}
+        />
+      )}
+      {tab === 'analyzer' && <AnalyzerPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => goToTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
+      {tab === 'generate' && <GenerateTab profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => goToTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
+      {tab === 'match' && <JobMatchPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => goToTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
+      {tab === 'coverletters' && <CoverLetterPanel profiles={profiles} loaded={profilesLoaded} onGoToProfiles={() => goToTab('profiles')} onProfilesChanged={loadProfiles} showToast={showToast} />}
+      {tab === 'resumes' && (
+        <>
+          <button type="button" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold text-foreground focus-ring hover:bg-muted" onClick={() => goToTab('latex')}>
+            <Icon name="CodeBracketIcon" size={16} /> LaTeX to CV
+          </button>
+          <ViewsTab kind="resume" profiles={profiles} onProfilesChanged={loadProfiles} showToast={showToast} />
+        </>
+      )}
+      {tab === 'latex' && <LatexCvGenerator profiles={profiles} showToast={showToast} onProfilesChanged={loadProfiles} />}
       {tab === 'portfolios' && <ViewsTab kind="portfolio" profiles={profiles} onProfilesChanged={loadProfiles} showToast={showToast} />}
       {tab === 'templates' && <TemplatesTab profiles={profiles} onUse={startCreateView} showToast={showToast} />}
 
@@ -149,15 +265,53 @@ export default function CareerStudioTabs() {
         />
       )}
 
+      <ProfileImportDialog
+        open={importOpen}
+        initialSource={importInitialSource}
+        onClose={() => setImportOpen(false)}
+        onImported={(created) => {
+          void loadProfiles();
+          if (created?.id) openProfileEditor(created.id);
+          else showToast('Profile imported');
+        }}
+      />
+      <CreateProfileWizard
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        showToast={showToast}
+        onCreated={(p) => {
+          void loadProfiles();
+          openProfileEditor(p.id);
+        }}
+        onOpenImport={(src) => {
+          setWizardOpen(false);
+          setImportInitialSource(src);
+          setImportOpen(true);
+        }}
+      />
+
       <ProfileEditorModal onClosed={loadProfiles} />
     </div>
   );
 }
 
-function ProfilesTab({ profiles, loaded, onCreate, onChanged, showToast }: { profiles: Resume[]; loaded: boolean; onCreate: () => void; onChanged: () => void; showToast: (m: string, t?: 'success' | 'error') => void }) {
-  const [importOpen, setImportOpen] = useState(false);
-  const [importInitialSource, setImportInitialSource] = useState<'resume' | 'json' | 'text'>('resume');
-  const [wizardOpen, setWizardOpen] = useState(false);
+function ProfilesTab({
+  profiles,
+  loaded,
+  onCreate,
+  onChanged,
+  onOpenWizard,
+  onOpenImport,
+  showToast,
+}: {
+  profiles: Resume[];
+  loaded: boolean;
+  onCreate: () => void;
+  onChanged: () => void;
+  onOpenWizard: () => void;
+  onOpenImport: (src?: 'resume' | 'json' | 'text') => void;
+  showToast: (m: string, t?: 'success' | 'error') => void;
+}) {
   const [rename, setRename] = useState<{ id: string; value: string } | null>(null);
   const del = async (id: string, title: string) => {
     if (!window.confirm(`Delete profile "${title}"? Views using it will need a new profile.`)) return;
@@ -189,7 +343,7 @@ function ProfilesTab({ profiles, loaded, onCreate, onChanged, showToast }: { pro
           <p className="text-xs text-muted-foreground mt-0.5">Fill your details once here, then reuse across resumes &amp; portfolios.</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setWizardOpen(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold shadow-sm hover:bg-primary/90 hover:shadow-glow transition-smooth"><Icon name="PlusIcon" size={14} /> Create New Profile</button>
+          <button onClick={onOpenWizard} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold shadow-sm hover:bg-primary/90 hover:shadow-glow transition-smooth"><Icon name="PlusIcon" size={14} /> Create New Profile</button>
         </div>
       </div>
       {!loaded ? (
@@ -199,7 +353,7 @@ function ProfilesTab({ profiles, loaded, onCreate, onChanged, showToast }: { pro
           <div className="cs-empty-badge"><Icon name="IdentificationIcon" size={28} className="text-primary" /></div>
           <p className="text-sm text-muted-foreground max-w-md mx-auto mb-5 leading-relaxed">A profile holds your reusable career data — personal info, experience, projects, skills. Create one, then spin up as many resumes/portfolios as you like, each with a different template.</p>
           <div className="flex items-center justify-center gap-2">
-            <button onClick={() => setWizardOpen(true)} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold shadow-sm hover:bg-primary/90 hover:shadow-glow transition-smooth"><Icon name="PlusIcon" size={16} /> Create your first profile</button>
+            <button onClick={onOpenWizard} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold shadow-sm hover:bg-primary/90 hover:shadow-glow transition-smooth"><Icon name="PlusIcon" size={16} /> Create your first profile</button>
           </div>
         </div>
       ) : (
@@ -247,31 +401,6 @@ function ProfilesTab({ profiles, loaded, onCreate, onChanged, showToast }: { pro
           ))}
         </div>
       )}
-
-      <ProfileImportDialog
-        open={importOpen}
-        initialSource={importInitialSource}
-        onClose={() => setImportOpen(false)}
-        onImported={(created) => {
-          onChanged();
-          if (created?.id) openProfileEditor(created.id);
-          else showToast('Profile imported');
-        }}
-      />
-      <CreateProfileWizard
-        open={wizardOpen}
-        onClose={() => setWizardOpen(false)}
-        showToast={showToast}
-        onCreated={(p) => {
-          onChanged();
-          openProfileEditor(p.id);
-        }}
-        onOpenImport={(src) => {
-          setWizardOpen(false);
-          setImportInitialSource(src);
-          setImportOpen(true);
-        }}
-      />
     </div>
   );
 }
@@ -501,8 +630,11 @@ function ViewsTab({ kind, profiles, onProfilesChanged, showToast }: { kind: View
   const label = kind === 'portfolio' ? 'Portfolio' : 'Resume';
   const fallbackTemplates = (kind === 'portfolio' ? PORTFOLIO_STYLE_TEMPLATES : RESUME_TEMPLATES).map((t) => ({ id: t.id, name: t.name }));
   const [loadedTemplates, setLoadedTemplates] = useState<CareerTemplate[]>([]);
+  const [templatesReady, setTemplatesReady] = useState(false);
   const templates: Array<{ id: string; name: string; spec?: any }> = loadedTemplates.length ? loadedTemplates : fallbackTemplates;
-  const [designerTemplate, setDesignerTemplate] = useState<CareerTemplate | null>(null);
+  // The Template Designer is a screen of its own: ?design=<templateId> on this page.
+  const { designId, openDesigner, closeDesigner, dropDesigner } = useDesignerParam();
+  const designerTemplate = designId ? loadedTemplates.find((t) => t.id === designId) ?? null : null;
   const [profileId, setProfileId] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [creatingTemplate, setCreatingTemplate] = useState<string | null>(null);
@@ -521,14 +653,19 @@ function ViewsTab({ kind, profiles, onProfilesChanged, showToast }: { kind: View
   useEffect(() => { void load(); }, [load]);
 
   const loadTemplates = useCallback(() => {
-    templatesService.list(kind).then(setLoadedTemplates).catch(() => setLoadedTemplates([]));
+    templatesService.list(kind).then(setLoadedTemplates).catch(() => setLoadedTemplates([])).finally(() => setTemplatesReady(true));
   }, [kind]);
 
   useEffect(() => { loadTemplates(); }, [loadTemplates]);
 
+  // ?design= naming a template this list does not have (deleted, the other kind, a typo) falls back to the list.
+  useEffect(() => {
+    if (designId && templatesReady && !designerTemplate) dropDesigner();
+  }, [designId, templatesReady, designerTemplate, dropDesigner]);
+
   const onTemplateSaved = (saved: CareerTemplate) => {
     setLoadedTemplates((ts) => (ts.some((x) => x.id === saved.id) ? ts.map((x) => (x.id === saved.id ? saved : x)) : [...ts, saved]));
-    setDesignerTemplate(null);
+    closeDesigner();
     showToast('Template saved');
   };
 
@@ -580,7 +717,11 @@ function ViewsTab({ kind, profiles, onProfilesChanged, showToast }: { kind: View
     <div>
       <div className="mb-5">
         <h2 className="font-heading text-lg font-semibold text-foreground">{label}s</h2>
-        <p className="text-xs text-muted-foreground mt-0.5">Each {label.toLowerCase()} reuses a data profile with a template of your choice.</p>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          {kind === 'portfolio'
+            ? 'Build a professional website from your profile. Choose Modern3D for a live Three.js portfolio, then customize and publish it.'
+            : 'Each resume reuses a data profile with a template of your choice.'}
+        </p>
       </div>
 
       {!loaded ? (
@@ -658,14 +799,14 @@ function ViewsTab({ kind, profiles, onProfilesChanged, showToast }: { kind: View
                 busy={creatingTemplate === t.id}
                 disabled={!!creatingTemplate && creatingTemplate !== t.id}
                 onClick={() => quickCreate(t.id)}
-                onEdit={loadedTemplates.length > 0 ? () => setDesignerTemplate(t as CareerTemplate) : undefined}
+                onEdit={loadedTemplates.length > 0 ? () => openDesigner(t.id) : undefined}
               />
             ))}
           </div>
         </div>
       )}
       {designerTemplate && (
-        <TemplateDesigner kind={kind} template={designerTemplate} profiles={profiles} initialProfileId={profileId} onClose={() => setDesignerTemplate(null)} onSaved={onTemplateSaved} />
+        <TemplateDesigner kind={kind} template={designerTemplate} profiles={profiles} initialProfileId={profileId} onClose={closeDesigner} onSaved={onTemplateSaved} />
       )}
     </div>
   );
@@ -700,7 +841,14 @@ function TemplateCard({ tpl, onUse, onEdit, onDuplicate, onDelete }: {
 function TemplatesTab({ profiles, onUse, showToast }: { profiles: Resume[]; onUse: (kind: ViewKind, template: string) => void; showToast: (m: string, t?: 'success' | 'error') => void }) {
   const [templates, setTemplates] = useState<CareerTemplate[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [designer, setDesigner] = useState<{ kind: ViewKind; template: CareerTemplate | null } | null>(null);
+  // The Template Designer is a screen of its own: ?design=<templateId>, or ?design=new-resume / new-portfolio.
+  const { designId, openDesigner, closeDesigner, dropDesigner } = useDesignerParam();
+  const designer = useMemo((): { kind: ViewKind; template: CareerTemplate | null } | null => {
+    if (!designId) return null;
+    if (designId === 'new-resume' || designId === 'new-portfolio') return { kind: designId === 'new-resume' ? 'resume' : 'portfolio', template: null };
+    const found = templates.find((x) => x.id === designId);
+    return found ? { kind: found.kind, template: found } : null;
+  }, [designId, templates]);
 
   const load = useCallback(async () => {
     try {
@@ -715,6 +863,11 @@ function TemplatesTab({ profiles, onUse, showToast }: { profiles: Resume[]; onUs
   useEffect(() => {
     void load();
   }, [load]);
+
+  // ?design= naming a template that does not exist (deleted, a typo) falls back to the list.
+  useEffect(() => {
+    if (designId && loaded && !designer) dropDesigner();
+  }, [designId, loaded, designer, dropDesigner]);
 
   const del = async (t: CareerTemplate) => {
     if (!window.confirm(`Delete template "${t.name}"? Views already using it keep their current look until re-rendered.`)) return;
@@ -739,7 +892,7 @@ function TemplatesTab({ profiles, onUse, showToast }: { profiles: Resume[]; onUs
 
   const onSaved = (saved: CareerTemplate) => {
     setTemplates((ts) => (ts.some((x) => x.id === saved.id) ? ts.map((x) => (x.id === saved.id ? saved : x)) : [...ts, saved]));
-    setDesigner(null);
+    closeDesigner();
     showToast('Template saved');
   };
 
@@ -752,14 +905,14 @@ function TemplatesTab({ profiles, onUse, showToast }: { profiles: Resume[]; onUs
             <Icon name={kind === 'portfolio' ? 'GlobeAltIcon' : 'DocumentTextIcon'} size={16} className="text-muted-foreground" /> {title}
             <span className="text-xs font-normal text-muted-foreground">({items.length})</span>
           </h3>
-          <button onClick={() => setDesigner({ kind, template: null })} className="px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold shadow-sm hover:bg-primary/90 hover:shadow-glow transition-smooth inline-flex items-center gap-1.5"><Icon name="PlusIcon" size={14} /> New {kind}</button>
+          <button onClick={() => openDesigner(`new-${kind}`)} className="px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold shadow-sm hover:bg-primary/90 hover:shadow-glow transition-smooth inline-flex items-center gap-1.5"><Icon name="PlusIcon" size={14} /> New {kind}</button>
         </div>
         {items.length === 0 ? (
           <p className="text-xs text-muted-foreground py-4">No {kind} templates yet. Click “New {kind}” to design one.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {items.map((t) => (
-              <TemplateCard key={t.id} tpl={t} onUse={() => onUse(kind, t.id)} onEdit={() => setDesigner({ kind, template: t })} onDuplicate={() => duplicate(t)} onDelete={() => del(t)} />
+              <TemplateCard key={t.id} tpl={t} onUse={() => onUse(kind, t.id)} onEdit={() => openDesigner(t.id)} onDuplicate={() => duplicate(t)} onDelete={() => del(t)} />
             ))}
           </div>
         )}
@@ -781,7 +934,7 @@ function TemplatesTab({ profiles, onUse, showToast }: { profiles: Resume[]; onUs
           <Section kind="portfolio" title="Portfolio templates" />
         </>
       )}
-      {designer && <TemplateDesigner kind={designer.kind} template={designer.template} profiles={profiles} onClose={() => setDesigner(null)} onSaved={onSaved} />}
+      {designer && <TemplateDesigner kind={designer.kind} template={designer.template} profiles={profiles} onClose={closeDesigner} onSaved={onSaved} />}
     </div>
   );
 }

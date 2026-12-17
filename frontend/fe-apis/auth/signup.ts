@@ -11,6 +11,7 @@ import {
   createUser,
   hashPassword,
   createAccessToken,
+  publicUser,
 } from '../_shared/db';
 
 export async function handleSignup(req: NextRequest): Promise<NextResponse> {
@@ -18,11 +19,17 @@ export async function handleSignup(req: NextRequest): Promise<NextResponse> {
     const body = await req.json();
     const { email, password, display_name } = body || {};
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
       return NextResponse.json(
         { detail: 'Email and password are required' },
         { status: 400 }
       );
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      return NextResponse.json({ detail: 'Invalid email address' }, { status: 422 });
+    }
+    if (password.length < 8 || Buffer.byteLength(password) > 72) {
+      return NextResponse.json({ detail: 'Use at least 8 characters and at most 72 bytes for your password.' }, { status: 422 });
     }
 
     const existing = findUserByEmail(email);
@@ -34,7 +41,7 @@ export async function handleSignup(req: NextRequest): Promise<NextResponse> {
     }
 
     const pwdHash = hashPassword(password);
-    const user = createUser(email, pwdHash, display_name);
+    const user = createUser(email, pwdHash, typeof display_name === 'string' ? display_name : null);
 
     if (!user) {
       return NextResponse.json(
@@ -43,17 +50,12 @@ export async function handleSignup(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const token = createAccessToken(user.id, user.email);
+    const token = createAccessToken(user.id, user.email, user.session_version);
 
     return NextResponse.json({
       access_token: token,
       token_type: 'bearer',
-      user: {
-        id: user.id,
-        email: user.email,
-        display_name: user.display_name,
-        role: user.role,
-      },
+      user: publicUser(user),
     });
   } catch (err) {
     console.error('[fe-api/auth/signup] Unexpected error:', err);

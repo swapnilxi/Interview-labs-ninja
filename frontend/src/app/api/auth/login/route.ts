@@ -1,6 +1,4 @@
-import { type NextRequest } from 'next/server';
 import { handleLogin } from 'fe-apis/auth';
+import { withNeonRead, withTursoAccountSnapshot } from '@/lib/server/neonSync';
 
-export async function POST(req: NextRequest) {
-  return handleLogin(req);
-}
+export const POST = withTursoAccountSnapshot(handleLogin, withNeonRead(handleLogin));

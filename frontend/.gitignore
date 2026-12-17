@@ -1,6 +1,7 @@
 # Node modules
 node_modules/
 package-lock.json
+!/src/modules/framecraft/package-lock.json
 
 # Next.js build output
 .next/
@@ -35,6 +36,10 @@ jest-test-results.json
 
 # Optional: if using TurboRepo or monorepo
 turbo/
+
 # Environment variables
 .env
 .env.*
+
+# pdf.js CMaps copied in by `npm run pdfjs:assets` (postinstall)
+public/pdfjs/

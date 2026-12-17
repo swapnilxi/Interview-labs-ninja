@@ -1,10 +1,13 @@
 'use client';
 
+import { openLoginModal } from '@/components/auth/LoginModal';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import { paretoService, Top20Response, TopTask, ParetoTable } from '@/lib/services/paretoService';
 import { useAuth } from '@/contexts/AuthContext';
+import { toast } from '@/lib/ui/toast';
+import { confirmParetoRun } from '../shared/confirmPareto';
 
 const TAB_LABELS: Record<'smart' | 'quick' | 'plan', string> = {
   smart: 'Smart',
@@ -23,19 +26,30 @@ interface ParetoSidebarProps {
   model?: 'ollama' | 'gemini';
 }
 
+/**
+ * "Your 20%": an optional productivity tool at the top of the Copilot, not a dashboard. One quiet row (name, count,
+ * Re-analyze, fold); the list appears only when an analysis has produced one. Real scores only, from `/pareto/top20`.
+ */
 export default function ParetoSidebar({ model = 'gemini' }: ParetoSidebarProps) {
   const router = useRouter();
   const { isGuest } = useAuth();
   const [data, setData] = useState<Top20Response | null>(null);
   const [loading, setLoading] = useState(false);
+  // The list could not be loaded (as opposed to loading, or loaded and empty).
+  const [loadFailed, setLoadFailed] = useState(false);
   const [expanded, setExpanded] = useState(true);
-  const [toast, setToast] = useState<string | null>(null);
 
   const fetchTop20 = async () => {
     setLoading(true);
-    const json = await paretoService.getTop20();
-    setData(json);
-    setLoading(false);
+    try {
+      setData(await paretoService.getTop20());
+      setLoadFailed(false);
+    } catch (err) {
+      console.error('Failed to fetch top 20', err);
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -44,23 +58,17 @@ export default function ParetoSidebar({ model = 'gemini' }: ParetoSidebarProps) 
     if (!isGuest) fetchTop20();
   }, [isGuest]);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
-  };
-
   const runAnalysis = async () => {
-    if (paretoService.hasAnalyzedToday('all')) {
-      if (!confirm('You already ran analysis today. Results may be similar. Continue?')) return;
-    }
+    if (loading) return;
+    if (!(await confirmParetoRun('all', 'all your tasks and projects', { onlyIfRepeat: true }))) return;
     setLoading(true);
     try {
       const result = await paretoService.analyze('all', model);
       paretoService.markAnalyzedToday('all');
       await fetchTop20();
-      showToast(`⭐ Found ${result.top20_count ?? 0} high-leverage task${result.top20_count === 1 ? '' : 's'} out of ${result.analyzed_count ?? 0} total`);
+      toast.success(`Found ${result.top20_count ?? 0} high-leverage task${result.top20_count === 1 ? '' : 's'} out of ${result.analyzed_count ?? 0} total.`);
     } catch (err) {
-      showToast(err instanceof Error ? `⚠️ ${err.message}` : '⚠️ Analysis failed.');
+      toast.error(err instanceof Error ? err.message : 'Analysis failed.');
     } finally {
       setLoading(false);
     }
@@ -68,111 +76,85 @@ export default function ParetoSidebar({ model = 'gemini' }: ParetoSidebarProps) 
 
   const handleFocus = (task: TopTask) => {
     const tab = task.table ? TABLE_TO_TAB[task.table] : 'smart';
-    router.push(`/todo?tab=${tab}`);
+    router.push(`/ai-todo?tab=${tab}`);
   };
 
   const totalTasks = data ? data.smart.length + data.quick.length + data.plan.length : 0;
+  const groups = (['smart', 'quick', 'plan'] as const).filter(key => data && data[key].length > 0);
 
   return (
-    <div className="border-b border-border bg-surface flex-shrink-0 flex flex-col max-h-[40%] transition-all relative">
-      {toast && (
-        <div className="absolute top-1 left-1/2 -translate-x-1/2 z-50 px-2.5 py-1 rounded-md bg-foreground text-background text-[9px] font-semibold shadow-lg whitespace-nowrap">
-          {toast}
-        </div>
-      )}
-      <div
-        className="px-3 py-2 flex items-center justify-between cursor-pointer hover:bg-muted/50 transition-smooth"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="text-amber-500 text-xs">⭐</span>
+    <div className="flex max-h-[40%] flex-shrink-0 flex-col">
+      <div className="flex items-center justify-between gap-2 px-4">
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          aria-controls="pareto-sidebar-body"
+          className="todo-focus -ml-1.5 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-2 text-left transition-colors hover:mix-bg-foreground/[0.05]"
+        >
+          <Icon name="StarIcon" size={13} variant="solid" className="text-warning" aria-hidden="true" />
           <span className="font-heading text-xs font-semibold text-foreground">Your 20%</span>
-          {totalTasks > 0 && (
-            <span className="ml-1 bg-amber-500/10 text-amber-600 text-[9px] font-bold px-1.5 py-0.5 rounded-full">
-              {totalTasks}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {!isGuest && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                runAnalysis();
-              }}
-              disabled={loading}
-              className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-smooth flex items-center gap-1 disabled:opacity-50"
-              title="Re-run AI 80/20 analysis across all tabs"
-            >
-              {loading ? '⏳' : '↺ Re-analyze'}
-            </button>
-          )}
-          <Icon name="ChevronDownIcon" size={12} className={`text-muted-foreground transition-transform ${expanded ? 'rotate-180' : ''}`} />
-        </div>
+          {totalTasks > 0 && <span className="text-xs font-medium tabular-nums text-muted-foreground">{totalTasks}</span>}
+          <Icon name="ChevronDownIcon" size={12} className={`text-muted-foreground transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        {!isGuest && totalTasks > 0 && (
+          <button
+            type="button"
+            onClick={runAnalysis}
+            disabled={loading}
+            className="todo-btn todo-btn-ghost -mr-1.5 px-2 py-1"
+            title="Re-run AI 80/20 analysis across all tabs"
+          >
+            <Icon name="ArrowPathIcon" size={12} className={loading ? 'motion-safe:animate-spin' : ''} />
+            {loading ? 'Analyzing' : 'Re-analyze'}
+          </button>
+        )}
       </div>
 
       {expanded && (
-        <div className="px-3 pb-3 overflow-y-auto scrollbar-clean">
+        <div id="pareto-sidebar-body" className="overflow-y-auto px-4 pb-3 scrollbar-clean">
           {isGuest ? (
-            <div className="py-3 text-center space-y-2">
-              <p className="text-[10px] text-muted-foreground italic">
-                Log in to unlock AI-powered 80/20 analysis of your tasks.
-              </p>
-              <a
-                href="/login"
-                className="inline-block text-[10px] font-bold px-3 py-1 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-smooth shadow-sm"
-              >
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              Log in to analyse your tasks
+              <button type="button" onClick={() => openLoginModal()} className="todo-focus rounded font-medium text-primary hover:underline">
                 Log in
-              </a>
-            </div>
-          ) : totalTasks === 0 && !loading ? (
-            <div className="py-3 text-center space-y-2">
-              <p className="text-[10px] text-muted-foreground italic">
-                Run 80/20 analysis to discover your highest-leverage tasks.
-              </p>
-              <button
-                onClick={runAnalysis}
-                disabled={loading}
-                className="text-[10px] font-bold px-3 py-1 rounded-lg bg-amber-500 text-white hover:bg-amber-600 transition-smooth shadow-sm"
-              >
-                ⚡ Run 80/20 AI Analysis
+              </button>
+            </p>
+          ) : loading && totalTasks === 0 ? (
+            <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="h-3 w-3 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" aria-hidden="true" />
+              Looking at your tasks…
+            </p>
+          ) : loadFailed && totalTasks === 0 ? (
+            <p role="alert" className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              Couldn’t load your 20%
+              <button type="button" onClick={fetchTop20} className="todo-focus rounded font-medium text-primary hover:underline">
+                Try again
+              </button>
+            </p>
+          ) : totalTasks === 0 ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="text-xs text-muted-foreground">No analysis yet</span>
+              <button type="button" onClick={runAnalysis} disabled={loading} className="todo-btn todo-btn-quiet">
+                <Icon name="BoltIcon" size={14} />
+                Run 80/20 analysis
               </button>
             </div>
           ) : (
-            <div className="space-y-2.5 mt-1">
-              {/* Smart Tasks */}
-              {data?.smart && data.smart.length > 0 && (
-                <div>
-                  <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider mb-1 px-1">{TAB_LABELS.smart}</div>
-                  <div className="space-y-1">
-                    {data.smart.map(t => (
-                      <TaskRow key={`smart-${t.id}`} task={t} onFocus={handleFocus} />
+            <div className="space-y-2">
+              {groups.map(key => (
+                <div key={key}>
+                  {/* The tab's name only matters when more than one tab has results */}
+                  {groups.length > 1 && (
+                    <div className="mb-0.5 text-[12px] font-medium text-muted-foreground">{TAB_LABELS[key]}</div>
+                  )}
+                  <div className="-mx-2 space-y-px">
+                    {data![key].map(t => (
+                      <TaskRow key={`${key}-${t.table ?? ''}-${t.id}`} task={t} onFocus={handleFocus} />
                     ))}
                   </div>
                 </div>
-              )}
-              {/* Quick Tasks */}
-              {data?.quick && data.quick.length > 0 && (
-                <div>
-                  <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider mb-1 px-1">{TAB_LABELS.quick}</div>
-                  <div className="space-y-1">
-                    {data.quick.map(t => (
-                      <TaskRow key={`quick-${t.id}`} task={t} onFocus={handleFocus} />
-                    ))}
-                  </div>
-                </div>
-              )}
-              {/* Plan Nodes/Projects */}
-              {data?.plan && data.plan.length > 0 && (
-                <div>
-                  <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider mb-1 px-1">{TAB_LABELS.plan}</div>
-                  <div className="space-y-1">
-                    {data.plan.map(t => (
-                      <TaskRow key={`plan-${t.table}-${t.id}`} task={t} onFocus={handleFocus} />
-                    ))}
-                  </div>
-                </div>
-              )}
+              ))}
             </div>
           )}
         </div>
@@ -182,28 +164,35 @@ export default function ParetoSidebar({ model = 'gemini' }: ParetoSidebarProps) 
 }
 
 function TaskRow({ task, onFocus }: { task: TopTask; onFocus: (task: TopTask) => void }) {
+  const score = Math.max(0, Math.min(100, Math.round((task.pareto_score || 0) * 100)));
   return (
     <div
-      className="group relative bg-muted/30 border border-border/50 rounded p-2 hover:bg-muted transition-smooth"
+      className="group relative rounded-md px-2 py-1.5 transition-colors focus-within:mix-bg-foreground/[0.05] hover:mix-bg-foreground/[0.05]"
       title={task.reason || undefined}
     >
-      <div className="flex items-center justify-between mb-1.5">
-        <span className="text-[10px] font-medium text-foreground truncate pr-2 flex items-center gap-1">
-          {task.locked && <span title="Manually pinned">📌</span>}
-          {task.title}
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1 text-xs font-medium text-foreground">
+          {task.locked && <Icon name="MapPinIcon" size={11} variant="solid" className="shrink-0 text-primary" aria-label="Pinned" />}
+          <span className="truncate">{task.title}</span>
         </span>
+        {/* Stays focusable (just unseen) until the row is hovered or focused; always shown without hover (touch). */}
         <button
+          type="button"
           onClick={() => onFocus(task)}
-          className="opacity-0 group-hover:opacity-100 flex-shrink-0 text-[9px] bg-primary/10 text-primary px-1.5 py-0.5 rounded transition-smooth hover:bg-primary hover:text-primary-foreground"
+          className="copilot-tint todo-focus flex-shrink-0 px-2 py-0.5 text-xs font-medium opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
         >
-          → Focus
+          Focus
         </button>
       </div>
-      <div className="w-full h-1 bg-muted/60 rounded-full overflow-hidden">
-        <div
-          className="h-full bg-amber-400"
-          style={{ width: `${Math.round((task.pareto_score || 0) * 100)}%` }}
-        />
+      <div
+        className="mt-1 h-[3px] w-full overflow-hidden rounded-full mix-bg-foreground/10"
+        role="meter"
+        aria-label="Leverage score"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={score}
+      >
+        <div className="h-full rounded-full bg-primary" style={{ width: `${score}%` }} />
       </div>
     </div>
   );

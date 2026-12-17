@@ -1,1 +1,1 @@
-export { default } from '@/modules/daily-session/DailySessionModule';
+export { default } from '@/modules/daily-session/practice/DailySessionRunner';

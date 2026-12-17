@@ -5,11 +5,12 @@
  * Follows the same guest/logged-in dispatch pattern as projectService.ts.
  */
 
-import { parseApiError } from './todoService';
 import { aiRequestFields } from './settingsService';
-import { apiFetch } from '../http/apiClient';
+import { apiFetch, parseApiError } from '../http/apiClient';
 import { isLoggedIn } from '../auth/tokenStore';
 import { localGoalAdapter } from './local/localGoalAdapter';
+import { todoApiError, todoFetch } from './todoService';
+import { reportFailure } from './mutationFeedback';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -73,58 +74,64 @@ export interface GoalUpdatePayload {
 }
 
 export const goalService = {
-  async fetchGoalTree(): Promise<GoalNode[]> {
+  async fetchGoalTreeStrict(): Promise<GoalNode[]> {
     if (!isLoggedIn()) return localGoalAdapter.fetchGoalTree();
+    const res = await todoFetch('/todo/goals/tree');
+    if (!res.ok) throw new Error(await todoApiError(res));
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : data?.tree;
+    if (!Array.isArray(rows)) throw new Error('Couldn’t load goals: unexpected response.');
+    return rows;
+  },
+
+  async fetchGoalTree(): Promise<GoalNode[]> {
     try {
-      const res = await apiFetch('/todo/goals/tree');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      return Array.isArray(data) ? data : (data.tree || []);
+      return await this.fetchGoalTreeStrict();
     } catch (err) {
       console.error('Failed to fetch goal tree', err);
       return [];
     }
   },
 
-  async createGoal(data: GoalCreatePayload): Promise<GoalNode | null> {
-    if (!isLoggedIn()) return localGoalAdapter.createGoal(data);
-    try {
-      const res = await apiFetch('/todo/goals', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } catch (err) {
-      console.error('Failed to create goal', err);
-      return null;
+  /** Throws with a human-readable message on failure — callers must catch and surface it. */
+  async createGoal(data: GoalCreatePayload): Promise<GoalNode> {
+    if (!isLoggedIn()) {
+      const goal = await localGoalAdapter.createGoal(data);
+      if (!goal) throw new Error('Could not save the goal locally.');
+      return goal;
     }
+    const res = await apiFetch('/todo/goals', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(await parseApiError(res));
+    return await res.json();
   },
 
-  async updateGoal(id: number, data: GoalUpdatePayload): Promise<GoalNode | null> {
-    if (!isLoggedIn()) return localGoalAdapter.updateGoal(id, data);
-    try {
-      const res = await apiFetch(`/todo/goals/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } catch (err) {
-      console.error(`Failed to update goal ${id}`, err);
-      return null;
+  /** Throws with a human-readable message on failure — callers must catch and surface it. */
+  async updateGoal(id: number, data: GoalUpdatePayload): Promise<GoalNode> {
+    if (!isLoggedIn()) {
+      const goal = await localGoalAdapter.updateGoal(id, data);
+      if (!goal) throw new Error('Goal not found.');
+      return goal;
     }
+    const res = await apiFetch(`/todo/goals/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(await parseApiError(res));
+    return await res.json();
   },
 
-  async deleteGoal(id: number): Promise<boolean> {
-    if (!isLoggedIn()) return localGoalAdapter.deleteGoal(id);
-    try {
-      const res = await apiFetch(`/todo/goals/${id}`, { method: 'DELETE' });
-      return res.ok;
-    } catch (err) {
-      console.error(`Failed to delete goal ${id}`, err);
-      return false;
+  /** Throws with a human-readable message on failure — callers must catch and surface it. */
+  async deleteGoal(id: number): Promise<void> {
+    if (!isLoggedIn()) {
+      const ok = await localGoalAdapter.deleteGoal(id);
+      if (!ok) throw new Error('Goal not found.');
+      return;
     }
+    const res = await apiFetch(`/todo/goals/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error(await parseApiError(res));
   },
 
   async diveDeeper(id: number, model: string = 'gemini'): Promise<GoalNode[]> {
@@ -150,11 +157,12 @@ export const goalService = {
   async moveToSmart(id: number): Promise<any> {
     if (!isLoggedIn()) return localGoalAdapter.moveToSmart(id);
     try {
-      const res = await apiFetch(`/todo/goals/${id}/move-to-smart`, { method: 'POST' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const res = await todoFetch(`/todo/goals/${id}/move-to-smart`, { method: 'POST' });
+      if (!res.ok) throw new Error(await todoApiError(res));
       return await res.json();
     } catch (err) {
       console.error(`Failed to move goal ${id} to smart`, err);
+      reportFailure('send that goal to Smart To-Do', err);
       return null;
     }
   },
@@ -162,11 +170,12 @@ export const goalService = {
   async moveToQuick(id: number): Promise<any> {
     if (!isLoggedIn()) return localGoalAdapter.moveToQuick(id);
     try {
-      const res = await apiFetch(`/todo/goals/${id}/move-to-quick`, { method: 'POST' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const res = await todoFetch(`/todo/goals/${id}/move-to-quick`, { method: 'POST' });
+      if (!res.ok) throw new Error(await todoApiError(res));
       return await res.json();
     } catch (err) {
       console.error(`Failed to move goal ${id} to quick`, err);
+      reportFailure('send that goal to Quick Daily', err);
       return null;
     }
   },
@@ -174,11 +183,12 @@ export const goalService = {
   async moveToPlan(id: number): Promise<any> {
     if (!isLoggedIn()) return localGoalAdapter.moveToPlan(id);
     try {
-      const res = await apiFetch(`/todo/goals/${id}/move-to-plan`, { method: 'POST' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const res = await todoFetch(`/todo/goals/${id}/move-to-plan`, { method: 'POST' });
+      if (!res.ok) throw new Error(await todoApiError(res));
       return await res.json();
     } catch (err) {
       console.error(`Failed to move goal ${id} to plan`, err);
+      reportFailure('send that goal to Plan & Project', err);
       return null;
     }
   },

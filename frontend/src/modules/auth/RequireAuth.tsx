@@ -1,9 +1,10 @@
 'use client';
 
-import Link from 'next/link';
+import { useEffect } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import { useAuth } from '@/contexts/AuthContext';
 import { isLoggedIn } from '@/lib/auth/tokenStore';
+import { openLoginModal } from '@/components/auth/LoginModal';
 
 const PERKS = [
   { icon: 'SparklesIcon', text: 'AI-generated questions & feedback' },
@@ -12,14 +13,22 @@ const PERKS = [
 ];
 
 /**
- * Gates an interview-prep module behind login. These modules are AI-driven
- * and track per-user history, so — unlike the Todo app, which fully works
- * for guests — they require an account. Wrap a page's module render with
- * this; it shows a lightweight "log in" screen for guests instead of the
- * module, and renders children once logged in.
+ * Per-page login gate from before the app went login-only. Since 2026-11-16 the root layout's AuthGate
+ * (src/modules/auth/AuthGate.tsx) sends every guest to /login before any page renders, so the guest screen
+ * below is a fallback that should never show. Still wrapped around the interview-prep and lab pages.
  */
 export default function RequireAuth({ children, feature }: { children: React.ReactNode; feature: string }) {
   const { isGuest, loading } = useAuth();
+
+  useEffect(() => {
+    if (!loading && isGuest && !isLoggedIn()) {
+      // Trigger login popup directly on this page
+      const timer = setTimeout(() => {
+        openLoginModal({ feature });
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [loading, isGuest, feature]);
 
   if (loading) {
     return (
@@ -36,7 +45,7 @@ export default function RequireAuth({ children, feature }: { children: React.Rea
     return (
       <div className="min-h-[calc(100svh-60px)] flex items-center justify-center px-[4vw] py-36
                       bg-[radial-gradient(ellipse_at_top,var(--color-glow),transparent_60%)]">
-        <div className="w-full max-w-[440px] bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
+        <div className="todo-lit lit-soft w-full max-w-[440px] bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
           {/* Gradient header */}
           <div className="relative px-24 pt-36 pb-24 text-center text-white overflow-hidden
                           bg-gradient-to-br from-[#5b5bd6] via-[#6d5be0] to-[#7c3aed]">
@@ -64,19 +73,14 @@ export default function RequireAuth({ children, feature }: { children: React.Rea
             </ul>
 
             <div className="flex flex-col gap-12">
-              <Link
-                href="/login"
-                className="inline-flex items-center justify-center gap-6 py-12 px-24 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground font-medium transition-smooth focus-ring shadow-sm"
+              <button
+                type="button"
+                onClick={() => openLoginModal({ feature })}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 font-semibold text-primary-foreground transition-smooth hover:mix-bg-primary/90"
               >
-                Log in or sign up
-                <Icon name="ArrowRightIcon" size={16} />
-              </Link>
-              <Link
-                href="/todo"
-                className="text-center text-xs text-muted-foreground hover:text-foreground transition-smooth"
-              >
-                Your to-do lists stay fully usable as a guest →
-              </Link>
+                <Icon name="LockClosedIcon" size={16} />
+                Open Login Popup
+              </button>
             </div>
           </div>
         </div>

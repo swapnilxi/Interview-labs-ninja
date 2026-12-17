@@ -57,27 +57,37 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
   if (!isFormData && options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  if (isLoggedIn()) {
-    headers.set('Authorization', `Bearer ${getToken()}`);
+  const passwordRecovery = path === '/auth/forgot-password' || path === '/auth/reset-password';
+  const accountAuthority = passwordRecovery || /^\/auth\/(login|signup|me)$/.test(path);
+  const token = passwordRecovery ? null : getToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
   const baseUrl = resolveApiBaseUrl();
+  // The other backend can point at a different store. Never use it as a fallback
+  // for To-do/Pareto reads, or repeat a mutation whose outcome is unknown.
+  const todoStore = /^\/(?:api\/)?(?:todo|pareto)(?:[/?]|$)/.test(path) || /^\/(?:api\/)?dsa\/study-groups(?:[/?]|$)/.test(path);
+  const init: RequestInit = todoStore ? { ...options, headers, cache: 'no-store' } : { ...options, headers };
   try {
-    const res = await fetch(`${baseUrl}${path}`, { ...options, headers });
-    if (res.status === 401 && isLoggedIn()) {
+    const res = await fetch(`${baseUrl}${path}`, init);
+    if (res.status === 401 && token && token === getToken()) {
       clearToken();
     }
     return res;
   } catch (err) {
     // Fall back to Next.js FE API route if primary FastAPI request fails
-    if (baseUrl !== '') {
+    if (baseUrl !== '' && !todoStore && !accountAuthority) {
+      let fallbackRes: Response | null = null;
       try {
-        const fallbackRes = await fetch(path, { ...options, headers });
-        if (fallbackRes.status === 401 && isLoggedIn()) {
-          clearToken();
-        }
-        return fallbackRes;
+        fallbackRes = await fetch(path, { ...options, headers });
       } catch {}
+      // A 401 here is not a verdict on the stored token: the FE API verifies with its own JWT secret,
+      // so a token issued by FastAPI always fails there. Treat it as "backend unreachable" (callers
+      // keep the token) instead of dropping the login just because FastAPI was still starting up.
+      if (fallbackRes && !(fallbackRes.status === 401 && isLoggedIn())) {
+        return fallbackRes;
+      }
     }
     throw err;
   }

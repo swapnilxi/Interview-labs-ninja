@@ -2,9 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import { lmsService } from './services/lmsService';
+import { recordLessonActivity } from './services/learningStateManager';
 import type { LmsClass, LmsLesson, LmsNavigation, LmsSubject } from './types';
 import LessonViewer from './components/LessonViewer';
 import EmptyState from './components/EmptyState';
+import { useLmsCopilotContext } from './context/LmsCopilotContext';
+import { lessonCopilotContext } from './utils/copilotContext';
 
 interface LessonViewerModuleProps {
   classSlug: string;
@@ -21,6 +24,7 @@ export default function LessonViewerModule({
   const [navigation, setNavigation] = useState<LmsNavigation | null>(null);
   const [lmsClass, setLmsClass] = useState<LmsClass | null>(null);
   const [subject, setSubject] = useState<LmsSubject | null>(null);
+  useLmsCopilotContext(lesson ? lessonCopilotContext(lesson, subject, lmsClass) : null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,8 +33,12 @@ export default function LessonViewerModule({
       setLoading(true);
       setError(null);
       try {
-        // Fetch lesson detail (which records view automatically)
-        const lessonData = await lmsService.getLesson(lessonSlug);
+        // Fetch lesson detail (which records view automatically). Scoped to the class and
+        // subject in the URL: lesson slugs are only unique within a class.
+        const lessonData = await lmsService.getLesson(lessonSlug, {
+          classSlug,
+          subjectSlug: subjectSlug && subjectSlug !== 'lesson' ? subjectSlug : undefined,
+        });
         setLesson(lessonData);
 
         // Fetch navigation (prev/next)
@@ -42,12 +50,23 @@ export default function LessonViewerModule({
         setLmsClass(clsData);
 
         // Fetch subject if present
+        let subjData = null;
         if (subjectSlug && subjectSlug !== 'lesson') {
-          const subjData = await lmsService.getSubject(classSlug, subjectSlug);
+          subjData = await lmsService.getSubject(classSlug, subjectSlug);
           setSubject(subjData);
         }
-      } catch (err: any) {
-        setError(err?.message || 'Failed to load lesson.');
+
+        // Connect to active learning state
+        recordLessonActivity({
+          lesson: lessonData,
+          navigation: navData,
+          classSlug,
+          className: clsData?.name,
+          subjectSlug: subjectSlug && subjectSlug !== 'lesson' ? subjectSlug : undefined,
+          subjectName: subjData?.name,
+        });
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Failed to load lesson.');
       } finally {
         setLoading(false);
       }
@@ -58,7 +77,7 @@ export default function LessonViewerModule({
 
   if (loading) {
     return (
-      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6 animate-pulse">
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-[1.5rem] py-10 space-y-[1.5rem] animate-pulse">
         <div className="flex items-center justify-between">
           <div className="h-4 w-64 bg-muted rounded" />
           <div className="h-8 w-32 bg-muted rounded" />
@@ -74,7 +93,7 @@ export default function LessonViewerModule({
         <EmptyState
           icon="ExclamationTriangleIcon"
           title="Lesson Not Found"
-          description={error || "The requested lesson could not be loaded."}
+          description={error || 'The requested lesson could not be loaded.'}
           primaryAction={{
             label: 'Return to LMS Home',
             href: '/ai-lms',
@@ -86,11 +105,6 @@ export default function LessonViewerModule({
   }
 
   return (
-    <LessonViewer
-      lesson={lesson}
-      navigation={navigation}
-      lmsClass={lmsClass}
-      subject={subject}
-    />
+    <LessonViewer lesson={lesson} navigation={navigation} lmsClass={lmsClass} subject={subject} />
   );
 }

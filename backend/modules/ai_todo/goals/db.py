@@ -145,6 +145,10 @@ def get_goal_sibling_titles(parent_id: Optional[int], user_id: int) -> List[str]
         conn.close()
 
 
+class InvalidGoalParent(ValueError):
+    """The requested parent is outside the user's valid goal tree."""
+
+
 def update_goal_node(goal_id: int, user_id: int, **fields) -> Optional[Dict[str, Any]]:
     allowed = {
         "title", "description", "level", "status", "priority", "due_date", "parent_id",
@@ -164,6 +168,24 @@ def update_goal_node(goal_id: int, user_id: int, **fields) -> Optional[Dict[str,
     conn = sqlite3.connect(get_db_path())
     try:
         cursor = conn.cursor()
+        if updates.get("parent_id") is not None:
+            cursor.execute("BEGIN IMMEDIATE")
+            cursor.execute("SELECT 1 FROM goal_nodes WHERE id = ? AND user_id = ?", (goal_id, user_id))
+            if cursor.fetchone() is None:
+                return None
+            visited = {goal_id}
+            parent_id = updates["parent_id"]
+            while parent_id is not None:
+                if parent_id in visited:
+                    raise InvalidGoalParent("Choose a parent outside this goal’s own branch.")
+                visited.add(parent_id)
+                cursor.execute(
+                    "SELECT parent_id FROM goal_nodes WHERE id = ? AND user_id = ?", (parent_id, user_id)
+                )
+                parent = cursor.fetchone()
+                if parent is None:
+                    raise InvalidGoalParent("Choose an existing parent goal from your own goals.")
+                parent_id = parent[0]
         cursor.execute(f"UPDATE goal_nodes SET {', '.join(set_parts)} WHERE id = ? AND user_id = ?", values)
         conn.commit()
         return get_goal_node(goal_id, user_id)

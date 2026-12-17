@@ -9,6 +9,183 @@ import html
 from typing import Dict, Any, List, Optional
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Shared "premium" design system: the single source of truth for lesson colors,
+# used both by the deterministic fallback template below (build_structured_lesson_html)
+# and embedded as a literal instruction block inside the AI lesson-generation prompt
+# (see router.py's generate_lesson) -- so AI-generated and template-generated lessons
+# land on the same palette instead of each inventing its own dark-navy/neon look.
+# Palette mirrors the host app's own design tokens (frontend/src/styles/tailwind.css)
+# so a lesson reads as part of the same product rather than a bolted-on AI artifact.
+# ─────────────────────────────────────────────────────────────────────────────
+PREMIUM_DESIGN_TOKENS_CSS = """:root {
+      color-scheme: light dark;
+      --bg: #f7f3ec;
+      --surface: #fffaf2;
+      --surface-2: #efe7d9;
+      --text: #24201b;
+      --text-muted: #71695f;
+      --border: rgba(64, 55, 45, 0.14);
+      --border-strong: rgba(64, 55, 45, 0.22);
+      --primary: #5b5bd6;
+      --primary-soft: rgba(91, 91, 214, 0.1);
+      --secondary: #127c7a;
+      --secondary-soft: rgba(18, 124, 122, 0.1);
+      --accent: #b36b17;
+      --accent-soft: rgba(179, 107, 23, 0.12);
+      --success: #14845f;
+      --success-soft: rgba(20, 132, 95, 0.12);
+      --danger: #c24151;
+      --danger-soft: rgba(194, 65, 81, 0.12);
+      --code-bg: #1c1a17;
+      --code-text: #f2ede2;
+      --code-border: rgba(255, 255, 255, 0.08);
+      --shadow: 0 1px 2px rgba(36, 32, 27, 0.05), 0 12px 28px -14px rgba(36, 32, 27, 0.2);
+      --radius: 14px;
+    }
+    :root[data-theme="light"], html.light, body.light {
+      color-scheme: light;
+      --bg: #f7f3ec;
+      --surface: #fffaf2;
+      --surface-2: #efe7d9;
+      --text: #24201b;
+      --text-muted: #71695f;
+      --border: rgba(64, 55, 45, 0.14);
+      --border-strong: rgba(64, 55, 45, 0.22);
+      --primary: #5b5bd6;
+      --primary-soft: rgba(91, 91, 214, 0.1);
+      --secondary: #127c7a;
+      --secondary-soft: rgba(18, 124, 122, 0.1);
+      --accent: #b36b17;
+      --accent-soft: rgba(179, 107, 23, 0.12);
+      --success: #14845f;
+      --success-soft: rgba(20, 132, 95, 0.12);
+      --danger: #c24151;
+      --danger-soft: rgba(194, 65, 81, 0.12);
+      --code-bg: #1c1a17;
+      --code-text: #f2ede2;
+      --code-border: rgba(255, 255, 255, 0.08);
+      --shadow: 0 1px 2px rgba(36, 32, 27, 0.05), 0 12px 28px -14px rgba(36, 32, 27, 0.2);
+      --radius: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #17140f;
+        --surface: #201c16;
+        --surface-2: #2a251d;
+        --text: #f4efe7;
+        --text-muted: #b3a696;
+        --border: rgba(255, 246, 235, 0.1);
+        --border-strong: rgba(255, 246, 235, 0.16);
+        --primary: #9694f5;
+        --primary-soft: rgba(150, 148, 245, 0.14);
+        --secondary: #5fc6bd;
+        --secondary-soft: rgba(95, 198, 189, 0.12);
+        --accent: #f1ad55;
+        --accent-soft: rgba(241, 173, 85, 0.14);
+        --success: #54c79a;
+        --success-soft: rgba(84, 199, 154, 0.14);
+        --danger: #fb7185;
+        --danger-soft: rgba(251, 113, 133, 0.14);
+        --code-bg: #14110d;
+        --code-text: #f2ede2;
+        --code-border: rgba(255, 255, 255, 0.07);
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 32px -16px rgba(0, 0, 0, 0.6);
+      }
+    }
+    :root[data-theme="dark"], html.dark, body.dark {
+      color-scheme: dark;
+      --bg: #17140f;
+      --surface: #201c16;
+      --surface-2: #2a251d;
+      --text: #f4efe7;
+      --text-muted: #b3a696;
+      --border: rgba(255, 246, 235, 0.1);
+      --border-strong: rgba(255, 246, 235, 0.16);
+      --primary: #9694f5;
+      --primary-soft: rgba(150, 148, 245, 0.14);
+      --secondary: #5fc6bd;
+      --secondary-soft: rgba(95, 198, 189, 0.12);
+      --accent: #f1ad55;
+      --accent-soft: rgba(241, 173, 85, 0.14);
+      --success: #54c79a;
+      --success-soft: rgba(84, 199, 154, 0.14);
+      --danger: #fb7185;
+      --danger-soft: rgba(251, 113, 133, 0.14);
+      --code-bg: #14110d;
+      --code-text: #f2ede2;
+      --code-border: rgba(255, 255, 255, 0.07);
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 32px -16px rgba(0, 0, 0, 0.6);
+      --radius: 14px;
+    }"""
+
+
+PREMIUM_DESIGN_SYSTEM_PROMPT = (
+    """AESTHETICS & DESIGN SYSTEM (MANDATORY -- "premium, clean, modern", not generic
+AI-slop dark-navy-with-neon-gradients):
+- This lesson must look like it belongs inside a polished, cohesive product (think
+  Stripe's docs, Linear, ByteByteGo) -- restrained and editorial, content-first.
+  Avoid: neon glow effects, gradient-filled headline text, emoji used as primary
+  iconography, an over-saturated "hacker" dark-blue palette, or excessive box-shadow.
+- Embed this exact `:root` custom-property block near the top of your <style> --
+  it auto-adapts to the reader's OS light/dark preference via prefers-color-scheme.
+  You may add a few extra tokens if a specific visual genuinely needs one, but do
+  not rename or drop these:
+  ```css
+  """
+    + PREMIUM_DESIGN_TOKENS_CSS
+    + """
+  ```
+- Typography: system font stack (already specified above); body copy 1-1.05rem at
+  1.7 line-height in var(--text). h1 ~2.1rem/800 weight, tight letter-spacing, plain
+  var(--text) color (NOT a gradient fill -- at most one word may use var(--primary)
+  for emphasis). h2 ~1.4rem/700 with a small 4px tall accent-colored bar to its left.
+  Content column max-width ~760-820px, centered, with generous 2.5-3rem vertical
+  rhythm between sections.
+- Badges/pills: small uppercase label, border-radius:999px, soft tinted background
+  (one of the *-soft tokens) with matching text color, no border, text only (e.g.
+  "AI", "8 MIN READ") -- no emoji.
+- Callout boxes (Key Takeaway / Tip / Warning / Deep Dive): background var(--surface-2),
+  a 3-4px solid left border in the matching semantic color, border-radius rounded
+  only on the right side, label text in that same color, body text in var(--text).
+- Code blocks: a distinct dark "terminal" surface (var(--code-bg)/var(--code-text))
+  even in light mode, with a small header bar above the code -- three small
+  decorative dots and an optional language label on the left, a plain-text "Copy"
+  button on the right -- rather than a button floating on top of the code itself.
+- Quiz cards: var(--surface) background, options as full-width left-aligned buttons
+  with a subtle hover (border becomes var(--primary)); once answered, apply
+  var(--success-soft)/var(--success) or var(--danger-soft)/var(--danger) -- reference
+  these CSS variables for state colors, never hardcode raw green/red hex, so the
+  page stays correct in both themes.
+- Takeaways: a checklist using a small custom circular checkmark (a CSS ::before,
+  not an emoji), not the browser's default list bullets.
+- Any inline SVG/Canvas diagram you draw should also pull its colors from these same
+  CSS variables (var(--surface), var(--border), var(--primary), var(--secondary),
+  var(--accent)) instead of inventing an unrelated palette, so the diagram reads as
+  part of the same page rather than a pasted-in widget.
+- Keep every color as a CSS variable reference -- no ad-hoc hardcoded hex scattered
+  through component rules -- so the single prefers-color-scheme block above is the
+  only place theme-switching logic lives.
+- VISIBILITY CHECKLIST (verify each of these explicitly before finishing -- these are
+  exactly the elements most often left with a hardcoded color that only works in ONE
+  theme, breaking the other):
+  * Every heading (h1-h6) has `color: var(--text)` (or a semantic accent variable) --
+    never a bare hardcoded hex, and never left to inherit a browser default.
+  * `hr` and any decorative divider line has `border-color: var(--border)` (or
+    equivalent) -- a plain unstyled `<hr>` renders with the browser's own default
+    color, which is not guaranteed to be visible against your `--bg` in both themes.
+  * Links (`a`) have an explicit `color` from a variable, not the browser default blue.
+  * Body text, list items, table cells, and blockquotes all resolve to `var(--text)`
+    or `var(--text-muted)` -- never left unset to inherit something that only happens
+    to look right in the theme you were previewing.
+  * Every rule you write inside the `@media (prefers-color-scheme: dark)` block has a
+    matching rule (or inherited variable) for light mode, and vice versa -- a color
+    correctly overridden for only one theme is the single most common cause of
+    invisible text."""
+)
+
+
 def generate_native_visual(lesson: Dict[str, Any], focus_concept: str = "") -> Dict[str, Any]:
     """Generate a high-quality interactive visualization tailored to the lesson topic."""
     title = lesson.get("title", "")
@@ -326,7 +503,7 @@ def generate_native_visual(lesson: Dict[str, Any], focus_concept: str = "") -> D
         }
 
     # 3. System Design / Architecture / Load Balancer / Distributed Systems
-    else:
+    elif any(k in combined for k in ["load balancer", "reverse proxy", "nginx", "haproxy", "server", "distributed", "microservice", "architecture", "system design", "scalab"]):
         return {
             "visual_type": "Architecture Diagram",
             "title": f"Dynamic Request Flow Architecture: {title}",
@@ -544,6 +721,179 @@ def generate_native_visual(lesson: Dict[str, Any], focus_concept: str = "") -> D
   })();
   </script>
 </div>"""
+        }
+
+    # 4. Dynamic Concept Explorer — adapts to ANY topic
+    else:
+        # Extract first 3-5 meaningful lines from the content as key concepts
+        content_lines = [l.strip() for l in (focus_concept or title or "").split("\n") if l.strip()]
+        safe_title = html.escape(title or "Core Concept")
+        # Generate 4-6 concept items from the title words
+        words = [w.capitalize() for w in (title + " " + (focus_concept or "")).replace(",", " ").replace(".", " ").split() if len(w) > 3]
+        concept_items = list(dict.fromkeys(words))[:6] or [safe_title]
+        concept_items_js = str([html.escape(c) for c in concept_items]).replace('"', "'")
+
+        visual_html = f"""<div class="lms-visualizer" style="font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 1.5rem; border-radius: 0.75rem; border: 1px solid #334155;">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+    <div>
+      <span style="display: inline-block; padding: 0.2rem 0.6rem; font-size: 0.75rem; font-weight: 700; border-radius: 9999px; background: rgba(129,140,248,0.15); color: #818cf8; border: 1px solid rgba(129,140,248,0.3);">CONCEPT EXPLORER</span>
+      <h3 style="margin: 0.4rem 0 0.1rem 0; font-size: 1.15rem; font-weight: 700; color: #f8fafc;">{html.escape(title)}: Key Concept Map</h3>
+    </div>
+    <div id="conceptProgress" style="font-size: 0.8rem; color: #94a3b8; font-weight: 600;">Concept 0 / {len(concept_items)}</div>
+  </div>
+
+  <canvas id="conceptCanvas" width="700" height="260" style="background: #1e293b; border-radius: 0.75rem; border: 1px solid #334155; width: 100%; max-width: 700px; display: block; margin: 0 auto 1rem;"></canvas>
+
+  <div id="conceptDetail" style="background: #1e293b; border: 1px solid #334155; border-left: 4px solid #818cf8; padding: 0.85rem 1rem; border-radius: 0.5rem; margin-bottom: 1.25rem; font-size: 0.9rem; line-height: 1.5; color: #cbd5e1; min-height: 3.5rem;">
+    Click a concept node above or use the buttons below to explore key ideas in <strong style="color:#818cf8;">{html.escape(title)}</strong>.
+  </div>
+
+  <div style="display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
+    <button onclick="prevConcept()" id="btnPrevConcept" style="background: #334155; color: #94a3b8; border: none; padding: 0.45rem 1rem; border-radius: 0.375rem; font-weight: 600; cursor: pointer; font-size: 0.85rem;">&larr; Previous</button>
+    <button onclick="nextConcept()" id="btnNextConcept" style="background: #6366f1; color: white; border: none; padding: 0.45rem 1.25rem; border-radius: 0.375rem; font-weight: 600; cursor: pointer; font-size: 0.85rem; box-shadow: 0 4px 6px -1px rgba(99,102,241,0.3);">Next Concept &rarr;</button>
+    <button onclick="resetConcepts()" style="background: transparent; color: #94a3b8; border: 1px solid #475569; padding: 0.45rem 0.9rem; border-radius: 0.375rem; font-weight: 600; cursor: pointer; font-size: 0.85rem;">&#8634; Reset</button>
+  </div>
+
+  <script>
+  (function() {{
+    const concepts = {concept_items_js};
+    let active = -1;
+    const canvas = document.getElementById('conceptCanvas');
+    const ctx = canvas.getContext('2d');
+    const nodes = [];
+    const W = canvas.width, H = canvas.height;
+    const cx = W / 2, cy = H / 2;
+    const r = Math.min(W, H) * 0.36;
+
+    const descriptions = concepts.map((c, i) => `Key concept [${{i+1}}/${{concepts.length}}]: "${{c}}" is a foundational element of {html.escape(title)}. Understanding this concept builds intuition for the broader subject and connects to real-world applications.`);
+
+    function buildNodes() {{
+      nodes.length = 0;
+      const count = concepts.length;
+      for (let i = 0; i < count; i++) {{
+        const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+        nodes.push({{
+          x: cx + r * Math.cos(angle),
+          y: cy + r * Math.sin(angle),
+          label: concepts[i],
+          angle
+        }});
+      }}
+    }}
+
+    function draw() {{
+      ctx.clearRect(0, 0, W, H);
+
+      // Draw connecting lines
+      ctx.strokeStyle = 'rgba(99,102,241,0.2)';
+      ctx.lineWidth = 1.5;
+      nodes.forEach((n, i) => {{
+        nodes.forEach((m, j) => {{
+          if (i < j) {{
+            ctx.beginPath();
+            ctx.moveTo(n.x, n.y);
+            ctx.lineTo(m.x, m.y);
+            ctx.stroke();
+          }}
+        }});
+      }});
+
+      // Center hub
+      const hubGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34);
+      hubGrad.addColorStop(0, '#6366f1');
+      hubGrad.addColorStop(1, '#4338ca');
+      ctx.fillStyle = hubGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const hubWords = concepts.length > 0 ? ['{html.escape(title[:12])}'] : ['Concepts'];
+      hubWords.forEach((w, i) => ctx.fillText(w, cx, cy + (i * 12) - (hubWords.length-1)*6));
+
+      // Draw concept nodes
+      nodes.forEach((n, i) => {{
+        const isActive = i === active;
+        const grad = ctx.createRadialGradient(n.x, n.y, 2, n.x, n.y, 28);
+        if (isActive) {{
+          grad.addColorStop(0, '#818cf8');
+          grad.addColorStop(1, '#6366f1');
+        }} else {{
+          grad.addColorStop(0, '#334155');
+          grad.addColorStop(1, '#1e293b');
+        }}
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = isActive ? '#818cf8' : '#475569';
+        ctx.lineWidth = isActive ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 28, 0, Math.PI*2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Label
+        ctx.fillStyle = isActive ? '#fff' : '#cbd5e1';
+        ctx.font = isActive ? 'bold 8.5px system-ui' : '8px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const words = n.label.split(' ');
+        if (words.length > 1) {{
+          ctx.fillText(words[0], n.x, n.y - 5);
+          ctx.fillText(words.slice(1).join(' '), n.x, n.y + 7);
+        }} else {{
+          ctx.fillText(n.label, n.x, n.y);
+        }}
+      }});
+
+      document.getElementById('conceptProgress').innerText = active >= 0 ? `Concept ${{active+1}} / ${{concepts.length}}` : `Concept 0 / ${{concepts.length}}`;
+    }}
+
+    canvas.addEventListener('click', function(e) {{
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const mx = (e.clientX - rect.left) * scaleX;
+      const my = (e.clientY - rect.top) * scaleY;
+      let hit = -1;
+      nodes.forEach((n, i) => {{
+        const dx = mx - n.x, dy = my - n.y;
+        if (Math.sqrt(dx*dx + dy*dy) < 30) hit = i;
+      }});
+      if (hit >= 0) {{
+        active = hit;
+        document.getElementById('conceptDetail').innerHTML = descriptions[active];
+        draw();
+      }}
+    }});
+
+    window.nextConcept = function() {{
+      active = (active + 1) % concepts.length;
+      document.getElementById('conceptDetail').innerHTML = descriptions[active];
+      draw();
+    }};
+    window.prevConcept = function() {{
+      active = (active - 1 + concepts.length) % concepts.length;
+      document.getElementById('conceptDetail').innerHTML = descriptions[active];
+      draw();
+    }};
+    window.resetConcepts = function() {{
+      active = -1;
+      document.getElementById('conceptDetail').innerHTML = 'Click a concept node above or use the buttons below to explore key ideas in <strong style="color:#818cf8;">{html.escape(title)}</strong>.';
+      draw();
+    }};
+
+    buildNodes();
+    draw();
+  }})();
+  </script>
+</div>"""
+
+        return {
+            "visual_type": "Concept Map",
+            "title": f"Concept Explorer: {title}",
+            "explanation": f"Interactive radial concept map for '{title}'. Click any node or use the navigation buttons to explore each key idea and its relation to the central topic.",
+            "visual_html": visual_html,
         }
 
 
@@ -838,7 +1188,7 @@ export class DPComparison {
         }
 
     # 5. Machine Learning / Gradient Descent Optimization
-    if any(k in combined for k in ["gradient", "loss", "optimization", "neural", "machine learning", "ai", "descent"]):
+    if any(k in combined for k in ["gradient descent", "loss function", "backpropagation", "neural network", "machine learning", "deep learning", "gradient"]):
         return {
             "category": "Mathematical Optimization & Deep Learning",
             "subtitle": "Convex loss landscapes, learning rate schedules, and backpropagation mechanics.",
@@ -903,7 +1253,7 @@ export class SGDOptimizer {
         }
 
     # 6. LangGraph & Generative Agent Workflows
-    if any(k in combined for k in ["langgraph", "agent", "workflow", "tools", "mcp", "claude", "state"]):
+    if any(k in combined for k in ["langgraph", "stategraph", "agentic", "autonomous agent", "tool-calling", "mcp server", "claude api", "openai agent"]):
         return {
             "category": "Autonomous Agents & Graph Workflows",
             "subtitle": "StateGraph cycles, tool-calling loops, checkpoints, and human-in-the-loop control.",
@@ -993,74 +1343,102 @@ export class AgentStateGraph {
             ]
         }
 
-    # 7. Scalability & System Architecture (Default fallback)
+    # 7. Dynamic fallback — infer from title/content/class/subject
+    # Extract meaningful keywords from all available context
+    all_text = f"{title} {class_name} {subject_name} {content}"
+    words = [w.strip('.,;:()[]"').capitalize() for w in all_text.split() if len(w.strip('.,;:()[]"')) > 4]
+    key_terms = list(dict.fromkeys(words))[:8]  # deduplicate, keep first 8
+    term_a = key_terms[0] if len(key_terms) > 0 else title
+    term_b = key_terms[1] if len(key_terms) > 1 else "Core Concepts"
+    term_c = key_terms[2] if len(key_terms) > 2 else "Implementation"
+    term_d = key_terms[3] if len(key_terms) > 3 else "Best Practices"
+
+    # Build content from actual input text
+    content_preview = content.strip()[:600] if content.strip() else ""
+    concepts_para = (
+        f"<p>{html.escape(content_preview[:300])}</p>" if len(content_preview) > 50
+        else f"<p><strong>{html.escape(title)}</strong> is a topic within the <em>{html.escape(class_name)}</em> domain under the subject <em>{html.escape(subject_name or 'General')}</em>. Understanding this topic requires grasping its core mechanisms, practical implementations, and the trade-offs that guide real-world decisions.</p>"
+    )
+    concepts_para2 = (
+        f"<p>{html.escape(content_preview[300:600])}</p>" if len(content_preview) > 300
+        else f"<p>Mastery of <strong>{html.escape(title)}</strong> enables practitioners to design robust, maintainable, and efficient systems aligned with industry best practices and scalable architectural patterns.</p>"
+    )
+
+    clean_title = title.replace(' ', '').replace('/', '').replace('-', '')
+
     return {
-        "category": "Scalable Systems Engineering",
-        "subtitle": f"Architectural invariants, high-availability patterns, and operational trade-offs for {title}.",
+        "category": f"{class_name or 'Core'} — {subject_name or 'General Module'}",
+        "subtitle": f"Foundational concepts, practical patterns, and real-world trade-offs for {title}.",
         "objectives": [
-            f"Master the foundational mental model and internal mechanics of {title}.",
-            "Analyze key design patterns, state invariants, and operational bottlenecks.",
-            "Explore interactive visual topology diagrams and system simulations.",
-            "Evaluate real-world engineering trade-offs and battle-tested industry practices."
+            f"Build a deep mental model for {title} and understand its core mechanics.",
+            f"Identify the primary design patterns and implementation strategies for {term_a} and {term_b}.",
+            f"Explore practical code examples demonstrating {term_c} within real systems.",
+            f"Analyze critical trade-offs and industry best practices for {term_d}."
         ],
-        "concepts_html": f"""<p>Designing modern software architectures around <strong>{title}</strong> requires balancing modular decoupling, fault isolation, and predictable latency profiles under peak throughput.</p>
-<p>Production engineering demands moving beyond naive implementations. By structuring systems with clear boundaries, automated health probes, and stateless scaling tiers, systems achieve robust resilience against unexpected traffic spikes and node degradation.</p>""",
-        "callout_title": "Core Architectural Invariant",
-        "callout_text": f"When implementing systems around {title}, prioritize graceful degradation under load, modular isolation, and observable telemetry over premature micro-optimizations.",
+        "concepts_html": concepts_para + concepts_para2,
+        "callout_title": f"Key Principle: {term_a}",
+        "callout_text": f"When working with {title}, always prioritize clarity of intent, correctness of core invariants, and measurable performance over premature optimizations. Ground every implementation decision in the specific context and constraints of {subject_name or class_name or 'the domain'}.",
         "code_lang": "typescript",
-        "code_title": f"{title.replace(' ', '')}Engine.ts",
-        "code": f"""// Production Architectural Implementation for {title}
-export class ProductionEngine {{
-  private isHealthy = true;
+        "code_title": f"{clean_title or 'Module'}.ts",
+        "code": f"""// Core Implementation: {title}
+// Domain: {class_name} | Subject: {subject_name or 'General'}
+export class {clean_title or 'CoreModule'} {{
+  private readonly config: Record<string, unknown>;
 
-  constructor(private readonly config: {{ timeoutMs: number; maxRetries: number }}) {{}}
-
-  async executeWithCircuitBreaker<T>(operation: () => Promise<T>): Promise<T> {{
-    if (!this.isHealthy) {{
-      throw new Error("Circuit breaker open: Service degraded for {title}");
-    }}
-    try {{
-      return await operation();
-    }} catch (err) {{
-      this.handleDegradedState(err);
-      throw err;
-    }}
+  constructor(config: Record<string, unknown> = {{}}) {{
+    this.config = config;
   }}
 
-  private handleDegradedState(err: unknown): void {{
-    console.error("System degraded:", err);
-    this.isHealthy = false;
+  /**
+   * Execute the primary operation for {title}.
+   * @param input — the subject domain input
+   * @returns processed result adhering to domain constraints
+   */
+  async execute<T>(input: T): Promise<T> {{
+    // 1. Validate input invariants
+    if (!input) throw new Error(`Invalid input for {title}`);
+
+    // 2. Apply core logic (domain-specific implementation goes here)
+    const result = await this.process(input);
+
+    // 3. Return normalized output
+    return result;
+  }}
+
+  private async process<T>(input: T): Promise<T> {{
+    // Core processing logic for {title}
+    return input;
   }}
 }}""",
         "tradeoffs": [
-            ("Latency", "In-Memory / L4 Caching", "Disk-Based Persistent Lookups", "Sub-millisecond access vs data capacity and persistence safety"),
-            ("Consistency", "Strong Consensus (Raft/Paxos)", "Eventual Consistency", "Write latency penalty vs stale read tolerance"),
-            ("Fault Tolerance", "Active-Active Multi-Region", "Active-Passive Warm Standby", "Zero-downtime failover vs infrastructure cost overhead"),
-            ("Scalability", "Horizontal Stateless Scaling", "Vertical Hardware Upgrades", "Elastic auto-scaling vs single machine capacity ceilings")
+            (f"{term_a}", "Explicit / Direct Approach", "Implicit / Convention-Based", "Maximum control and clarity vs rapid development with less boilerplate"),
+            (f"{term_b}", "Eager Initialization", "Lazy Initialization", "Predictable startup cost vs on-demand efficiency for sparse usage"),
+            (f"{term_c}", "Strict Typing / Validation", "Duck Typing / Permissive", "Early error detection vs faster iteration and prototyping"),
+            (f"{term_d}", "Synchronous Execution", "Asynchronous / Event-Driven", "Simpler mental model vs non-blocking throughput at scale")
         ],
         "quiz": [
             {
-                "question": f"What is the primary operational trade-off when scaling {title} in distributed environments?",
+                "question": f"What is the most important first step when implementing {title} in a production system?",
                 "options": [
-                    ("Balancing system consistency, availability, and end-to-end latency across network boundaries.", True, "Every distributed architecture must balance state consistency, network latency, and continuous availability."),
-                    ("Maximizing raw CPU clock speed on a single monolithic server.", False, "Horizontal distribution focuses on clusters of nodes rather than single CPU limits."),
-                    ("Reducing memory consumption to absolute zero.", False, "Memory is traded for caching and performance in modern systems.")
+                    (f"Understand the core invariants, constraints, and intended behavior of {title} before writing a single line of code.", True, "Deeply understanding requirements and invariants prevents architectural mistakes that are expensive to reverse."),
+                    ("Start with the most complex edge case and work backwards.", False, "Starting with edge cases leads to over-engineering and loss of clarity on the primary success path."),
+                    ("Copy an existing implementation without adaptation.", False, "Copying without understanding leads to brittle code with hidden assumptions.")
                 ]
             },
             {
-                "question": "How should an enterprise architecture handle transient node failures in production?",
+                "question": f"What is the best strategy for testing an implementation of {title}?",
                 "options": [
-                    ("Use circuit breakers, health checks, and automatic failover to isolate failed nodes instantly.", True, "Isolating failing nodes prevents cascading failures and maintains overall cluster health."),
-                    ("Block all client connections synchronously until the failed node reboots.", False, "Synchronous blocking leads to request queuing and cluster-wide collapse."),
-                    ("Immediately terminate all other worker nodes.", False, "Terminating healthy nodes turns a minor incident into a total outage.")
+                    ("Write unit tests for core logic, integration tests for system behavior, and end-to-end tests for critical paths.", True, "A layered testing pyramid ensures correctness at every level while keeping tests maintainable and fast."),
+                    ("Only write manual tests during development.", False, "Manual testing is slow, inconsistent, and does not scale for continuous deployment."),
+                    ("Skip testing entirely to ship faster.", False, "Untested code in production leads to undiscovered regressions and reliability failures.")
                 ]
             }
         ],
         "takeaways": [
-            f"Isolate dependencies and decouple state to enable independent horizontal scaling of {title}.",
-            "Instrument deep metrics (p50, p95, p99 latency, error rates, saturation) to inform capacity planning.",
-            "Implement defensive timeouts, retry limits with exponential backoff, and circuit breakers.",
-            "Continuously validate system failover through chaos testing and automated recovery drills."
+            f"Always ground your understanding of {title} in concrete examples before abstracting to patterns.",
+            f"Write clean, readable code for {term_a} first; optimize only when profiling confirms a bottleneck.",
+            f"Apply {term_b} patterns incrementally, validating correctness at each stage.",
+            f"Stay current with evolving best practices in {class_name or 'the field'} to avoid stale patterns."
         ]
     }
 
@@ -1140,9 +1518,9 @@ def build_structured_lesson_html(
     if class_description:
         context_banner_items.append(f'<div class="context-item"><span class="context-label">Domain Scope:</span> {html.escape(class_description)}</div>')
     if class_context:
-        context_banner_items.append(f'<div class="context-item"><span class="context-label">🤖 AI Guidance:</span> {html.escape(class_context)}</div>')
+        context_banner_items.append(f'<div class="context-item"><span class="context-label">AI Guidance:</span> {html.escape(class_context)}</div>')
     if subject_context:
-        context_banner_items.append(f'<div class="context-item"><span class="context-label">🎯 Subject Focus:</span> {html.escape(subject_context)}</div>')
+        context_banner_items.append(f'<div class="context-item"><span class="context-label">Subject Focus:</span> {html.escape(subject_context)}</div>')
     if subject_description:
         context_banner_items.append(f'<div class="context-item"><span class="context-label">Subject Scope:</span> {html.escape(subject_description)}</div>')
 
@@ -1150,7 +1528,7 @@ def build_structured_lesson_html(
     if context_banner_items:
         items_joined = "\n    ".join(context_banner_items)
         context_banner_html = f"""  <div class="context-banner">
-    <div class="context-badge">📘 Class: <strong>{html.escape(cls_name)}</strong> &bull; Subject: <strong>{html.escape(subj_name)}</strong></div>
+    <div class="context-badge">Class: <strong>{html.escape(cls_name)}</strong> &bull; Subject: <strong>{html.escape(subj_name)}</strong></div>
     {items_joined}
   </div>"""
 
@@ -1161,237 +1539,249 @@ def build_structured_lesson_html(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{final_title} | AI LMS</title>
   <style>
-    :root {{
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-hover: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --primary: #818cf8;
-      --success: #34d399;
-      --warning: #fbbf24;
-      --danger: #f87171;
-      --border: #334155;
-    }}
+    {PREMIUM_DESIGN_TOKENS_CSS}
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     body {{
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      line-height: 1.65;
-      padding: 3rem 1.5rem;
-      max-width: 900px;
+      line-height: 1.7;
+      padding: 3.5rem 1.5rem 5rem;
+      max-width: 800px;
       margin: 0 auto;
     }}
+    ::selection {{ background: var(--primary-soft); color: var(--text); }}
     header {{
-      margin-bottom: 1.5rem;
+      margin-bottom: 2rem;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 1.5rem;
+      padding-bottom: 1.75rem;
     }}
     .badges {{
       display: flex;
       gap: 0.5rem;
       align-items: center;
-      margin-bottom: 1rem;
+      margin-bottom: 1.1rem;
       flex-wrap: wrap;
     }}
     .badge {{
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       font-weight: 700;
-      padding: 0.25rem 0.65rem;
-      border-radius: 9999px;
-      letter-spacing: 0.03em;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
     }}
-    .badge-class {{
-      background: rgba(129, 140, 248, 0.15);
-      color: var(--primary);
-      border: 1px solid rgba(129, 140, 248, 0.3);
-    }}
-    .badge-subject {{
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-    }}
-    .badge-time {{
-      background: rgba(251, 191, 36, 0.15);
-      color: var(--warning);
-      border: 1px solid rgba(251, 191, 36, 0.3);
-    }}
-    .badge-interactive {{
-      background: rgba(52, 211, 153, 0.15);
-      color: var(--success);
-      border: 1px solid rgba(52, 211, 153, 0.3);
-    }}
+    .badge-class {{ background: var(--primary-soft); color: var(--primary); }}
+    .badge-subject {{ background: var(--secondary-soft); color: var(--secondary); }}
+    .badge-time {{ background: var(--surface-2); color: var(--text-muted); }}
+    .badge-interactive {{ background: var(--success-soft); color: var(--success); }}
     h1 {{
-      font-size: 2.4rem;
+      font-size: 2.1rem;
       font-weight: 800;
-      color: #ffffff;
-      letter-spacing: -0.025em;
+      color: var(--text);
+      letter-spacing: -0.02em;
       margin-bottom: 0.6rem;
       line-height: 1.25;
     }}
     .subtitle {{
-      font-size: 1.15rem;
-      color: var(--muted);
-      line-height: 1.5;
+      font-size: 1.05rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      max-width: 60ch;
     }}
     .context-banner {{
-      background: rgba(30, 41, 59, 0.5);
+      background: var(--surface-2);
       border: 1px solid var(--border);
       border-left: 3px solid var(--primary);
-      border-radius: 0.5rem;
-      padding: 0.85rem 1.25rem;
-      margin: 1.5rem 0 2rem 0;
+      border-radius: 0 10px 10px 0;
+      padding: 0.9rem 1.25rem;
+      margin: 1.75rem 0 2rem;
       font-size: 0.85rem;
-      color: #94a3b8;
+      color: var(--text-muted);
       display: flex;
       flex-direction: column;
       gap: 0.4rem;
     }}
     .context-badge {{
-      color: #f8fafc;
+      color: var(--text);
       font-size: 0.88rem;
+      font-weight: 600;
     }}
     .context-item {{
-      line-height: 1.45;
+      line-height: 1.5;
     }}
     .context-label {{
-      color: var(--accent);
+      color: var(--primary);
       font-weight: 600;
       margin-right: 0.35rem;
     }}
     .objectives-card {{
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 0.75rem;
-      padding: 1.5rem;
+      border-radius: var(--radius);
+      padding: 1.5rem 1.75rem;
       margin: 2rem 0;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+      box-shadow: var(--shadow);
     }}
     .objectives-title {{
-      font-size: 0.95rem;
+      font-size: 0.78rem;
       font-weight: 700;
-      color: var(--accent);
+      color: var(--primary);
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 0.75rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.85rem;
     }}
     .objectives-list {{
-      padding-left: 1.25rem;
-      color: #cbd5e1;
+      list-style: none;
+      color: var(--text);
     }}
     .objectives-list li {{
-      margin-bottom: 0.4rem;
+      position: relative;
+      padding-left: 1.4rem;
+      margin-bottom: 0.55rem;
+      line-height: 1.55;
+    }}
+    .objectives-list li::before {{
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0.5em;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary);
     }}
     section {{
       margin-bottom: 3rem;
     }}
     h2 {{
-      font-size: 1.5rem;
+      font-size: 1.4rem;
       font-weight: 700;
-      color: #ffffff;
-      margin-bottom: 1rem;
+      color: var(--text);
+      margin-bottom: 1.1rem;
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: 0.65rem;
     }}
     h2::before {{
       content: '';
       display: inline-block;
       width: 4px;
-      height: 1.2em;
-      background: var(--accent);
+      height: 1.1em;
+      background: var(--primary);
       border-radius: 2px;
+      flex-shrink: 0;
     }}
     p {{
       margin-bottom: 1.2rem;
-      color: #cbd5e1;
-      font-size: 1.05rem;
-      line-height: 1.7;
+      color: var(--text);
+      opacity: 0.92;
+      font-size: 1.02rem;
+      line-height: 1.75;
     }}
     .callout {{
-      background: rgba(30, 41, 59, 0.7);
-      border-left: 4px solid var(--accent);
-      border-radius: 0 0.5rem 0.5rem 0;
-      padding: 1.25rem;
+      background: var(--surface-2);
+      border-left: 3px solid var(--primary);
+      border-radius: 0 10px 10px 0;
+      padding: 1.15rem 1.4rem;
       margin: 1.5rem 0;
-      color: #e2e8f0;
+      color: var(--text);
+      font-size: 0.98rem;
+      line-height: 1.65;
     }}
     .callout strong {{
-      color: var(--accent);
+      color: var(--primary);
+    }}
+    .code-block {{
+      border: 1px solid var(--code-border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 1.5rem 0;
+      box-shadow: var(--shadow);
+    }}
+    .code-header {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.6rem 0.9rem;
+      background: var(--code-bg);
+      border-bottom: 1px solid var(--code-border);
+    }}
+    .code-dots {{
+      display: flex;
+      gap: 0.35rem;
+    }}
+    .code-dot {{
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: rgba(242, 237, 226, 0.18);
     }}
     pre {{
-      background: #020617;
-      border: 1px solid var(--border);
-      border-radius: 0.5rem;
-      padding: 1.25rem;
+      background: var(--code-bg);
+      padding: 1.25rem 1.4rem;
       overflow-x: auto;
       font-family: 'JetBrains Mono', 'Fira Code', monospace;
-      font-size: 0.9rem;
-      margin: 1.5rem 0;
-      color: #e2e8f0;
-      position: relative;
+      font-size: 0.88rem;
+      color: var(--code-text);
+      margin: 0;
     }}
     .copy-btn {{
-      position: absolute;
-      top: 0.6rem;
-      right: 0.6rem;
-      background: #1e293b;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 0.375rem;
-      padding: 0.25rem 0.6rem;
-      font-size: 0.75rem;
+      background: transparent;
+      border: 1px solid var(--code-border);
+      color: rgba(242, 237, 226, 0.7);
+      border-radius: 6px;
+      padding: 0.25rem 0.65rem;
+      font-size: 0.72rem;
       cursor: pointer;
       font-family: inherit;
-      transition: all 0.2s;
+      transition: all 0.15s ease;
     }}
     .copy-btn:hover {{
-      background: #334155;
-      color: #ffffff;
+      background: rgba(242, 237, 226, 0.08);
+      color: var(--code-text);
     }}
     .table-container {{
       overflow-x: auto;
       margin: 1.5rem 0;
-      border-radius: 0.5rem;
+      border-radius: 10px;
       border: 1px solid var(--border);
     }}
     table {{
       width: 100%;
       border-collapse: collapse;
       text-align: left;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
     }}
     th {{
-      background: #1e293b;
-      color: #ffffff;
+      background: var(--surface-2);
+      color: var(--text);
       padding: 0.75rem 1rem;
       font-weight: 700;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
       border-bottom: 1px solid var(--border);
     }}
     td {{
       padding: 0.75rem 1rem;
-      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
-      color: #cbd5e1;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
     }}
     tr:last-child td {{ border-bottom: none; }}
-    tr:hover td {{ background: rgba(30, 41, 59, 0.5); }}
+    tr:hover td {{ background: var(--surface-2); }}
     .quiz-section {{
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 0.75rem;
+      border-radius: var(--radius);
       padding: 1.75rem;
       margin-top: 3rem;
+      box-shadow: var(--shadow);
     }}
     .quiz-header {{
-      font-size: 1.25rem;
+      font-size: 1.05rem;
       font-weight: 700;
-      color: var(--accent);
+      color: var(--text);
       margin-bottom: 1.25rem;
       display: flex;
       align-items: center;
@@ -1400,87 +1790,185 @@ def build_structured_lesson_html(
       flex-wrap: wrap;
     }}
     .quiz-score-badge {{
-      font-size: 0.8rem;
+      font-size: 0.75rem;
       font-weight: 700;
-      padding: 0.2rem 0.6rem;
-      border-radius: 9999px;
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--text-muted);
+    }}
+    .quiz-score-badge.is-correct {{
+      background: var(--success-soft);
+      color: var(--success);
     }}
     .quiz-card {{
-      background: #0f172a;
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 0.5rem;
+      border-radius: 10px;
       padding: 1.25rem;
-      margin-bottom: 1.25rem;
+      margin-bottom: 1.1rem;
     }}
     .quiz-question {{
       font-weight: 600;
       margin-bottom: 1rem;
-      color: #ffffff;
-      font-size: 1rem;
+      color: var(--text);
+      font-size: 0.98rem;
     }}
     .quiz-options {{
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: 0.55rem;
     }}
     .quiz-option-btn {{
-      background: #1e293b;
+      background: var(--surface);
       border: 1px solid var(--border);
-      color: #cbd5e1;
-      padding: 0.75rem 1rem;
-      border-radius: 0.375rem;
+      color: var(--text);
+      padding: 0.7rem 1rem;
+      border-radius: 8px;
       text-align: left;
       cursor: pointer;
-      font-size: 0.95rem;
-      transition: all 0.2s;
+      font-size: 0.92rem;
+      font-family: inherit;
+      transition: all 0.15s ease;
     }}
     .quiz-option-btn:hover {{
-      border-color: var(--accent);
-      color: #ffffff;
-      background: #273549;
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }}
+    .quiz-option-btn:disabled {{ cursor: default; }}
+    .quiz-option-btn.is-correct {{
+      border-color: var(--success);
+      background: var(--success-soft);
+      color: var(--text);
+    }}
+    .quiz-option-btn.is-incorrect {{
+      border-color: var(--danger);
+      background: var(--danger-soft);
+      color: var(--text);
     }}
     .quiz-feedback {{
       margin-top: 0.75rem;
       padding: 0.75rem 1rem;
-      border-radius: 0.375rem;
-      font-size: 0.9rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      line-height: 1.55;
       display: none;
     }}
+    .quiz-feedback.is-correct {{
+      display: block;
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid var(--success);
+    }}
+    .quiz-feedback.is-incorrect {{
+      display: block;
+      background: var(--danger-soft);
+      color: var(--danger);
+      border: 1px solid var(--danger);
+    }}
     .takeaways-card {{
-      background: rgba(30, 41, 59, 0.5);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 0.75rem;
-      padding: 1.5rem;
+      border-radius: var(--radius);
+      padding: 1.5rem 1.75rem;
       margin-top: 2rem;
     }}
     .takeaways-title {{
-      font-size: 1rem;
+      font-size: 0.85rem;
       font-weight: 700;
-      color: var(--success);
-      margin-bottom: 0.75rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
+      color: var(--secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.85rem;
     }}
     .takeaways-list {{
-      padding-left: 1.25rem;
-      color: #cbd5e1;
+      list-style: none;
     }}
     .takeaways-list li {{
-      margin-bottom: 0.4rem;
+      position: relative;
+      padding-left: 1.6rem;
+      margin-bottom: 0.6rem;
+      color: var(--text);
+      line-height: 1.55;
+    }}
+    .takeaways-list li::before {{
+      content: '✓';
+      position: absolute;
+      left: 0;
+      top: -0.05em;
+      width: 1.05rem;
+      height: 1.05rem;
+      border-radius: 50%;
+      background: var(--success-soft);
+      color: var(--success);
+      font-size: 0.65rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }}
+    .lms-theme-toggle {{
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 99999;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      user-select: none;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+    }}
+    :root[data-theme="dark"] .lms-theme-toggle, html.dark .lms-theme-toggle, body.dark .lms-theme-toggle {{
+      background: rgba(32, 28, 22, 0.88);
+      color: #f4efe7;
+      border: 1px solid rgba(255, 246, 235, 0.2);
+    }}
+    :root[data-theme="light"] .lms-theme-toggle, html.light .lms-theme-toggle, body.light .lms-theme-toggle {{
+      background: rgba(255, 250, 242, 0.92);
+      color: #24201b;
+      border: 1px solid rgba(64, 55, 45, 0.2);
+    }}
+    .lms-theme-toggle:hover {{
+      transform: translateY(-1px) scale(1.03);
+    }}
+    .lms-theme-toggle:active {{
+      transform: translateY(0) scale(0.98);
+    }}
+    :root[data-theme="dark"] .lms-theme-icon-moon, html.dark .lms-theme-icon-moon {{ display: none; }}
+    :root[data-theme="dark"] .lms-theme-icon-sun, html.dark .lms-theme-icon-sun {{ display: inline-block; }}
+    :root[data-theme="light"] .lms-theme-icon-sun, html.light .lms-theme-icon-sun {{ display: none; }}
+    :root[data-theme="light"] .lms-theme-icon-moon, html.light .lms-theme-icon-moon {{ display: inline-block; }}
+    @media print {{
+      .lms-theme-toggle {{ display: none !important; }}
+    }}
+    @media (max-width: 640px) {{
+      body {{ padding: 2rem 1.1rem 4rem; }}
+      h1 {{ font-size: 1.6rem; }}
     }}
   </style>
 </head>
 <body>
+  <button id="lms-theme-toggle" class="lms-theme-toggle" type="button" aria-label="Toggle theme">
+    <svg class="lms-theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+    <svg class="lms-theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+    <span class="lms-theme-label">Theme</span>
+  </button>
   <header>
     <div class="badges">
       <span class="badge badge-class">{cls_name}</span>
       <span class="badge badge-subject">{subj_name}</span>
-      <span class="badge badge-time">⏱️ 8 min read</span>
-      <span class="badge badge-interactive">⚡ Interactive Simulation</span>
+      <span class="badge badge-time">8 min read</span>
+      <span class="badge badge-interactive">Interactive</span>
     </div>
     <h1>{final_title}</h1>
     <div class="subtitle">{profile["subtitle"]}</div>
@@ -1489,7 +1977,7 @@ def build_structured_lesson_html(
 {context_banner_html}
 
   <div class="objectives-card">
-    <div class="objectives-title">🎯 Core Learning Objectives</div>
+    <div class="objectives-title">Learning Objectives</div>
     <ul class="objectives-list">
 {objs_html}
     </ul>
@@ -1533,28 +2021,80 @@ def build_structured_lesson_html(
   <section>
     <h2>Production Implementation Pattern</h2>
     <p>Below is a production-grade TypeScript implementation illustrating the core architectural mechanics:</p>
-    <pre><code><button class="copy-btn" onclick="navigator.clipboard.writeText(this.parentElement.innerText); this.innerText='Copied!'; setTimeout(() => this.innerText='Copy', 2000)">Copy</button>{html.escape(profile["code"])}</code></pre>
+    <div class="code-block">
+      <div class="code-header">
+        <span class="code-dots"><span class="code-dot"></span><span class="code-dot"></span><span class="code-dot"></span></span>
+        <button class="copy-btn" onclick="const codeEl=this.closest('.code-block').querySelector('code'); navigator.clipboard.writeText(codeEl.innerText); this.innerText='Copied'; setTimeout(() => this.innerText='Copy', 2000)">Copy</button>
+      </div>
+      <pre><code>{html.escape(profile["code"])}</code></pre>
+    </div>
   </section>
 
   <!-- Interactive Knowledge Check Quiz -->
   <div class="quiz-section">
     <div class="quiz-header">
-      <span>🧠 Interactive Knowledge Check</span>
+      <span>Knowledge Check</span>
       <span class="quiz-score-badge" id="quizScoreBadge">Score: 0 / {len(profile["quiz"])}</span>
     </div>
-    
+
 {quiz_cards_html}
   </div>
 
   <div class="takeaways-card">
-    <div class="takeaways-title">🏁 Key Takeaways & Checklist</div>
+    <div class="takeaways-title">Key Takeaways</div>
     <ul class="takeaways-list">
 {takeaways_html}
     </ul>
   </div>
 
   <script>
-    let answered = 0;
+    function getActiveTheme() {{
+      var dt = document.documentElement.getAttribute('data-theme');
+      if (dt === 'light' || dt === 'dark') return dt;
+      return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    }}
+    function updateThemeBtn(theme) {{
+      var btn = document.getElementById('lms-theme-toggle');
+      if (!btn) return;
+      btn.setAttribute('title', theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode');
+      var label = btn.querySelector('.lms-theme-label');
+      if (label) label.textContent = theme === 'dark' ? 'Light' : 'Dark';
+    }}
+    function setLmsTheme(theme) {{
+      if (!theme) return;
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.classList.remove('light', 'dark');
+      document.documentElement.classList.add(theme);
+      if (document.body) {{
+        document.body.classList.remove('light', 'dark');
+        document.body.classList.add(theme);
+      }}
+      updateThemeBtn(theme);
+    }}
+    function toggleLmsTheme() {{
+      var next = getActiveTheme() === 'dark' ? 'light' : 'dark';
+      try {{ localStorage.setItem('lms-theme-pref', next); }} catch (e) {{}}
+      setLmsTheme(next);
+      try {{ parent.postMessage({{ __lms: 1, type: 'theme-toggle', theme: next }}, '*'); }} catch (e) {{}}
+    }}
+    var themeBtn = document.getElementById('lms-theme-toggle');
+    if (themeBtn) {{
+      themeBtn.onclick = toggleLmsTheme;
+      try {{
+        var savedTheme = localStorage.getItem('lms-theme-pref');
+        if (savedTheme === 'light' || savedTheme === 'dark') setLmsTheme(savedTheme);
+        else updateThemeBtn(getActiveTheme());
+      }} catch (e) {{
+        updateThemeBtn(getActiveTheme());
+      }}
+    }}
+    window.addEventListener('message', function (e) {{
+      var data = e.data;
+      if (data && data.__lms === 1 && (data.type === 'set-theme' || data.type === 'theme-change')) {{
+        setLmsTheme(data.theme);
+      }}
+    }});
+
     let correctCount = 0;
     const totalQ = {len(profile["quiz"])};
 
@@ -1564,28 +2104,19 @@ def build_structured_lesson_html(
       const btns = card.querySelectorAll('.quiz-option-btn');
       btns.forEach((btn, idx) => {{
         btn.disabled = true;
-        btn.style.cursor = 'default';
         if (idx === optIdx) {{
-          btn.style.borderColor = isCorrect ? '#22c55e' : '#ef4444';
-          btn.style.background = isCorrect ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)';
-          btn.style.color = '#ffffff';
+          btn.classList.add(isCorrect ? 'is-correct' : 'is-incorrect');
         }}
       }});
-      fb.style.display = 'block';
-      fb.style.background = isCorrect ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)';
-      fb.style.color = isCorrect ? '#4ade80' : '#f87171';
-      fb.style.border = '1px solid ' + (isCorrect ? '#22c55e' : '#ef4444');
-      fb.innerHTML = (isCorrect ? '<strong>Correct!</strong> ' : '<strong>Incorrect.</strong> ') + explanation;
+      fb.classList.add(isCorrect ? 'is-correct' : 'is-incorrect');
+      fb.innerHTML = (isCorrect ? '<strong>Correct.</strong> ' : '<strong>Not quite.</strong> ') + explanation;
 
-      answered++;
       if (isCorrect) correctCount++;
       const scoreBadge = document.getElementById('quizScoreBadge');
       if (scoreBadge) {{
-        scoreBadge.innerText = 'Score: ' + correctCount + ' / ' + totalQ + ' (' + Math.round((correctCount / totalQ) * 100) + '%)';
+        scoreBadge.innerText = 'Score: ' + correctCount + ' / ' + totalQ;
         if (correctCount === totalQ) {{
-          scoreBadge.style.background = 'rgba(34, 197, 94, 0.2)';
-          scoreBadge.style.color = '#4ade80';
-          scoreBadge.style.borderColor = 'rgba(34, 197, 94, 0.4)';
+          scoreBadge.classList.add('is-correct');
         }}
       }}
     }}

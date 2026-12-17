@@ -286,6 +286,18 @@ def register(cursor) -> None:
     if "user_id" not in [row[1] for row in cursor.fetchall()]:
         cursor.execute("ALTER TABLE project_nodes ADD COLUMN user_id INTEGER DEFAULT NULL;")
 
+    # One AI Planner workspace per project: requirements, Q&A, timeline, plan and chat live in `state` as JSON
+    # (the client owns its shape; the server only stores it). Deleted with the project.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS project_plans (
+            project_id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            state TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+        )
+    """)
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS goal_nodes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -350,6 +362,94 @@ def register(cursor) -> None:
         cursor.execute("ALTER TABLE tasks ADD COLUMN pareto_reason TEXT DEFAULT NULL;")
     if "pareto_locked" not in columns:
         cursor.execute("ALTER TABLE tasks ADD COLUMN pareto_locked INTEGER DEFAULT 0;")
+    # A reminder time (UTC ISO 8601, e.g. 2026-11-15T11:30:00.000Z). The browser fires it; NULL = no reminder.
+    if "remind_at" not in columns:
+        cursor.execute("ALTER TABLE tasks ADD COLUMN remind_at TEXT DEFAULT NULL;")
+    if "reminder_sent_at" not in columns:
+        cursor.execute("ALTER TABLE tasks ADD COLUMN reminder_sent_at TEXT DEFAULT NULL;")
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER DEFAULT 0,
+            endpoint TEXT NOT NULL UNIQUE,
+            p256dh TEXT NOT NULL,
+            auth TEXT NOT NULL,
+            user_agent TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_push_user_id ON push_subscriptions(user_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_push_endpoint ON push_subscriptions(endpoint);")
+
+    # FCM device tokens of the Android app (Capacitor shell)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS fcm_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            token TEXT NOT NULL UNIQUE,
+            platform TEXT DEFAULT 'android',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_fcm_user_id ON fcm_tokens(user_id);")
+
+    # Scheduler: reminders and AI jobs that run on a rule (schedules/db.py). `rule` is canonical JSON from
+    # normalize_rule; one run row per occurrence (UNIQUE) so a phone and an open tab never run the same one twice.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS todo_schedules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'reminder',
+            message TEXT DEFAULT NULL,
+            rule TEXT NOT NULL,
+            timezone TEXT DEFAULT NULL,
+            agent_context TEXT NOT NULL DEFAULT 'tasks',
+            add_tasks INTEGER NOT NULL DEFAULT 0,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            source_text TEXT DEFAULT NULL,
+            last_run_at TEXT DEFAULT NULL,
+            last_status TEXT DEFAULT NULL,
+            last_output TEXT DEFAULT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_todo_schedules_user_id ON todo_schedules(user_id);")
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS todo_schedule_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            schedule_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            scheduled_for TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'web',
+            status TEXT NOT NULL DEFAULT 'running',
+            title TEXT DEFAULT NULL,
+            output TEXT DEFAULT NULL,
+            created_task_ids TEXT DEFAULT NULL,
+            started_at TEXT NOT NULL DEFAULT (datetime('now')),
+            finished_at TEXT DEFAULT NULL,
+            UNIQUE (schedule_id, scheduled_for)
+        );
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_todo_schedule_runs_schedule ON todo_schedule_runs(schedule_id);")
+    # Assistant upgrade (2026-11-17): an AI job may search the web and write a full report; a run keeps that report
+    # and the pages it read. `output` stays the short notification text the phone shows.
+    cursor.execute("PRAGMA table_info(todo_schedules);")
+    sch_cols = [row[1] for row in cursor.fetchall()]
+    if "use_web" not in sch_cols:
+        cursor.execute("ALTER TABLE todo_schedules ADD COLUMN use_web INTEGER NOT NULL DEFAULT 0;")
+    if "write_report" not in sch_cols:
+        cursor.execute("ALTER TABLE todo_schedules ADD COLUMN write_report INTEGER NOT NULL DEFAULT 0;")
+    cursor.execute("PRAGMA table_info(todo_schedule_runs);")
+    run_cols = [row[1] for row in cursor.fetchall()]
+    if "report" not in run_cols:
+        cursor.execute("ALTER TABLE todo_schedule_runs ADD COLUMN report TEXT DEFAULT NULL;")
+    if "sources" not in run_cols:
+        cursor.execute("ALTER TABLE todo_schedule_runs ADD COLUMN sources TEXT DEFAULT NULL;")
 
     # 2. quick_tasks table
     cursor.execute("PRAGMA table_info(quick_tasks);")
@@ -421,3 +521,49 @@ def register(cursor) -> None:
         cursor.execute("ALTER TABLE projects ADD COLUMN pareto_reason TEXT DEFAULT NULL;")
     if "pareto_locked" not in proj_cols:
         cursor.execute("ALTER TABLE projects ADD COLUMN pareto_locked INTEGER DEFAULT 0;")
+
+    # ── Routines (2026-11-17, routines/db.py) ─────────────────────────────────
+    # Lists you tick off each day. kind 'dailies' = the group every user gets (on every day, never deleted; the partial
+    # unique index keeps it to one per user), 'custom' = one the user made. `days` = the weekdays a custom group is on,
+    # comma-separated 0-6 with 0 = Sunday (JavaScript's getDay()), NULL = none; `active_on` = a local date the user
+    # switched it on for (the day before a deployment). An item counts as done on the local date in `done_on`, so
+    # nothing has to be reset at midnight.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS routine_groups (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'custom',
+            days TEXT DEFAULT NULL,
+            active_on TEXT DEFAULT NULL,
+            order_index INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_routine_groups_user_id ON routine_groups(user_id);")
+    cursor.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_routine_groups_dailies ON routine_groups(user_id) WHERE kind = 'dailies';"
+    )
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS routine_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            group_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'p3',
+            notes TEXT DEFAULT NULL,
+            done_on TEXT DEFAULT NULL,
+            order_index INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (group_id) REFERENCES routine_groups(id) ON DELETE CASCADE
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_routine_items_user_id ON routine_items(user_id);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_routine_items_group_id ON routine_items(group_id);")
+
+    # Pinned tasks sit at the top of Today, highest priority first (2026-11-17).
+    cursor.execute("PRAGMA table_info(tasks);")
+    if "pinned" not in [row[1] for row in cursor.fetchall()]:
+        cursor.execute("ALTER TABLE tasks ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;")

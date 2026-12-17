@@ -1,6 +1,6 @@
 'use client';
 
-import { apiFetch } from '../http/apiClient';
+import { apiFetch, parseApiError } from '../http/apiClient';
 
 export interface Question {
   id: string;
@@ -10,8 +10,12 @@ export interface Question {
   difficulty: 'Easy' | 'Medium' | 'Hard';
   questionType?: string;
   dateEncountered: string;
+  /** The session this question was generated for (undefined for offline/local questions). */
+  sessionId?: string;
   lastReviewed: string | null;
   userPerformance?: number;
+  /** The question's topics (e.g. ["System Design", "Rate Limiter"]). */
+  topics?: string[];
 }
 
 function mapBackendQuestion(q: any): Question {
@@ -38,8 +42,12 @@ function mapBackendQuestion(q: any): Question {
     difficulty,
     questionType: q.question_type || q.sub_type,
     dateEncountered: q.question_date,
+    sessionId: q.session_id != null ? String(q.session_id) : undefined,
     lastReviewed: q.last_reviewed || null,
     userPerformance: q.user_performance ?? undefined,
+    topics: Array.isArray(q.topics)
+      ? q.topics.filter((t: unknown) => typeof t === 'string' && t)
+      : [],
   };
 }
 
@@ -56,6 +64,20 @@ export const questionsService = {
       console.error('Failed to fetch questions:', error);
       return [];
     }
+  },
+
+  async getById(id: string): Promise<Question | null> {
+    try {
+      const res = await apiFetch(`/questions/${id}`);
+      if (res.ok) {
+        const data = await res.json();
+        return mapBackendQuestion(data);
+      }
+    } catch (error) {
+      console.error(`Failed to fetch question ${id}:`, error);
+    }
+    const all = await this.getAll();
+    return all.find((q) => String(q.id) === String(id)) || null;
   },
 
   async upsertMany(questions: Omit<Question, 'id'>[]): Promise<void> {
@@ -114,10 +136,48 @@ export const questionsService = {
         }),
       });
       if (!res.ok) {
-        throw new Error(`HTTP error! status: ${res.status}`);
+        throw new Error(await parseApiError(res));
       }
     } catch (error) {
       console.error(`Failed to update performance for question ${id}:`, error);
+      // Callers show the failure; a swallowed error used to report "Mastered" after a 401 / 404.
+      throw error;
+    }
+  },
+
+  async clearDuplicates(): Promise<{ cleared_count: number; message: string }> {
+    try {
+      const res = await apiFetch('/questions/clear-duplicates', {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      return await res.json();
+    } catch (error) {
+      console.error('Failed to clear duplicates:', error);
+      throw error;
+    }
+  },
+
+  async importDeck(payload: {
+    date?: string;
+    session?: string;
+    format?: string;
+    questions: any[];
+  }): Promise<{ success: boolean; total: number; inserted: number; duplicates: number; message: string }> {
+    try {
+      const res = await apiFetch('/questions/import-deck', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      return await res.json();
+    } catch (error) {
+      console.error('Failed to import deck to question bank:', error);
+      throw error;
     }
   },
 };

@@ -1,1 +1,11 @@
 @import './tailwind.css';
+/* The To-Do Assistant (plain CSS on the shared tokens; after tailwind.css on purpose, see the file). */
+@import './assistant.css';
+/* To-Do Routines and Today's Pinned / Routine groups (same approach as assistant.css). */
+@import './routines.css';
+/* Guided Practice, the page behind a DSA topic's Guided Practice card (its own purple accent, see the file). */
+@import './guided-practice.css';
+/* AI Interactive Workbooks in the LMS (their own soft sage accent and pastel wash, see the file). */
+@import './workbook.css';
+/* Swipe Reader: the Read view's typography and the pdf.js text layer (see the file). */
+@import './swipe-reader.css';

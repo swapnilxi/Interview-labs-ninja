@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import Header from '@/components/common/Header';
 import LessonViewerModule from '@/modules/ai-lms/LessonViewerModule';
+import RouteSpinner from '@/modules/ai-lms/components/RouteSpinner';
+import RequireAuth from '@/modules/auth/RequireAuth';
 
 interface PageProps {
   params: Promise<{
@@ -13,7 +16,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { lessonSlug } = await params;
   const formatted = lessonSlug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   return {
-    title: `${formatted} - AI LMS Lesson | InterviewNinja`,
+    title: `${formatted} - AI LMS Lesson | Lab Ninja`,
     description: `Interactive lesson viewer for ${formatted}.`,
   };
 }
@@ -24,12 +27,17 @@ export default async function DirectLessonViewerPage({ params }: PageProps) {
   return (
     <>
       <Header />
-      <main className="min-h-screen bg-background pt-[60px]">
-        <LessonViewerModule
-          classSlug={classSlug}
-          lessonSlug={lessonSlug}
-        />
-      </main>
+      <RequireAuth feature="AI LMS">
+        <main className="min-h-screen bg-background pt-[60px]">
+          <Suspense fallback={<RouteSpinner />}>
+            <LessonViewerModule
+              classSlug={classSlug}
+              lessonSlug={lessonSlug}
+            />
+          </Suspense>
+        </main>
+      </RequireAuth>
     </>
   );
 }
+

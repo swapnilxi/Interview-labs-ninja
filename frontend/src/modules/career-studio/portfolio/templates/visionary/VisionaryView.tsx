@@ -55,7 +55,7 @@ function visionaryCss(accentHex: string): string {
   return `
 @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 
-.vn-root { font-family: 'Inter', ui-sans-serif, sans-serif; background: #020617; color: #cbd5e1; scroll-behavior: smooth; }
+.vn-root { font-family: 'Inter', ui-sans-serif, sans-serif; background: #020617; color: #cbd5e1; scroll-behavior: smooth; overflow-x: clip; }
 .vn-root * { box-sizing: border-box; }
 .vn-root h1, .vn-root h2, .vn-root h3 { margin: 0; }
 .vn-accent-serif { font-family: 'Instrument Serif', Georgia, serif; font-style: italic; }
@@ -65,6 +65,8 @@ function visionaryCss(accentHex: string): string {
 .vn-orb-1 { top: -10%; left: -10%; width: 500px; height: 500px; background: rgba(79,70,229,.20); filter: blur(140px); }
 .vn-orb-2 { bottom: -5%; right: -5%; width: 600px; height: 600px; background: rgba(8,145,178,.10); filter: blur(160px); }
 .vn-orb-3 { top: 45%; right: -10%; width: 450px; height: 450px; background: rgba(99,102,241,.10); filter: blur(150px); }
+.vn-canvas-host { position: sticky; top: 0; width: 100%; height: 100vh; height: 100dvh; z-index: 0; pointer-events: none; margin-bottom: -100vh; margin-bottom: -100dvh; overflow: hidden; }
+.vn-canvas-host canvas { display: block; width: 100%; height: 100%; }
 
 .vn-cursor-dot { position: fixed; top: 0; left: 0; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.8); pointer-events: none; z-index: 9999; will-change: transform; transition: width .18s ease, height .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease, margin .18s ease; }
 .vn-cursor-dot.vn-cursor-active { width: 34px; height: 34px; margin: -13px 0 0 -13px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.6); box-shadow: none; }
@@ -93,8 +95,7 @@ function visionaryCss(accentHex: string): string {
 .vn-name { font-size: clamp(2.4rem, 7vw, 5.5rem); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; white-space: nowrap; background: linear-gradient(160deg, #fff 0%, #f1f5f9 45%, #94a3b8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .vn-role { margin: 18px 0 0; font-size: clamp(1rem, 2vw, 1.2rem); color: #94a3b8; }
 .vn-tagline { margin: 14px auto 0; max-width: 600px; font-size: 16px; color: #cbd5e1; }
-.vn-hero-canvas { width: 100%; max-width: 620px; height: 300px; margin: 30px auto 0; }
-.vn-cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.vn-cta-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 28px; }
 .vn-btn-solid { padding: 13px 28px; border-radius: 999px; background: ${accentHex}; color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; box-shadow: 0 0 24px ${accentHex}66; transition: transform .2s ease; }
 .vn-btn-solid:hover { transform: translateY(-2px); }
 .vn-btn-ghost { padding: 13px 28px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.15); color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; transition: transform .2s ease, border-color .2s ease; }
@@ -191,6 +192,28 @@ function extractContent(widgets: PortfolioWidget[]) {
   return { hero, contact, about, skills, stats, projects, experience };
 }
 
+function findScrollContainer(el: HTMLElement | null): HTMLElement | Window {
+  let node: HTMLElement | null = el?.parentElement ?? null;
+  while (node && node !== document.documentElement) {
+    const { overflowY } = window.getComputedStyle(node);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 2) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return window;
+}
+
+function getScrollProgress(target: HTMLElement | Window): number {
+  if (target === window) {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    return max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+  }
+  const el = target as HTMLElement;
+  const max = el.scrollHeight - el.clientHeight;
+  return max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0;
+}
+
 export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWidget[]; theme?: PortfolioTheme | null }) {
   const accentHex = ACCENT_HEX[theme?.accent || 'violet'] || ACCENT_HEX.violet;
   const { hero, contact, about, skills, stats, projects, experience } = extractContent(widgets);
@@ -206,10 +229,14 @@ export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWi
   // class toggling (not React state) so a high-frequency scroll listener
   // doesn't re-render the whole page every frame.
   useEffect(() => {
-    const onScroll = () => navRef.current?.classList.toggle('vn-nav-scrolled', window.scrollY > 40);
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const scrollTarget = findScrollContainer(rootRef.current);
+    const onScroll = () => {
+      const y = scrollTarget === window ? window.scrollY : (scrollTarget as HTMLElement).scrollTop;
+      navRef.current?.classList.toggle('vn-nav-scrolled', y > 40);
+    };
+    scrollTarget.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => scrollTarget.removeEventListener('scroll', onScroll);
   }, []);
 
   // Keep the hero name on one line at any viewport width — same fix as
@@ -235,20 +262,21 @@ export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWi
     return () => ro.disconnect();
   }, [hero.headline]);
 
-  // Three.js hero artifact: a frosted-glass octahedron shell around a
-  // metallic core, wrapped in a wireframe lattice with orbiting translucent
-  // data panels and a slow particle drift. Tilts toward the pointer.
+  // Three.js persistent scroll stage: a frosted-glass octahedron shell around
+  // a metallic core, wrapped in a wireframe lattice with orbiting translucent
+  // data panels and a slow particle drift. Tilts toward the pointer and
+  // interpolates Z-depth + artifact roll from scroll progress.
   useEffect(() => {
     const host = canvasHostRef.current;
-    if (!host || host.clientWidth === 0) return;
+    if (!host || host.clientWidth === 0 || host.clientHeight === 0) return;
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x050507, 0.08);
     const camera = new THREE.PerspectiveCamera(45, host.clientWidth / host.clientHeight, 0.1, 100);
     camera.position.z = 6;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
-    renderer.setSize(host.clientWidth, host.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(host.clientWidth, host.clientHeight);
     host.appendChild(renderer.domElement);
 
     const artifactGroup = new THREE.Group();
@@ -296,9 +324,24 @@ export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWi
     light2.position.set(-3, -2, 2);
     scene.add(light2);
 
+    const motionQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+    let reducedMotion = motionQuery?.matches ?? false;
+
+    const scrollTarget = findScrollContainer(host);
+    let targetScroll = getScrollProgress(scrollTarget);
+    let currentScroll = targetScroll;
+    const onScroll = () => {
+      targetScroll = getScrollProgress(scrollTarget);
+    };
+    scrollTarget.addEventListener('scroll', onScroll, { passive: true });
+
     let targetX = 0, targetY = 0;
     const onMouseMove = (e: MouseEvent) => {
+      if (reducedMotion) return;
       const r = host.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
       targetX = ((e.clientX - r.left) / r.width - 0.5) * 2;
       targetY = ((e.clientY - r.top) / r.height - 0.5) * 2;
     };
@@ -307,7 +350,13 @@ export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWi
     let raf = 0;
     const start = performance.now();
     const animate = () => {
+      if (reducedMotion) return;
       const t = (performance.now() - start) / 1000;
+      currentScroll += (targetScroll - currentScroll) * 0.06;
+      camera.position.z = 6 - currentScroll * 2.4;
+      artifactGroup.rotation.z = currentScroll * 0.45;
+      particles.position.z = currentScroll * 1.2;
+
       artifactGroup.rotation.y += (targetX * 0.3 - artifactGroup.rotation.y) * 0.02 + 0.0015;
       artifactGroup.rotation.x += (targetY * 0.2 - artifactGroup.rotation.x) * 0.02;
       artifactGroup.position.y = Math.sin(t * 0.5) * 0.05;
@@ -318,20 +367,44 @@ export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWi
       renderer.render(scene, camera);
       raf = requestAnimationFrame(animate);
     };
-    animate();
 
-    const onResize = () => {
-      if (!host) return;
-      renderer.setSize(host.clientWidth, host.clientHeight);
-      camera.aspect = host.clientWidth / host.clientHeight;
-      camera.updateProjectionMatrix();
+    if (reducedMotion) {
+      renderer.render(scene, camera);
+    } else {
+      animate();
+    }
+
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      reducedMotion = e.matches;
+      if (reducedMotion) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        renderer.render(scene, camera);
+      } else if (!raf) {
+        animate();
+      }
     };
-    window.addEventListener('resize', onResize);
+    motionQuery?.addEventListener?.('change', onMotionChange);
+
+    const updateSize = () => {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      if (reducedMotion) renderer.render(scene, camera);
+    };
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(host);
 
     return () => {
       cancelAnimationFrame(raf);
+      ro.disconnect();
+      scrollTarget.removeEventListener('scroll', onScroll);
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('resize', onResize);
+      motionQuery?.removeEventListener?.('change', onMotionChange);
       shellGeo.dispose(); shellMat.dispose();
       latticeGeo.dispose(); latticeMat.dispose();
       coreGeo.dispose(); coreMat.dispose();
@@ -393,11 +466,12 @@ export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWi
   const nextNum = () => String(++sectionCount).padStart(2, '0');
 
   return (
-    <div ref={rootRef} className="w-full overflow-x-hidden relative vn-root">
+    <div ref={rootRef} className="w-full relative vn-root">
       <style dangerouslySetInnerHTML={{ __html: visionaryCss(accentHex) }} />
       <div className="vn-orb vn-orb-1" />
       <div className="vn-orb vn-orb-2" />
       <div className="vn-orb vn-orb-3" />
+      <div ref={canvasHostRef} className="vn-canvas-host" aria-hidden="true" />
       <div ref={cursorRef} className="vn-cursor-dot hidden md:block" />
 
       <nav ref={navRef} className="vn-nav">
@@ -428,7 +502,6 @@ export default function VisionaryView({ widgets, theme }: { widgets: PortfolioWi
         </div>
         {hero.subheadline && <p className="vn-role">{hero.subheadline}</p>}
         {hero.tagline && <p className="vn-tagline">{hero.tagline}</p>}
-        <div ref={canvasHostRef} className="vn-hero-canvas" />
         {(contact.email || links[0]?.url) && (
           <div className="vn-cta-row">
             {contact.email && <a href={`mailto:${contact.email}`} className="vn-btn-solid">Get in touch</a>}
