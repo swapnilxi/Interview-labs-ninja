@@ -89,3 +89,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .env*
+
+# Local Graphify environment and generated index
+/.graphify-venv/
+/graphify-out/
