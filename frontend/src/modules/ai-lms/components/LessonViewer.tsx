@@ -22,6 +22,7 @@ import type {
   VisualExplanationResult,
 } from '../types';
 import ConfirmDialog from './ConfirmDialog';
+import AgentTaskHandoff from './AgentTaskHandoff';
 import VoiceAssistant from './VoiceAssistant';
 import LmsHtmlFrame from './LmsHtmlFrame';
 import { useDevContentRefresh } from '../utils/useDevContentRefresh';
@@ -471,6 +472,7 @@ export default function LessonViewer({
 
             {/* Action Toolbar */}
             <div className="flex items-center gap-1.5 justify-end flex-wrap">
+              <AgentTaskHandoff lmsClass={lmsClass} subject={subject} lesson={currentLesson} />
               <button
                 type="button"
                 onClick={handleDownload}
