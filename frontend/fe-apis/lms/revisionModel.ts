@@ -9,6 +9,6 @@ export function requestedRevisionModel(fields: {
   let label = chosen;
   if (chosen === 'custom') label = text(fields.customModel) || chosen;
   else if (chosen === 'ollama') label = text(fields.ollamaModel) || chosen;
-  else if (chosen.startsWith('ollama::')) label = chosen.slice('ollama::'.length) || 'ollama';
+  else if (chosen.startsWith('ollama::')) label = chosen.slice('ollama::'.length).trim() || 'ollama';
   return (label || 'Configured default').slice(0, 160);
 }

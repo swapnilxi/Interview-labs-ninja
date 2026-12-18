@@ -78,5 +78,7 @@ test('revision labels use the requested provider instead of the inactive Ollama 
   assert.equal(requestedRevisionModel({ ...stale, model: 'custom', customModel: 'custom-active' }), 'custom-active');
   assert.equal(requestedRevisionModel({ ...stale, model: 'ollama' }), 'llama3.2');
   assert.equal(requestedRevisionModel({ ...stale, model: 'ollama::qwen' }), 'qwen');
+  assert.equal(requestedRevisionModel({ ...stale, model: 'ollama::  qwen  ' }), 'qwen');
+  assert.equal(requestedRevisionModel({ ...stale, model: 'ollama::   ' }), 'ollama');
   assert.equal(requestedRevisionModel(stale), 'Configured default');
 });
