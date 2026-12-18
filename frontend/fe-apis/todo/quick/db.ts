@@ -40,7 +40,7 @@ const QT_COLUMNS =
   'pareto_reason, pareto_locked';
 
 /** Port of `create_quick_task` (task_date defaults to today). */
-export function createQuickTask(userId: number, title: string, opts: { task_date?: string | null; quadrant?: string; source?: string; original_task_id?: number | null; order_index?: number; due_date?: string | null; time_estimate?: string | null } = {}): Row {
+export function createQuickTask(userId: number, title: string, opts: { task_date?: string | null; quadrant?: string; source?: string; original_task_id?: number | null; order_index?: number; due_date?: string | null; time_estimate?: string | null; context?: string | null } = {}): Row {
   const {
     quadrant = UNSORTED,
     source = 'manual',
@@ -48,15 +48,16 @@ export function createQuickTask(userId: number, title: string, opts: { task_date
     order_index = 0,
     due_date = null,
     time_estimate = null,
+    context = null,
   } = opts;
   const taskDate = opts.task_date || todayIso();
   return withTodoDb((db) => {
     const { lastInsertRowid } = db.run(
       `
-      INSERT INTO quick_tasks (user_id, title, quadrant, date, source, original_task_id, order_index, due_date, time_estimate)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO quick_tasks (user_id, title, quadrant, date, source, original_task_id, order_index, due_date, time_estimate, context)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
-      userId, title, quadrant, taskDate, source, original_task_id, order_index, due_date, time_estimate,
+      userId, title, quadrant, taskDate, source, original_task_id, order_index, due_date, time_estimate, context,
     );
     return quickTaskRowToDict(db.get(`SELECT ${QT_COLUMNS} FROM quick_tasks WHERE id = ?`, lastInsertRowid)!);
   });
