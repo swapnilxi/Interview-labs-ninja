@@ -12,6 +12,7 @@ import type { LabManagementConfig } from './types';
 
 const CAN_ALL = {
   move: true,
+  rename: true,
   remove: true,
   share: true,
   addGroup: true,

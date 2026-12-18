@@ -8,7 +8,7 @@ import Icon from '@/components/ui/AppIcon';
 import ConfirmHost from '@/components/ui/ConfirmHost';
 import LabCopilot, { LabCopilotRail } from '@/modules/labs/common/LabCopilot';
 import { LabMobileBar, LabSheetBackdrop, useLabPanes, useLabSheets } from '@/modules/labs/common/LabMobile';
-import { LAB_REVEAL, LabRecentList, LabSidebarHeader } from '@/modules/labs/common/LabSidebarParts';
+import { LAB_REVEAL, LabInlineAdd, LabRecentList, LabSidebarHeader } from '@/modules/labs/common/LabSidebarParts';
 import OnDemandSection from '@/modules/labs/common/OnDemandSection';
 import QuizCarousel from '@/modules/labs/common/QuizCarousel';
 import GenerateQuestionsPanel, { GeneratedSubtopic } from '@/modules/labs/common/GenerateQuestionsPanel';
@@ -128,6 +128,10 @@ export default function DSALabInteractive() {
   const [addingTopicTo, setAddingTopicTo] = useState<string | null>(null);
   const [newTopicInput, setNewTopicInput] = useState('');
   const [addingTopic, setAddingTopic] = useState(false);
+  // rename-topic
+  const [renamingTopicId, setRenamingTopicId] = useState<string | null>(null);
+  const [renameTopicInput, setRenameTopicInput] = useState('');
+  const [renamingTopic, setRenamingTopic] = useState(false);
   // add-subtopic
   const [addingSubTo, setAddingSubTo] = useState<string | null>(null);
   const [newSubInput, setNewSubInput] = useState('');
@@ -409,6 +413,32 @@ export default function DSALabInteractive() {
     return true;
   };
 
+  const handleRenameTopic = async (topic: DSATopic) => {
+    const trimmed = renameTopicInput.trim();
+    if (!trimmed || renamingTopic) return;
+    if (trimmed === topic.name) {
+      setRenamingTopicId(null);
+      return;
+    }
+    setRenamingTopic(true);
+    setTopicError(null);
+    const updated: DSATopic = {
+      ...topic,
+      name: trimmed,
+      isModified: topic.isShared ? true : topic.isModified,
+    };
+    try {
+      await saveTopic(DSA_MANAGEMENT.apiBase, updated);
+    } catch (e) {
+      setTopicError(e instanceof Error ? e.message : 'Could not rename the topic.');
+      return;
+    } finally {
+      setRenamingTopic(false);
+    }
+    setTopics((prev) => prev.map((t) => (t.id === topic.id ? updated : t)));
+    setRenamingTopicId(null);
+  };
+
   const handleAddSub = (topicId: string) => {
     if (!newSubInput.trim()) return;
     const parent = topics.find((t) => t.id === topicId);
@@ -634,57 +664,84 @@ export default function DSALabInteractive() {
                             return (
                               <li key={topic.id}>
                                 {/* Topic row */}
-                                <div className="mx-1.5 flex items-start gap-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => selectTopic(topic.id)}
-                                    aria-current={isActive ? 'page' : undefined}
-                                    className="lab-row flex-1 items-start py-2 pr-2"
-                                  >
-                                    {isActive && <span aria-hidden="true" className="todo-rail" />}
-                                    <span
-                                      aria-hidden="true"
-                                      className="w-4 flex-shrink-0 pt-px text-right text-xs font-medium tabular-nums text-muted-foreground"
+                                {renamingTopicId === topic.id ? (
+                                  <LabInlineAdd
+                                    className="mx-3 my-1"
+                                    iconOnly
+                                    value={renameTopicInput}
+                                    onChange={setRenameTopicInput}
+                                    onSubmit={() => void handleRenameTopic(topic)}
+                                    onCancel={() => setRenamingTopicId(null)}
+                                    placeholder="Topic name"
+                                    ariaLabel={`Rename ${topic.name}`}
+                                    busy={renamingTopic || !renameTopicInput.trim()}
+                                    submitLabel="Save"
+                                  />
+                                ) : (
+                                  <div className="group mx-1.5 flex items-start gap-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => selectTopic(topic.id)}
+                                      aria-current={isActive ? 'page' : undefined}
+                                      className="lab-row flex-1 items-start py-2 pr-2"
                                     >
-                                      {ti + 1}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                      {/* The title takes its colour from the row: foreground, or the accent ink when it is the open page. */}
-                                      <span className="dsa-heading block break-words text-[13px] leading-snug">
-                                        {topic.name}
+                                      {isActive && <span aria-hidden="true" className="todo-rail" />}
+                                      <span
+                                        aria-hidden="true"
+                                        className="w-4 flex-shrink-0 pt-px text-right text-xs font-medium tabular-nums text-muted-foreground"
+                                      >
+                                        {ti + 1}
                                       </span>
-                                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                        <LcTag brief={topic.brief} />
-                                        <DifficultyTag difficulty={topic.difficulty} />
-                                        <DoneMark lab="dsa" topicId={topic.id} />
-                                        {topic.isCustom && (
-                                          <span className="text-xs font-medium text-muted-foreground">
-                                            Custom
-                                          </span>
-                                        )}
+                                      <span className="min-w-0 flex-1">
+                                        {/* The title takes its colour from the row: foreground, or the accent ink when it is the open page. */}
+                                        <span className="dsa-heading block break-words text-[13px] leading-snug">
+                                          {topic.name}
+                                        </span>
+                                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                          <LcTag brief={topic.brief} />
+                                          <DifficultyTag difficulty={topic.difficulty} />
+                                          <DoneMark lab="dsa" topicId={topic.id} />
+                                          {topic.isCustom && (
+                                            <span className="text-xs font-medium text-muted-foreground">
+                                              Custom
+                                            </span>
+                                          )}
+                                        </span>
                                       </span>
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-expanded={isTopExp}
-                                    aria-label={`${isTopExp ? 'Hide' : 'Show'} subtopics of ${topic.name}`}
-                                    onClick={() =>
-                                      setExpandedTopics((prev) => {
-                                        const n = new Set(prev);
-                                        if (n.has(topic.id)) n.delete(topic.id);
-                                        else n.add(topic.id);
-                                        return n;
-                                      })
-                                    }
-                                    className="todo-focus mt-1 flex-shrink-0 rounded-md p-1.5 text-muted-foreground transition-smooth hover:text-foreground hover:mix-bg-foreground/[0.05]"
-                                  >
-                                    <Icon
-                                      name={isTopExp ? 'ChevronDownIcon' : 'ChevronRightIcon'}
-                                      size={14}
-                                    />
-                                  </button>
-                                </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRenamingTopicId(topic.id);
+                                        setRenameTopicInput(topic.name);
+                                      }}
+                                      aria-label={`Rename ${topic.name}`}
+                                      title="Rename"
+                                      className={`todo-focus mt-1 flex-shrink-0 rounded-md p-1.5 text-muted-foreground transition-smooth hover:text-foreground hover:mix-bg-foreground/[0.05] ${LAB_REVEAL}`}
+                                    >
+                                      <Icon name="PencilIcon" size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-expanded={isTopExp}
+                                      aria-label={`${isTopExp ? 'Hide' : 'Show'} subtopics of ${topic.name}`}
+                                      onClick={() =>
+                                        setExpandedTopics((prev) => {
+                                          const n = new Set(prev);
+                                          if (n.has(topic.id)) n.delete(topic.id);
+                                          else n.add(topic.id);
+                                          return n;
+                                        })
+                                      }
+                                      className="todo-focus mt-1 flex-shrink-0 rounded-md p-1.5 text-muted-foreground transition-smooth hover:text-foreground hover:mix-bg-foreground/[0.05]"
+                                    >
+                                      <Icon
+                                        name={isTopExp ? 'ChevronDownIcon' : 'ChevronRightIcon'}
+                                        size={14}
+                                      />
+                                    </button>
+                                  </div>
+                                )}
 
                                 {/* Subtopics */}
                                 {isTopExp && (

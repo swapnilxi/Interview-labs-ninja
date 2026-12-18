@@ -341,6 +341,9 @@ export default function TopicLab<T extends TopicLabTopic>({
   const [sectionsData, setSectionsData] = useState<LabSectionRow[]>([]);
   const [addingTopicToSection, setAddingTopicToSection] = useState<string | null>(null);
   const [newTopicInputSection, setNewTopicInputSection] = useState('');
+  const [renamingTopicId, setRenamingTopicId] = useState<string | null>(null);
+  const [renameTopicInput, setRenameTopicInput] = useState('');
+  const [renamingTopic, setRenamingTopic] = useState(false);
   const [addingSubtopicTo, setAddingSubtopicTo] = useState<string | null>(null);
   const [newSubtopicInput, setNewSubtopicInput] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -486,6 +489,32 @@ export default function TopicLab<T extends TopicLabTopic>({
     if (await addTopicTo(sectionName, newTopicInputSection)) {
       setNewTopicInputSection('');
       setAddingTopicToSection(null);
+    }
+  };
+
+  const handleRenameTopic = async (topic: T) => {
+    const name = renameTopicInput.trim();
+    if (!name || renamingTopic) return;
+    if (name === topic.name) {
+      setRenamingTopicId(null);
+      return;
+    }
+    setRenamingTopic(true);
+    try {
+      const updated = {
+        ...topic,
+        name,
+        isModified: topic.isShared ? true : topic.isModified,
+      };
+      if (!(await postTopic(withoutFlags(updated)))) return;
+      setTopics((prev) =>
+        prev.some((t) => t.id === topic.id)
+          ? prev.map((t) => (t.id === topic.id ? updated : t))
+          : allTopics.map((t) => (t.id === topic.id ? updated : t))
+      );
+      setRenamingTopicId(null);
+    } finally {
+      setRenamingTopic(false);
     }
   };
 
@@ -784,44 +813,71 @@ export default function TopicLab<T extends TopicLabTopic>({
                             const isTopExp = expandedTopics.has(topic.id);
                             return (
                               <li key={topic.id}>
-                                <div className="mx-1.5 flex items-start gap-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => selectTopic(topic.id)}
-                                    aria-current={isActive ? 'page' : undefined}
-                                    className="lab-row flex-1 items-start py-2 pr-2"
-                                  >
-                                    {isActive && <span aria-hidden="true" className="todo-rail" />}
-                                    <span
-                                      aria-hidden="true"
-                                      className="w-4 flex-shrink-0 pt-px text-right text-xs font-medium tabular-nums text-muted-foreground"
+                                {renamingTopicId === topic.id ? (
+                                  <LabInlineAdd
+                                    className="mx-3 my-1"
+                                    iconOnly
+                                    value={renameTopicInput}
+                                    onChange={setRenameTopicInput}
+                                    onSubmit={() => void handleRenameTopic(topic)}
+                                    onCancel={() => setRenamingTopicId(null)}
+                                    placeholder={`${config.noun.one.charAt(0).toUpperCase() + config.noun.one.slice(1)} name…`}
+                                    ariaLabel={`Rename ${topic.name}`}
+                                    busy={renamingTopic || !renameTopicInput.trim()}
+                                    submitLabel="Save"
+                                  />
+                                ) : (
+                                  <div className="group mx-1.5 flex items-start gap-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => selectTopic(topic.id)}
+                                      aria-current={isActive ? 'page' : undefined}
+                                      className="lab-row flex-1 items-start py-2 pr-2"
                                     >
-                                      {ti + 1}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                      <span className="block break-words text-[13px] font-semibold leading-snug">
-                                        {topic.name}
+                                      {isActive && <span aria-hidden="true" className="todo-rail" />}
+                                      <span
+                                        aria-hidden="true"
+                                        className="w-4 flex-shrink-0 pt-px text-right text-xs font-medium tabular-nums text-muted-foreground"
+                                      >
+                                        {ti + 1}
                                       </span>
-                                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                                        <DifficultyTag difficulty={topic.difficulty} />
-                                        <TopicTags tags={config.topicTags?.(topic, 'row') ?? []} />
-                                        <DoneMark lab={lab} topicId={topic.id} />
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block break-words text-[13px] font-semibold leading-snug">
+                                          {topic.name}
+                                        </span>
+                                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                          <DifficultyTag difficulty={topic.difficulty} />
+                                          <TopicTags tags={config.topicTags?.(topic, 'row') ?? []} />
+                                          <DoneMark lab={lab} topicId={topic.id} />
+                                        </span>
                                       </span>
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-expanded={isTopExp}
-                                    aria-label={`${isTopExp ? 'Hide' : 'Show'} subtopics of ${topic.name}`}
-                                    onClick={() => toggle(setExpandedTopics, topic.id)}
-                                    className="todo-focus mt-1 flex-shrink-0 rounded-md p-1.5 text-muted-foreground transition-smooth hover:text-foreground hover:mix-bg-foreground/[0.05]"
-                                  >
-                                    <Icon
-                                      name={isTopExp ? 'ChevronDownIcon' : 'ChevronRightIcon'}
-                                      size={14}
-                                    />
-                                  </button>
-                                </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRenamingTopicId(topic.id);
+                                        setRenameTopicInput(topic.name);
+                                      }}
+                                      aria-label={`Rename ${topic.name}`}
+                                      title="Rename"
+                                      className={`todo-focus mt-1 flex-shrink-0 rounded-md p-1.5 text-muted-foreground transition-smooth hover:text-foreground hover:mix-bg-foreground/[0.05] ${LAB_REVEAL}`}
+                                    >
+                                      <Icon name="PencilIcon" size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-expanded={isTopExp}
+                                      aria-label={`${isTopExp ? 'Hide' : 'Show'} subtopics of ${topic.name}`}
+                                      onClick={() => toggle(setExpandedTopics, topic.id)}
+                                      className="todo-focus mt-1 flex-shrink-0 rounded-md p-1.5 text-muted-foreground transition-smooth hover:text-foreground hover:mix-bg-foreground/[0.05]"
+                                    >
+                                      <Icon
+                                        name={isTopExp ? 'ChevronDownIcon' : 'ChevronRightIcon'}
+                                        size={14}
+                                      />
+                                    </button>
+                                  </div>
+                                )}
 
                                 {isTopExp && (
                                   <ul className="mb-1 ml-[2.25rem] mr-2 mt-0.5 space-y-0.5">

@@ -15,6 +15,8 @@ export interface TopicLabTopic {
   prerequisites?: string[];
   subtopics: { id: string; name: string; brief: string; content?: string; sourceUrl?: string }[];
   isCustom?: boolean;
+  isShared?: boolean;
+  isModified?: boolean;
 }
 
 /** The labs TopicLab.tsx renders. DSA has its own page (week plan, organizer, approaches). */

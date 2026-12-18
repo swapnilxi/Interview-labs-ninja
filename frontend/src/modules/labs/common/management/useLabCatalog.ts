@@ -79,6 +79,21 @@ export function useLabCatalog<T extends ManagedTopic = ManagedTopic>(config: Lab
           )
         );
       }),
+    renameTopic: (topic: T, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return Promise.resolve(false);
+      if (trimmed === topic.name) return Promise.resolve(true);
+      return run(async () => {
+        await saveTopic(apiBase, { ...topic, name: trimmed });
+        setTopics((prev) =>
+          prev.map((t) =>
+            t.id === topic.id
+              ? { ...t, name: trimmed, isModified: t.isShared ? true : t.isModified }
+              : t
+          )
+        );
+      });
+    },
     shareTopic: (topic: T) =>
       run(async () => {
         await saveTopic(apiBase, topic, true);

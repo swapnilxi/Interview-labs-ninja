@@ -52,6 +52,8 @@ export interface LabManagementConfig {
   can: {
     /** Move a topic to another group. */
     move: boolean;
+    /** Rename a topic. */
+    rename: boolean;
     /** Remove a topic the person added. */
     remove: boolean;
     /** An admin makes a person's topic everyone's. */

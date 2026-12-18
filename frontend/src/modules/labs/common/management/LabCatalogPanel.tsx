@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
-import { LAB_REVEAL } from '@/modules/labs/common/LabSidebarParts';
+import { LAB_REVEAL, LabInlineAdd } from '@/modules/labs/common/LabSidebarParts';
 import { downloadTopicsCsv, type ExportableLabTopic } from '@/modules/labs/common/exportTopicsCsv';
 import type { LabCatalog } from './useLabCatalog';
 import { manageHref, type LabManagementConfig, type ManagedTopic } from './types';
@@ -24,6 +24,9 @@ export default function LabCatalogPanel<T extends ManagedTopic>({
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [savingName, setSavingName] = useState(false);
   const q = query.trim().toLowerCase();
 
   const submitGroup = async () => {
@@ -32,6 +35,18 @@ export default function LabCatalogPanel<T extends ManagedTopic>({
     if (await catalog.addGroup(name)) {
       setNewName('');
       setAdding(false);
+    }
+  };
+
+  const submitRename = async (topic: T) => {
+    if (savingName || !editName.trim()) return;
+    setSavingName(true);
+    try {
+      if (await catalog.renameTopic(topic, editName)) {
+        setEditingId(null);
+      }
+    } finally {
+      setSavingName(false);
     }
   };
 
@@ -159,40 +174,71 @@ export default function LabCatalogPanel<T extends ManagedTopic>({
                       key={t.id}
                       className="group flex min-h-[2.75rem] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
                     >
-                      <Link
-                        href={manageHref(config, { tab: 'topic', topic: t.id })}
-                        className="todo-focus min-w-0 flex-1 break-words rounded text-sm text-foreground hover:underline"
-                      >
-                        {t.name}
-                      </Link>
-                      {t.isCustom && (
-                        <span className="text-xs text-muted-foreground">
-                          {t.isShared ? 'Everyone' : 'Only you'}
-                        </span>
-                      )}
-                      {config.can.move && (
-                        <select
-                          value={t.category}
-                          onChange={(e) => void catalog.moveTopic(t, e.target.value)}
-                          aria-label={`Move ${t.name} to another ${one}`}
-                          className={`todo-input todo-input-quiet w-full px-2.5 py-1 text-xs sm:w-[12rem] sm:flex-none ${LAB_REVEAL}`}
-                        >
-                          {patterns.map((n) => (
-                            <option key={n} value={n}>
-                              {n}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                      {catalog.canRemove(t) && (
-                        <button
-                          type="button"
-                          onClick={() => void catalog.removeTopic(t)}
-                          aria-label={`Remove ${t.name}`}
-                          className={`todo-focus rounded-md p-1.5 text-muted-foreground hover:text-error ${LAB_REVEAL}`}
-                        >
-                          <Icon name="TrashIcon" size={14} />
-                        </button>
+                      {editingId === t.id ? (
+                        <LabInlineAdd
+                          className="w-full"
+                          iconOnly
+                          value={editName}
+                          onChange={setEditName}
+                          onSubmit={() => void submitRename(t)}
+                          onCancel={() => setEditingId(null)}
+                          placeholder="Topic name"
+                          ariaLabel={`Rename ${t.name}`}
+                          busy={savingName || !editName.trim()}
+                          submitLabel="Save"
+                        />
+                      ) : (
+                        <>
+                          <Link
+                            href={manageHref(config, { tab: 'topic', topic: t.id })}
+                            className="todo-focus min-w-0 flex-1 break-words rounded text-sm text-foreground hover:underline"
+                          >
+                            {t.name}
+                          </Link>
+                          {t.isCustom && (
+                            <span className="text-xs text-muted-foreground">
+                              {t.isShared ? 'Everyone' : 'Only you'}
+                            </span>
+                          )}
+                          {config.can.rename && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(t.id);
+                                setEditName(t.name);
+                              }}
+                              aria-label={`Rename ${t.name}`}
+                              title="Rename"
+                              className={`todo-focus rounded-md p-1.5 text-muted-foreground hover:text-foreground ${LAB_REVEAL}`}
+                            >
+                              <Icon name="PencilIcon" size={14} />
+                            </button>
+                          )}
+                          {config.can.move && (
+                            <select
+                              value={t.category}
+                              onChange={(e) => void catalog.moveTopic(t, e.target.value)}
+                              aria-label={`Move ${t.name} to another ${one}`}
+                              className={`todo-input todo-input-quiet w-full px-2.5 py-1 text-xs sm:w-[12rem] sm:flex-none ${LAB_REVEAL}`}
+                            >
+                              {patterns.map((n) => (
+                                <option key={n} value={n}>
+                                  {n}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {catalog.canRemove(t) && (
+                            <button
+                              type="button"
+                              onClick={() => void catalog.removeTopic(t)}
+                              aria-label={`Remove ${t.name}`}
+                              className={`todo-focus rounded-md p-1.5 text-muted-foreground hover:text-error ${LAB_REVEAL}`}
+                            >
+                              <Icon name="TrashIcon" size={14} />
+                            </button>
+                          )}
+                        </>
                       )}
                     </li>
                   ))}

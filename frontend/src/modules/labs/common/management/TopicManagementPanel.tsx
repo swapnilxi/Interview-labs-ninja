@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import AutoSaveStatus from '@/components/ui/AutoSaveStatus';
@@ -41,6 +41,26 @@ export default function TopicManagementPanel<T extends ManagedTopic>({
   const { one } = config.groupNoun;
   const topic = catalog.topicById(topicId);
   const [confirming, setConfirming] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [renameInput, setRenameInput] = useState('');
+  const [savingName, setSavingName] = useState(false);
+
+  useEffect(() => {
+    setRenaming(false);
+    setConfirming(false);
+  }, [topic?.id]);
+
+  const submitRename = async () => {
+    if (!topic || savingName || !renameInput.trim()) return;
+    setSavingName(true);
+    try {
+      if (await catalog.renameTopic(topic, renameInput)) {
+        setRenaming(false);
+      }
+    } finally {
+      setSavingName(false);
+    }
+  };
 
   if (!catalog.ready)
     return <p className="py-[2rem] text-center text-sm text-muted-foreground">Loading…</p>;
@@ -100,9 +120,60 @@ export default function TopicManagementPanel<T extends ManagedTopic>({
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] text-muted-foreground">{topic.category}</p>
-          <h2 className="mt-0.5 break-words font-heading text-[1.375rem] font-semibold leading-tight tracking-[-0.018em] text-foreground">
-            {topic.name}
-          </h2>
+          {renaming ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitRename();
+              }}
+              className="mt-1 flex flex-wrap items-center gap-2"
+            >
+              <input
+                autoFocus
+                value={renameInput}
+                onChange={(e) => setRenameInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setRenaming(false);
+                }}
+                aria-label="Topic name"
+                className="todo-input todo-input-quiet min-w-0 flex-1 basis-[14rem] px-3 py-1.5 text-sm font-semibold"
+              />
+              <button
+                type="submit"
+                disabled={savingName || !renameInput.trim()}
+                className="todo-btn todo-btn-primary"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setRenaming(false)}
+                className="todo-btn todo-btn-quiet"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <div className="mt-0.5 flex items-center gap-2">
+              <h2 className="min-w-0 break-words font-heading text-[1.375rem] font-semibold leading-tight tracking-[-0.018em] text-foreground">
+                {topic.name}
+              </h2>
+              {config.can.rename && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenameInput(topic.name);
+                    setRenaming(true);
+                  }}
+                  aria-label={`Rename ${topic.name}`}
+                  title="Rename topic"
+                  className="todo-focus flex-shrink-0 rounded-md p-1.5 text-muted-foreground hover:mix-bg-foreground/[0.06] hover:text-foreground"
+                >
+                  <Icon name="PencilIcon" size={15} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {picker}
