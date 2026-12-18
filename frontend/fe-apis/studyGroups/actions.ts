@@ -94,7 +94,7 @@ function subjectImport(db: TodoDb, gid: string, uid: number, role: string, body:
     throw new HttpError(422, 'Select at least one available topic or lesson.');
   }
   const title = field(body.title ?? '', 120, false) || listing.title;
-  const subjectId = insertSubject(db, gid, title, '', source, sourceId);
+  const subjectId = insertSubject(db, gid, title, '', source === 'plan' ? 'lab' : source, sourceId);
   insertLinks(db, subjectId, source, [...new Set<string>(ids)]);
   return { subjectId };
 }

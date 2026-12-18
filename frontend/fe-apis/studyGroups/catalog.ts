@@ -1,6 +1,6 @@
 import { LAB_CATALOG } from '@/modules/labs/common/labCatalog';
 import { LABS } from '../labs';
-import { HttpError, type TodoDb } from '../todo/_shared';
+import { HttpError, parseJson, type TodoDb } from '../todo/_shared';
 
 const labSources = LAB_CATALOG.flatMap((entry) => {
   const config = Object.values(LABS).find((lab) => lab.sectionLab === entry.key);
@@ -99,7 +99,7 @@ export function classResources(db: TodoDb, classId: string) {
       difficulty,
       href:
         '/ai-lms/classes/' +
-        (subjectSlug ? [classSlug, subjectSlug, lessonSlug] : [classSlug])
+        (subjectSlug ? [classSlug, subjectSlug, lessonSlug] : [classSlug, 'lesson', lessonSlug])
           .map(encodeURIComponent)
           .join('/'),
     }));
@@ -112,6 +112,21 @@ export function sourceResources(
   source: string,
   sourceId: string
 ) {
+  if (source === 'plan' && sourceId === 'dsa') {
+    const profile = tableExists(db, 'dsa_week_plan_profiles')
+      ? db.get<{ plan_json: string }>(
+          'SELECT plan_json FROM dsa_week_plan_profiles WHERE user_id=? AND is_active=1',
+          uid
+        )
+      : null;
+    const plan = parseJson<{ assignments?: Record<string, unknown> }>(profile?.plan_json, {});
+    const assigned = new Set(Object.keys(plan?.assignments ?? {}));
+    const lab = labResourceMap(db, sourceId);
+    return {
+      title: 'DSA study plan',
+      resources: lab?.resources.filter((resource) => assigned.has(resource.id)) ?? [],
+    };
+  }
   if (source === 'lab') {
     const lab = labResourceMap(db, sourceId);
     if (lab) return lab;

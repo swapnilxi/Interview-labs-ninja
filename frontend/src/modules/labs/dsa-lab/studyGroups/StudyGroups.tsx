@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiJson } from '@/lib/http/apiClient';
@@ -9,6 +9,9 @@ import { onAuthChange } from '@/lib/auth/tokenStore';
 import { initialsFor } from '@/lib/ui/initials';
 import { invalidateLabProgress } from '@/modules/labs/common/useLabProgress';
 import Icon from '@/components/ui/AppIcon';
+import GroupWorkspace from '@/modules/study-groups/GroupWorkspace';
+import { ClassReview } from '@/modules/study-groups/Forms';
+import { Bell } from '@/modules/study-groups/Dashboard';
 import StudyGroupProgress, { Progress, type WeeklyActivity } from './StudyGroupProgress';
 
 type Status='none'|'pending'|'declined'|'approved';
@@ -18,18 +21,18 @@ type Card=Group&{status:Status;memberCount:number};
 type Question={id:string;name:string;brief:string;category:string;difficulty:string;addedBy:number|null;doneBy:number[]};
 type Detail={group:Group;status:Status;canManage:boolean;pending:Person[];members:Person[];questions:Question[];shareable:{id:string;name:string}[];myPlanIds:string[];me:number;weeklyActivity?:WeeklyActivity};
 const API='/dsa/study-groups';
-const base='/dsa-lab/study-groups';
+const dsaBase='/dsa-lab/study-groups';
 const btn='inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:mix-bg-foreground/[0.06] disabled:opacity-50';
 const primary=btn+' bg-primary text-primary-foreground hover:mix-bg-primary/90';
 const input='min-h-[40px] w-full rounded-lg border bg-card px-3 py-2 text-sm text-foreground';
 const card='lab-edge rounded-2xl bg-card p-4';
-const link=(id:string)=>base+'?group='+encodeURIComponent(id);
+const link=(id:string, base=dsaBase)=>base+'?group='+encodeURIComponent(id);
 const filters=[['all','All questions'],['allDone','Done by all'],['anyDone','Done by anyone'],['undone','Still undone'],['noneDone','Done by no one'],['mine','My questions'],['myAdded','My added questions'],['myDone','Done by me'],['myTodo','Not done by me'],['person','Done by name']];
 const MEMBER_ADDED_PATTERN = 'member-added';
 function PersonMark({ person, isMe, accountName }: { person: Person; isMe: boolean; accountName?: string }) {
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-xs">
-      <span aria-hidden="true" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full mix-bg-primary/15 font-semibold text-primary">
+      <span aria-hidden="true" className="inline-flex h-[1.5rem] w-[1.5rem] shrink-0 items-center justify-center rounded-full mix-bg-primary/15 font-semibold text-primary">
         {initialsFor(accountName || person.name)}
       </span>
       <span className="break-all">{person.name}{isMe && <span className="text-muted-foreground"> (you)</span>}</span>
@@ -38,6 +41,8 @@ function PersonMark({ person, isMe, accountName }: { person: Person; isMe: boole
 }
 export default function StudyGroups(){
   const router=useRouter(), params=useSearchParams(), groupId=params.get('group')||'';
+  const base = usePathname();
+  const [review, setReview] = useState(params.get('review') === 'classes');
   const { user } = useAuth();
   const [cards,setCards]=useState<Card[]>([]),[detail,setDetail]=useState<Detail|null>(null);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState('');
@@ -78,7 +83,7 @@ export default function StudyGroups(){
     mutation.current=true;setBusy(true);setError('');setNote('');++requestId.current;
     try{
       const result=await apiJson<{id:string}>(API,{method:'POST',body:JSON.stringify({action,groupId,...payload})});
-      if(action==='create'){setCreate(false);setName('');setDescription('');router.push(link(result.id));}
+      if(action==='create'){setCreate(false);setName('');setDescription('');router.push(link(result.id,base));}
       else {if(action==='complete')invalidateLabProgress('dsa');await refresh(true);setNote(action==='join'?'Join request sent. Wait for host or admin approval.':'Saved');}
       return true;
     }catch(e){setError(e instanceof Error?e.message:'Could not save change');return false;}
@@ -110,9 +115,9 @@ export default function StudyGroups(){
       }
     });
   },[detail,search,filter,pattern,person]);
-  const renderQuestions=(items:Question[])=>items.length?<div className="grid gap-3 lg:grid-cols-2">{items.map(q=>{
+  const renderQuestions=(items:Question[], remind?: (id:number)=>void, canRemind?: (id:number)=>boolean)=>items.length?<div className="grid gap-3 lg:grid-cols-2">{items.map(q=>{
     const mine=q.doneBy.includes(detail!.me), owner=detail!.members.find(m=>m.id===q.addedBy);
-    return <article key={q.id} className={card+' flex flex-col gap-3'}>
+    return <article key={q.id} id={'group-item-'+q.id} className={card+' flex flex-col gap-3'}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><div className="mb-1 flex flex-wrap gap-2 text-xs text-muted-foreground"><span>{q.category}</span><span>·</span><span>{q.difficulty}</span></div>
         {q.addedBy===null||q.addedBy===detail!.me?<Link href={'/dsa-lab?topic='+encodeURIComponent(q.id)} className="font-medium hover:underline">{q.name}</Link>:<p className="font-medium">{q.name}</p>}
@@ -124,12 +129,11 @@ export default function StudyGroups(){
       <Progress done={q.doneBy.length} total={detail!.members.length}/>
       <div className="flex flex-wrap gap-1.5">
         {detail!.members.filter(m=>q.doneBy.includes(m.id)).map(m=>(
-          <PersonMark
-            key={m.id}
+          <span className="inline-flex items-center gap-1" key={m.id}><PersonMark
             person={m}
             isMe={m.id===detail!.me}
             accountName={user && user.id===m.id ? user.display_name || user.email : undefined}
-          />
+          />{remind && canRemind?.(m.id) && <Bell name={m.name} onClick={()=>remind(m.id)}/>}</span>
         ))}
         {!q.doneBy.length&&<span className="text-xs text-muted-foreground">Not completed yet</span>}
       </div>
@@ -140,18 +144,19 @@ export default function StudyGroups(){
   const patterns = Array.from(new Set(detail?.questions
     .filter(q => q.addedBy === null || q.category !== 'User Added')
     .map(q => q.category))).sort();
-  const allDone=detail?.questions.filter(q=>detail.members.length&&q.doneBy.length===detail.members.length).length??0;
   return <main className="dsa-type lab-page min-h-screen bg-background pb-[6rem] text-foreground"><div className="mx-auto max-w-[1200px] space-y-5 px-4 py-[1.5rem] md:px-8">
-    <div className="flex flex-wrap items-center justify-between gap-3"><Link className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground" href={groupId?base:'/dsa-lab'}><Icon name="ArrowLeftIcon" size={16}/>{groupId?'Study groups':'DSA Lab'}</Link><button className={btn} onClick={()=>void refresh()} disabled={loading||busy}><Icon name="ArrowPathIcon" size={16}/>Refresh</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><Link className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground" href={groupId?base:base===dsaBase?'/dsa-lab':'/labs'}><Icon name="ArrowLeftIcon" size={16}/>{groupId?'Study groups':base===dsaBase?'DSA Lab':'All labs'}</Link><button className={btn} onClick={()=>void refresh()} disabled={loading||busy}><Icon name="ArrowPathIcon" size={16}/>Refresh</button></div>
     {error&&<div role="alert" className="rounded-xl border border-error p-3 text-sm text-error">{error}</div>}{note&&<p role="status" className="text-sm text-muted-foreground">{note}</p>}
-    {loading?<div role="status" className={card}>Loading study groups…</div>:!groupId?<><header className={card+' flex flex-wrap items-center justify-between gap-4'}><div><h1 className="text-2xl font-semibold">Study groups</h1><p className="mt-1 text-sm text-muted-foreground">Practise together and follow each other's progress.</p></div><button className={primary} onClick={()=>setCreate(v=>!v)}><Icon name="PlusIcon" size={18}/>Create group</button></header>
+    {loading?<div role="status" className={card}>Loading study groups…</div>:!groupId?<><header className={card+' flex flex-wrap items-center justify-between gap-4'}><div><h1 className="text-2xl font-semibold">Study groups</h1><p className="mt-1 text-sm text-muted-foreground">Study across subjects and follow your group’s progress.</p></div><button className={primary} onClick={()=>setCreate(v=>!v)}><Icon name="PlusIcon" size={18}/>Create group</button></header>
       {create&&<form className={card+' space-y-3'} onSubmit={(e:FormEvent)=>{e.preventDefault();void act('create',{name,description});}}><h2 className="font-semibold">New study group</h2><label className="block text-sm">Group name<input className={input+' mt-1'} value={name} onChange={e=>setName(e.target.value)} maxLength={80} required/></label><label className="block text-sm">Description<textarea className={input+' mt-1'} value={description} onChange={e=>setDescription(e.target.value)} maxLength={400}/></label><p className="text-xs text-muted-foreground">Approved members can see your display name and question completion history. New members require approval.</p><div className="flex gap-2"><button className={primary} disabled={busy||!name.trim()}>Create group</button><button className={btn} type="button" onClick={()=>setCreate(false)}>Cancel</button></div></form>}
       <input className={input} aria-label="Search groups" placeholder="Search study groups" value={groupSearch} onChange={e=>setGroupSearch(e.target.value)}/>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{cards.filter(g=>g.name.toLowerCase().includes(groupSearch.toLowerCase())).map(g=><Link key={g.id} href={link(g.id)} className={card+' lab-edge-link flex min-h-[170px] flex-col gap-3'}><div className="flex justify-between gap-3"><div className="rounded-xl bg-muted p-3"><Icon name="UserGroupIcon" size={24}/></div><span className="text-xs text-muted-foreground">{g.status==='approved'?'Joined':g.status==='pending'?'Approval pending':g.status==='declined'?'Not approved':'Request to join'}</span></div><div><h2 className="text-base font-semibold break-words">{g.name}</h2><p className="mt-1 break-words text-sm text-muted-foreground">{g.description}</p></div><p className="mt-auto text-xs text-muted-foreground">Host: {g.hostName} · {g.memberCount} members</p></Link>)}</div>
-      {!cards.length&&<p className={card+' text-muted-foreground'}>No study groups yet. Create one to get started.</p>}</>:detail?<><header className={card+' space-y-4'}><div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold break-words">{detail.group.name}</h1><p className="mt-1 text-sm text-muted-foreground">Hosted by {detail.group.hostName}</p><p className="mt-2 break-words text-sm">{detail.group.description}</p></div>{detail.status==='approved'&&<button className={btn} onClick={()=>void copyInvite()}><Icon name="LinkIcon" size={16}/>Invite link</button>}</div>
-      {detail.status==='approved'?<div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[[detail.members.length,'Members'],[detail.questions.length,'Questions'],[allDone,'Done by everyone'],[detail.questions.filter(q=>q.doneBy.includes(detail.me)).length,'My completions']].map(([n,l])=><div key={l} className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">{l}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{n}</p></div>)}</div>:<div className="space-y-3"><p className="text-sm text-muted-foreground">{detail.status==='pending'?'Your request is waiting for approval.':detail.status==='declined'?'Your request was not approved.':'Join to share your DSA completion history with approved members. Question content and progress are hidden until you are approved.'}</p>{detail.status==='none'&&<button className={primary} disabled={busy} onClick={()=>void act('join')}>Request to join</button>}</div>}</header>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{cards.filter(g=>g.name.toLowerCase().includes(groupSearch.toLowerCase())).map(g=><Link key={g.id} href={link(g.id,base)} className={card+' lab-edge-link flex min-h-[170px] flex-col gap-3'}><div className="flex justify-between gap-3"><div className="rounded-xl bg-muted p-3"><Icon name="UserGroupIcon" size={24}/></div><span className="text-xs text-muted-foreground">{g.status==='approved'?'Joined':g.status==='pending'?'Approval pending':g.status==='declined'?'Not approved':'Request to join'}</span></div><div><h2 className="text-base font-semibold break-words">{g.name}</h2><p className="mt-1 break-words text-sm text-muted-foreground">{g.description}</p></div><p className="mt-auto text-xs text-muted-foreground">Host: {g.hostName} · {g.memberCount} members</p></Link>)}</div>
+      {!cards.length&&<p className={card+' text-muted-foreground'}>No study groups yet. Create one to get started.</p>}
+      {user && ['instructor','admin','superadmin'].includes(user.role) && <button className={btn} onClick={()=>setReview(value=>!value)} aria-expanded={review}>Review AI LMS class requests</button>}
+      {review && user && ['instructor','admin','superadmin'].includes(user.role) && <ClassReview/>}</>:detail?<><header className={card+' space-y-4'}><div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold break-words">{detail.group.name}</h1><p className="mt-1 text-sm text-muted-foreground">Hosted by {detail.group.hostName}</p><p className="mt-2 break-words text-sm">{detail.group.description}</p></div>{detail.status==='approved'&&<button className={btn} onClick={()=>void copyInvite()}><Icon name="LinkIcon" size={16}/>Invite link</button>}</div>
+      {detail.status==='approved'?null:<div className="space-y-3"><p className="text-sm text-muted-foreground">{detail.status==='pending'?'Your request is waiting for approval.':detail.status==='declined'?'Your request was not approved.':'Join to share your learning progress with approved members. Your request needs host or admin approval.'}</p>{detail.status==='none'&&<button className={primary} disabled={busy} onClick={()=>void act('join')}>Request to join</button>}</div>}</header>
       {detail.canManage&&<section className={card+' space-y-3'}><h2 className="font-semibold">Join requests ({detail.pending.length})</h2>{detail.pending.length?detail.pending.map(p=><div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"><span>{p.name}</span><div className="flex gap-2"><button className={btn} disabled={busy} onClick={()=>void act('decline',{userId:p.id})}>Decline</button><button className={primary} disabled={busy} onClick={()=>void act('approve',{userId:p.id})}>Approve</button></div></div>):<p className="text-sm text-muted-foreground">No pending requests.</p>}</section>}
-      {detail.status==='approved'&&<>
+      {(detail.status==='approved'||detail.canManage)&&<GroupWorkspace key={groupId} groupId={groupId} role={user?.role} updateMembership={act} legacy={(remind,canRemind)=>detail.status==='approved'&&<>
       <section className={card+' space-y-3'}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Member progress</h2>
@@ -164,6 +169,8 @@ export default function StudyGroups(){
           me={detail.me}
           host={detail.group.hostId}
           removeDisabled={busy}
+          onNudge={remind}
+          canNudge={canRemind}
           onRemove={detail.canManage ? userId => {
             if (window.confirm('Remove this member from the group?')) void act('remove', { userId });
           } : undefined}
@@ -184,10 +191,10 @@ export default function StudyGroups(){
       {pattern !== MEMBER_ADDED_PATTERN && (
         <>
           <div className="flex items-center justify-between"><h3 className="font-semibold">From DSA Lab</h3><span className="text-xs text-muted-foreground">{labQuestions.length} questions</span></div>
-          {renderQuestions(labQuestions)}
+          {renderQuestions(labQuestions,remind,canRemind)}
         </>
       )}
-      <div className="flex items-center justify-between pt-3"><h3 className="font-semibold">Member questions</h3><span className="text-xs text-muted-foreground">{memberQuestions.length} questions</span></div>{renderQuestions(memberQuestions)}
-      </section></>}</>:<p className="text-sm text-muted-foreground">Study group unavailable.</p>}
+      <div className="flex items-center justify-between pt-3"><h3 className="font-semibold">Member questions</h3><span className="text-xs text-muted-foreground">{memberQuestions.length} questions</span></div>{renderQuestions(memberQuestions,remind,canRemind)}
+      </section></>}/>}</>:<p className="text-sm text-muted-foreground">Study group unavailable.</p>}
   </div></main>;
 }
