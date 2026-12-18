@@ -1,0 +1,44 @@
+name: Study Groups
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_BACKEND_MODE: Nextjs-api
+      NEXT_TELEMETRY_DISABLED: '1'
+      LABNINJA_NEON_SYNC: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --prefix frontend
+      - run: python -m pip install fastapi
+      - run: python -m unittest discover -s tests -p study_groups_test.py
+        working-directory: backend
+      - run: node --test frontend/fe-apis/studyGroups/metrics.test.mjs
+      - run: npm --prefix frontend run type-check
+      - run: npm --prefix frontend run lint -- --dir src/modules/study-groups --dir src/app/study-groups --dir fe-apis/studyGroups
+      - run: npm --prefix frontend run build
+      - name: Install browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/study-groups-browser" --no-audit --no-fund playwright@1.66.1
+          "$RUNNER_TEMP/study-groups-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify two workers and both layouts
+        run: |
+          STUDY_GROUPS_PLAYWRIGHT="$RUNNER_TEMP/study-groups-browser/node_modules/playwright/index.mjs" \
+            node --test tests/e2e/study-groups/api.test.mjs
