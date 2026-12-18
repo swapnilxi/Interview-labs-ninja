@@ -416,12 +416,14 @@ test(
           });
           try {
             for (const [width, theme] of [
+              [320, "dark"],
               [390, "dark"],
               [1440, "light"],
             ]) {
               const context = await browser.newContext({
                 viewport: { width, height: 850 },
                 colorScheme: theme,
+                reducedMotion: width === 320 ? "reduce" : "no-preference",
               });
               await context.addInitScript(
                 ({ token, theme }) => {
@@ -473,6 +475,25 @@ test(
                 ),
                 "dashboard stays inside viewport",
               );
+              await page
+                .getByRole("progressbar", { name: "Group completion" })
+                .waitFor();
+              if (width === 320) {
+                const overview = page.getByRole("button", {
+                  name: "Group Dashboard",
+                });
+                const before = await overview.boundingBox();
+                await page
+                  .getByRole("button", { name: "Synthetic class" })
+                  .scrollIntoViewIfNeeded();
+                const after = await overview.boundingBox();
+                assert.equal(
+                  after.x,
+                  before.x,
+                  "dashboard is pinned beside the subject scroller",
+                );
+                assert.ok(after.x + after.width <= width);
+              }
               if (width === 390) {
                 await page
                   .getByRole("button", { name: "More navigation" })
@@ -557,6 +578,50 @@ test(
                     document.documentElement.scrollWidth <= window.innerWidth,
                 ),
                 "subject stays inside viewport",
+              );
+              await page.goto(a + "/study-groups", {
+                waitUntil: "domcontentloaded",
+              });
+              const directoryTitle = await page
+                .getByRole("heading", {
+                  name: "Study groups",
+                  exact: true,
+                  level: 1,
+                })
+                .boundingBox();
+              const header = await page.locator(".app-header").boundingBox();
+              assert.ok(
+                directoryTitle.y >= header.y + header.height,
+                "title clears the fixed header",
+              );
+              const search = page.getByRole("searchbox", {
+                name: "Search groups",
+              });
+              await search.fill("xyz does not match");
+              await page
+                .getByRole("heading", { name: "No matching groups" })
+                .waitFor();
+              await page.getByRole("button", { name: "Clear search" }).click();
+              await page
+                .getByRole("heading", { name: "Existing group", exact: true })
+                .waitFor();
+              const openCreate = page.getByRole("button", {
+                name: "Create group",
+                exact: true,
+              });
+              await openCreate.click();
+              const createSheet = page.getByRole("dialog", {
+                name: "Create group",
+              });
+              await createSheet
+                .getByRole("textbox", { name: "Group name" })
+                .fill("Keyboard draft");
+              await page.keyboard.press("Escape");
+              await createSheet.waitFor({ state: "hidden" });
+              assert.ok(
+                await openCreate.evaluate(
+                  (control) => control === document.activeElement,
+                ),
               );
               await context.close();
             }

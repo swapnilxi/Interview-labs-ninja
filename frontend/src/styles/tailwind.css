@@ -2787,7 +2787,8 @@
   /* Long names wrap at a hyphen ("Communi-cation"), never split at a random letter; a word still too wide breaks last. */
   .app-tile-label {
     @apply line-clamp-2 w-full min-w-0 text-xs;
-    line-height: 1.2;
+    line-height: 1.25;
+    text-wrap: balance;
     hyphens: auto;
     -webkit-hyphens: auto;
     overflow-wrap: break-word;

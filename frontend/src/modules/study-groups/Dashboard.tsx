@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
+import styles from './workspace.module.css';
 import { initialsFor } from '@/lib/ui/initials';
 import { progressPercent, streaks, type ProgressMode } from 'fe-apis/studyGroups/metrics';
 import type { MemberMetrics, SubjectMetrics, Workspace } from 'fe-apis/studyGroups/types';
@@ -118,6 +119,7 @@ export default function Dashboard({
         { completed: 0, total: 0 }
       )
   );
+  const completion = progressPercent(totals, mode);
   const active = rows.filter((row) => row.activeDays.length > 0).length;
   const avg = rows.filter((row) => row.subjects.some((subject) => subject.total));
   const weekly = view.week.map((date) => ({
@@ -276,32 +278,51 @@ export default function Dashboard({
           </label>
         </div>
       </details>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {[
-          ['Members shown', rows.length],
-          ['Active members in period', active],
-          ['Subjects', selectedSubjects.length],
-          ['Group completion', progressPercent(totals, mode) + '%'],
-          [
-            'Items completed in period',
-            rows.reduce(
-              (sum, row) => sum + row.activeDays.reduce((n, date) => n + row.days[date], 0),
-              0
-            ),
-          ],
-          [
-            'Average member progress',
-            (avg.length
-              ? Math.round(avg.reduce((sum, row) => sum + row.progress, 0) / avg.length)
-              : 0) + '%',
-          ],
-        ].map(([title, value]) => (
-          <div key={title} className={card}>
-            <p className="text-sm text-muted-foreground">{title}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-          </div>
-        ))}
-      </div>
+      <section
+        aria-label="Group progress summary"
+        className={card + ' grid gap-4 lg:grid-cols-[minmax(13rem,1fr)_minmax(0,2fr)]'}
+      >
+        <div className="min-w-0 rounded-xl mix-bg-primary/10 p-4">
+          <h3 className="text-sm font-medium">Group completion</h3>
+          <p className="my-2 text-[2.5rem] font-semibold leading-none tracking-tight tabular-nums">
+            {completion}%
+          </p>
+          <progress
+            aria-label="Group completion"
+            max={100}
+            value={completion}
+            className={styles.completion}
+          />
+        </div>
+        <dl className="grid grid-cols-2 content-center gap-x-4 gap-y-3 sm:grid-cols-3">
+          {[
+            ['Members shown', rows.length],
+            ['Active members', active],
+            ['Subjects', selectedSubjects.length],
+            [
+              'Items completed in period',
+              rows.reduce(
+                (sum, row) => sum + row.activeDays.reduce((n, date) => n + row.days[date], 0),
+                0
+              ),
+            ],
+            [
+              'Average member progress',
+              (avg.length
+                ? Math.round(avg.reduce((sum, row) => sum + row.progress, 0) / avg.length)
+                : 0) + '%',
+            ],
+          ].map(([title, value]) => (
+            <div
+              key={title}
+              className="min-w-0 border-b border-[color:var(--color-separator)] px-1 pb-2"
+            >
+              <dt className="text-xs text-muted-foreground">{title}</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
       <div className={card + ' space-y-3'}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>

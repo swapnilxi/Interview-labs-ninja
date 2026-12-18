@@ -7,6 +7,7 @@ import { apiJson } from '@/lib/http/apiClient';
 import { invalidateLabProgress } from '@/modules/labs/common/useLabProgress';
 import type { MemberMetrics, Workspace } from 'fe-apis/studyGroups/types';
 import Dashboard from './Dashboard';
+import styles from './workspace.module.css';
 import { PreferencesForm, ReminderForm, RequestRows, SubjectForm } from './Forms';
 import SubjectWorkspace, { SubjectTargets } from './SubjectWorkspace';
 import { btn, card, groupAction, groupQuery, input, label, primary, Sheet, type Save } from './ui';
@@ -40,6 +41,8 @@ export default function GroupWorkspace({
   const [manageError, setManageError] = useState('');
   const [organizing, setOrganizing] = useState(false);
   const ticket = useRef(0);
+  const subjectStrip = useRef<HTMLDivElement>(null);
+  const currentSubject = useRef<HTMLButtonElement>(null);
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
@@ -104,6 +107,23 @@ export default function GroupWorkspace({
     return result;
   };
 
+  const subjects = (view?.subjects ?? []).filter((subject) => !subject.archived);
+  const subject =
+    subjects.find((tab) => tab.id === subjectId) ??
+    (!subjectId ? (subjects.find((tab) => tab.source === 'legacy') ?? subjects[0]) : undefined);
+  const selectedId = subject?.id;
+
+  useEffect(() => {
+    const strip = subjectStrip.current;
+    const button = currentSubject.current;
+    if (!strip || !button) return;
+    const viewport = strip.getBoundingClientRect();
+    const current = button.getBoundingClientRect();
+    if (current.left < viewport.left) strip.scrollBy({ left: current.left - viewport.left });
+    else if (current.right > viewport.right)
+      strip.scrollBy({ left: current.right - viewport.right });
+  }, [selectedId]);
+
   if (!view && error)
     return (
       <>
@@ -133,10 +153,6 @@ export default function GroupWorkspace({
       </div>
     );
 
-  const subjects = view.subjects.filter((subject) => !subject.archived);
-  const subject =
-    subjects.find((subject) => subject.id === subjectId) ??
-    (!subjectId ? (subjects.find((row) => row.source === 'legacy') ?? subjects[0]) : undefined);
   const dashboard = !subject;
   const openReminder = (member?: MemberMetrics) => {
     setRecipient(member);
@@ -162,41 +178,35 @@ export default function GroupWorkspace({
   return (
     <>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            role="navigation"
-            aria-label="Group subjects"
-            className="flex min-w-0 max-w-full gap-1 overflow-x-auto rounded-2xl border bg-card p-1"
-          >
-            {subjects.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => select(tab.id)}
-                aria-current={tab.id === subject?.id ? 'page' : undefined}
-                className={
-                  'min-h-[44px] shrink-0 whitespace-nowrap rounded-xl px-3 text-sm font-medium ' +
-                  (tab.id === subject?.id
-                    ? 'bg-muted text-foreground'
-                    : 'text-muted-foreground hover:bg-muted')
-                }
-              >
-                {tab.title}
-              </button>
-            ))}
+        <div className="space-y-2">
+          <nav aria-label="Group subjects" className={styles.navigation}>
+            <div ref={subjectStrip} className={styles.subjects}>
+              {subjects.map((tab) => (
+                <button
+                  key={tab.id}
+                  ref={tab.id === selectedId ? currentSubject : undefined}
+                  type="button"
+                  title={tab.title}
+                  onClick={() => select(tab.id)}
+                  aria-current={tab.id === selectedId ? 'page' : undefined}
+                  className={styles.destination}
+                >
+                  <span className="truncate">{tab.title}</span>
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               aria-current={dashboard ? 'page' : undefined}
+              aria-label="Group Dashboard"
+              title="Group dashboard"
               onClick={() => select('dashboard')}
-              className={
-                'inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-medium ' +
-                (dashboard ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted')
-              }
+              className={styles.destination + ' ' + styles.overview}
             >
-              <Icon name="ChartBarIcon" size={16} />
-              Group Dashboard
+              <Icon name="ChartBarIcon" size={18} />
+              <span>Dashboard</span>
             </button>
-          </div>
+          </nav>
           <div className="flex flex-wrap gap-2">
             <button className={primary} onClick={() => setPanel('subject')}>
               <Icon name="PlusIcon" size={16} />
@@ -205,12 +215,14 @@ export default function GroupWorkspace({
             {view.canManage && (
               <button
                 className={btn}
+                aria-label="Manage subjects"
                 onClick={() => {
                   setManageError('');
                   setPanel('manage');
                 }}
               >
-                Manage subjects
+                <span className="sm:hidden">Manage</span>
+                <span className="hidden sm:inline">Manage subjects</span>
               </button>
             )}
             {view.isMember && (

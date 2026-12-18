@@ -10,21 +10,21 @@ import { initialsFor } from '@/lib/ui/initials';
 import { invalidateLabProgress } from '@/modules/labs/common/useLabProgress';
 import Icon from '@/components/ui/AppIcon';
 import GroupWorkspace from '@/modules/study-groups/GroupWorkspace';
+import GroupDirectory, { type GroupCard, type GroupStatus } from '@/modules/study-groups/GroupDirectory';
+import { Sheet } from '@/modules/study-groups/ui';
 import { ClassReview } from '@/modules/study-groups/Forms';
 import { Bell } from '@/modules/study-groups/Dashboard';
 import StudyGroupProgress, { Progress, type WeeklyActivity } from './StudyGroupProgress';
 
-type Status='none'|'pending'|'declined'|'approved';
 type Person={id:number;name:string};
 type Group={id:string;name:string;description:string;hostId:number;hostName:string};
-type Card=Group&{status:Status;memberCount:number};
 type Question={id:string;name:string;brief:string;category:string;difficulty:string;addedBy:number|null;doneBy:number[]};
-type Detail={group:Group;status:Status;canManage:boolean;pending:Person[];members:Person[];questions:Question[];shareable:{id:string;name:string}[];myPlanIds:string[];me:number;weeklyActivity?:WeeklyActivity};
+type Detail={group:Group;status:GroupStatus;canManage:boolean;pending:Person[];members:Person[];questions:Question[];shareable:{id:string;name:string}[];myPlanIds:string[];me:number;weeklyActivity?:WeeklyActivity};
 const API='/dsa/study-groups';
 const dsaBase='/dsa-lab/study-groups';
-const btn='inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:mix-bg-foreground/[0.06] disabled:opacity-50';
+const btn='inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:mix-bg-foreground/[0.06] disabled:opacity-50';
 const primary=btn+' bg-primary text-primary-foreground hover:mix-bg-primary/90';
-const input='min-h-[40px] w-full rounded-lg border bg-card px-3 py-2 text-sm text-foreground';
+const input='min-h-[44px] w-full rounded-lg border bg-card px-3 py-2 text-sm text-foreground';
 const card='lab-edge rounded-2xl bg-card p-4';
 const link=(id:string, base=dsaBase)=>base+'?group='+encodeURIComponent(id);
 const filters=[['all','All questions'],['allDone','Done by all'],['anyDone','Done by anyone'],['undone','Still undone'],['noneDone','Done by no one'],['mine','My questions'],['myAdded','My added questions'],['myDone','Done by me'],['myTodo','Not done by me'],['person','Done by name']];
@@ -44,12 +44,11 @@ export default function StudyGroups(){
   const base = usePathname();
   const [review, setReview] = useState(params.get('review') === 'classes');
   const { user } = useAuth();
-  const [cards,setCards]=useState<Card[]>([]),[detail,setDetail]=useState<Detail|null>(null);
+  const [cards,setCards]=useState<GroupCard[]>([]),[detail,setDetail]=useState<Detail|null>(null);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[note,setNote]=useState('');
   const [create,setCreate]=useState(false),[name,setName]=useState(''),[description,setDescription]=useState('');
   const [search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[person,setPerson]=useState(''),[pattern,setPattern]=useState('');
   const [add,setAdd]=useState(false),[topicId,setTopicId]=useState(''),[question,setQuestion]=useState(''),[brief,setBrief]=useState('');
-  const [groupSearch,setGroupSearch]=useState('');
   const [difficulty, setDifficulty] = useState('');
   const requestId=useRef(0), mutation=useRef(false);
   const refresh=useCallback(async (silent=false)=>{
@@ -57,7 +56,7 @@ export default function StudyGroups(){
     if(!silent){setLoading(true);setError('');}
     try {
       if(groupId) {const data=await apiJson<Detail>(API+'?group='+encodeURIComponent(groupId),{cache:'no-store'});if(id===requestId.current)setDetail(data);}
-      else {const data=await apiJson<{groups:Card[]}>(API,{cache:'no-store'});if(id===requestId.current)setCards(data.groups);}
+      else {const data=await apiJson<{groups:GroupCard[]}>(API,{cache:'no-store'});if(id===requestId.current)setCards(data.groups);}
     } catch(e) {if(id===requestId.current){setError(e instanceof Error?e.message:'Could not load study groups');setDetail(null);setCards([]);}}
     finally {if(id===requestId.current)setLoading(false);}
   },[groupId]);
@@ -146,16 +145,47 @@ export default function StudyGroups(){
   const patterns = Array.from(new Set(detail?.questions
     .filter(q => q.addedBy === null || q.category !== 'User Added')
     .map(q => q.category))).sort();
-  return <main className="dsa-type lab-page min-h-screen bg-background pb-[6rem] text-foreground"><div className="mx-auto max-w-[1200px] space-y-5 px-4 py-[1.5rem] md:px-8">
-    <div className="flex flex-wrap items-center justify-between gap-3"><Link className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground" href={groupId?base:base===dsaBase?'/dsa-lab':'/labs'}><Icon name="ArrowLeftIcon" size={16}/>{groupId?'Study groups':base===dsaBase?'DSA Lab':'All labs'}</Link><button className={btn} onClick={()=>void refresh()} disabled={loading||busy}><Icon name="ArrowPathIcon" size={16}/>Refresh</button></div>
-    {error&&<div role="alert" className="rounded-xl border border-error p-3 text-sm text-error">{error}</div>}{note&&<p role="status" className="text-sm text-muted-foreground">{note}</p>}
-    {loading?<div role="status" className={card}>Loading study groups…</div>:!groupId?<><header className={card+' flex flex-wrap items-center justify-between gap-4'}><div><h1 className="text-2xl font-semibold">Study groups</h1><p className="mt-1 text-sm text-muted-foreground">Study across subjects and follow your group’s progress.</p></div><button className={primary} onClick={()=>setCreate(v=>!v)}><Icon name="PlusIcon" size={18}/>Create group</button></header>
-      {create&&<form className={card+' space-y-3'} onSubmit={(e:FormEvent)=>{e.preventDefault();void act('create',{name,description});}}><h2 className="font-semibold">New study group</h2><label className="block text-sm">Group name<input className={input+' mt-1'} value={name} onChange={e=>setName(e.target.value)} maxLength={80} required/></label><label className="block text-sm">Description<textarea className={input+' mt-1'} value={description} onChange={e=>setDescription(e.target.value)} maxLength={400}/></label><p className="text-xs text-muted-foreground">Approved members can see your display name and question completion history. New members require approval.</p><div className="flex gap-2"><button className={primary} disabled={busy||!name.trim()}>Create group</button><button className={btn} type="button" onClick={()=>setCreate(false)}>Cancel</button></div></form>}
-      <input className={input} aria-label="Search groups" placeholder="Search study groups" value={groupSearch} onChange={e=>setGroupSearch(e.target.value)}/>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{cards.filter(g=>g.name.toLowerCase().includes(groupSearch.toLowerCase())).map(g=><Link key={g.id} href={link(g.id,base)} className={card+' lab-edge-link flex min-h-[170px] flex-col gap-3'}><div className="flex justify-between gap-3"><div className="rounded-xl bg-muted p-3"><Icon name="UserGroupIcon" size={24}/></div><span className="text-xs text-muted-foreground">{g.status==='approved'?'Joined':g.status==='pending'?'Approval pending':g.status==='declined'?'Not approved':'Request to join'}</span></div><div><h2 className="text-base font-semibold break-words">{g.name}</h2><p className="mt-1 break-words text-sm text-muted-foreground">{g.description}</p></div><p className="mt-auto text-xs text-muted-foreground">Host: {g.hostName} · {g.memberCount} members</p></Link>)}</div>
-      {!cards.length&&<p className={card+' text-muted-foreground'}>No study groups yet. Create one to get started.</p>}
-      {user && ['instructor','admin','superadmin'].includes(user.role) && <button className={btn} onClick={()=>setReview(value=>!value)} aria-expanded={review}>Review AI LMS class requests</button>}
-      {review && user && ['instructor','admin','superadmin'].includes(user.role) && <ClassReview/>}</>:detail?<><header className={card+' space-y-4'}><div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-semibold break-words">{detail.group.name}</h1><p className="mt-1 text-sm text-muted-foreground">Hosted by {detail.group.hostName}</p><p className="mt-2 break-words text-sm">{detail.group.description}</p></div>{detail.status==='approved'&&<button className={btn} onClick={()=>void copyInvite()}><Icon name="LinkIcon" size={16}/>Invite link</button>}</div>
+  return <main className="dsa-type lab-page min-h-screen bg-background pb-[6rem] pt-[var(--chrome-top)] text-foreground"><div className="mx-auto max-w-[1200px] space-y-5 px-4 py-[1.5rem] md:px-8">
+    {(groupId || base === dsaBase) && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+          href={groupId ? base : '/dsa-lab'}>
+          <Icon name="ChevronLeftIcon" size={16} />{groupId ? 'Study groups' : 'DSA Lab'}
+        </Link>
+        {groupId && <button className={btn} onClick={() => void refresh()} disabled={loading || busy}>
+          <Icon name="ArrowPathIcon" size={16} />Refresh
+        </button>}
+      </div>
+    )}
+    {error && !create && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-error p-3 text-sm text-error">
+      {error}{!groupId && <button className={btn} onClick={() => void refresh()}>Retry</button>}
+    </div>}
+    {note && <p role="status" className="text-sm text-muted-foreground">{note}</p>}
+    {loading ? <div role="status" className={card}>Loading study groups…</div> : !groupId ? <>
+      <GroupDirectory cards={cards} groupUrl={(id) => link(id, base)} createGroup={() => {
+        setError('');
+        setCreate(true);
+      }} />
+      {create && <Sheet title="Create group" close={() => setCreate(false)}>
+        <form className="space-y-4" onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void act('create', { name, description });
+        }}>
+          <label className="block text-sm font-medium">Group name
+            <input className={input + ' mt-1'} value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required />
+          </label>
+          <label className="block text-sm font-medium">Description <span className="font-normal text-muted-foreground">(optional)</span>
+            <textarea className={input + ' mt-1 py-2'} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={400} />
+          </label>
+          <p className="text-sm text-muted-foreground">Approved members can see your display name and learning progress. New members require approval.</p>
+          {error && <p role="alert" className="text-sm text-error">{error}</p>}
+          <button className={primary} disabled={busy || !name.trim()}>{busy ? 'Creating group…' : 'Create group'}</button>
+        </form>
+      </Sheet>}
+      {user && ['instructor', 'admin', 'superadmin'].includes(user.role) && <div className="mx-auto max-w-3xl">
+        <button className={btn} onClick={() => setReview((value) => !value)} aria-expanded={review}>Review AI LMS class requests</button>
+      </div>}
+      {review && user && ['instructor','admin','superadmin'].includes(user.role) && <ClassReview/>}</>:detail?<><header className="space-y-4 rounded-2xl border border-[color:var(--color-separator)] bg-card p-4 sm:p-5"><div className="flex items-start justify-between gap-3"><div className="min-w-0 flex-1"><h1 className="break-words font-heading text-[1.75rem] font-semibold leading-tight tracking-tight">{detail.group.name}</h1><p className="mt-1 text-sm text-muted-foreground">Hosted by {detail.group.hostName}</p><p className="mt-2 break-words text-sm">{detail.group.description}</p></div>{detail.status==='approved'&&<button className={btn + ' shrink-0'} aria-label="Invite link" title="Invite link" onClick={()=>void copyInvite()}><Icon name="LinkIcon" size={18}/><span className="hidden sm:inline">Invite link</span></button>}</div>
       {detail.status==='approved'?null:<div className="space-y-3"><p className="text-sm text-muted-foreground">{detail.status==='pending'?'Your request is waiting for approval.':detail.status==='declined'?'Your request was not approved.':'Join to share your learning progress with approved members. Your request needs host or admin approval.'}</p>{detail.status==='none'&&<button className={primary} disabled={busy} onClick={()=>void act('join')}>Request to join</button>}</div>}</header>
       {detail.canManage&&detail.pending.length>0&&<section className={card+' space-y-3'}><h2 className="font-semibold">Join requests ({detail.pending.length})</h2>{detail.pending.map(p=><div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"><span>{p.name}</span><div className="flex gap-2"><button className={btn} disabled={busy} onClick={()=>void act('decline',{userId:p.id})}>Decline</button><button className={primary} disabled={busy} onClick={()=>void act('approve',{userId:p.id})}>Approve</button></div></div>)}</section>}
       {(detail.status==='approved'||detail.canManage)&&<GroupWorkspace key={groupId} groupId={groupId} role={user?.role} updateMembership={act} legacy={(remind,canRemind)=>detail.status==='approved'&&<>
