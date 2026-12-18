@@ -321,7 +321,7 @@ async function brainDumpUploadHandler(ctx: TodoCtx) {
   try {
     extractedText = await callAiVision(content.toString('base64'), BRAIN_DUMP_EXTRACT_PROMPT, settings, imageMimeType(ext));
   } catch (err) {
-    throw new HttpError(500, `Vision AI failed to read the image. Try a clearer photo. Error: ${errMsg(err)}`);
+    throw new HttpError(502, `Vision service could not complete the request. Retry the upload or configure another vision provider. ${errMsg(err)}`);
   }
 
   const stripped = (extractedText || '').trim();
@@ -339,7 +339,7 @@ async function brainDumpUploadHandler(ctx: TodoCtx) {
 
   let parsedTasks: any[];
   try {
-    const parseResponse = await callAi(parsePrompt, settings);
+    const parseResponse = await callAi(parsePrompt, (settings.deepseekKey || process.env.DEEPSEEK_API_KEY) ? { ...settings, model: 'deepseek-chat' } : settings);
     parsedTasks = extractJsonArray(parseResponse);
   } catch (err) {
     // If parsing fails, still return the extracted text so the user isn't stuck.
