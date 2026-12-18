@@ -5,7 +5,7 @@ import { ensureLabSchema, insertPrivateDsaQuestion } from '../labs';
 import { ensureLabSectionsSchema } from '../labSections/schema';
 import { withNeonRead, withNeonSync, withDurableVercelSnapshot } from '@/lib/server/neonSync';
 
-function schema(db: TodoDb) {
+export function schema(db: TodoDb) {
   ensureLabSchema(db);
   ensureLabSectionsSchema(db);
   db.exec(`
@@ -31,10 +31,10 @@ function inDb<T>(fn: (db: TodoDb) => T) {
   return withTodoDb(db => { schema(db); return db.transaction(() => fn(db)); });
 }
 const nameSql = "COALESCE(NULLIF(TRIM(u.display_name),''), 'Member ' || u.id)";
-const admin = (db: TodoDb, uid: number) => ['admin','superadmin'].includes(db.get('SELECT role FROM users WHERE id=?',uid)?.role);
-const membership = (db: TodoDb, gid: string, uid: number) =>
+export const admin = (db: TodoDb, uid: number) => ['admin','superadmin'].includes(db.get('SELECT role FROM users WHERE id=?',uid)?.role);
+export const membership = (db: TodoDb, gid: string, uid: number) =>
   db.get('SELECT status FROM dsa_study_group_members WHERE group_id=? AND user_id=?',gid,uid)?.status ?? 'none';
-function group(db: TodoDb, gid: string) {
+export function group(db: TodoDb, gid: string) {
   const g = db.get('SELECT g.*, ' + nameSql + ' AS hostName FROM dsa_study_groups g JOIN users u ON u.id=g.host_id WHERE g.id=? AND u.status=\'approved\'',gid);
   if (!g) throw new HttpError(404,'Study group not found');
   return g;
@@ -45,6 +45,12 @@ function cards(db: TodoDb, uid: number) {
     COALESCE((SELECT status FROM dsa_study_group_members WHERE group_id=g.id AND user_id=?),'none') AS status
     FROM dsa_study_groups g JOIN users u ON u.id=g.host_id WHERE u.status='approved' ORDER BY g.name,g.id`,uid);
 }
+export function legacyQuestions(db: TodoDb, gid: string) {
+  return db.all(`SELECT t.id,t.name,t.brief,t.category,t.difficulty,NULL AS addedBy FROM dsa_topics t WHERE t.owner_id IS NULL
+    UNION ALL SELECT t.id,t.name,t.brief,t.category,t.difficulty,s.user_id AS addedBy FROM dsa_study_group_questions s
+    JOIN dsa_topics t ON t.id=s.topic_id AND t.owner_id=s.user_id JOIN dsa_study_group_members m ON m.group_id=s.group_id AND m.user_id=s.user_id AND m.status='approved'
+    JOIN users u ON u.id=m.user_id AND u.status='approved' WHERE s.group_id=? ORDER BY addedBy,category,name`,gid);
+}
 function detail(db: TodoDb, uid: number, gid: string) {
   const g=group(db,gid), status=membership(db,gid,uid), canManage=g.host_id===uid || admin(db,uid);
   const people = (state: string) => db.all(`SELECT u.id, ${nameSql} AS name FROM dsa_study_group_members m JOIN users u ON u.id=m.user_id
@@ -53,10 +59,7 @@ function detail(db: TodoDb, uid: number, gid: string) {
   const result = { group: { id:g.id,name:g.name,description:g.description,hostId:g.host_id,hostName:g.hostName }, status,canManage,pending,me:uid };
   if(status!=='approved') return {...result,members:[],questions:[],shareable:[],myPlanIds:[]};
   const members=people('approved');
-  const questions=db.all(`SELECT t.id,t.name,t.brief,t.category,t.difficulty,NULL AS addedBy FROM dsa_topics t WHERE t.owner_id IS NULL
-    UNION ALL SELECT t.id,t.name,t.brief,t.category,t.difficulty,s.user_id AS addedBy FROM dsa_study_group_questions s
-    JOIN dsa_topics t ON t.id=s.topic_id AND t.owner_id=s.user_id JOIN dsa_study_group_members m ON m.group_id=s.group_id AND m.user_id=s.user_id AND m.status='approved'
-    JOIN users u ON u.id=m.user_id AND u.status='approved' WHERE s.group_id=? ORDER BY addedBy,category,name`,gid);
+  const questions=legacyQuestions(db,gid);
   // Match the FastAPI week boundaries and use IST dates for completion cells.
   const weeks = db.get(`WITH clock(today) AS (SELECT date('now', '+05:30'))
     SELECT today, date(today, 'weekday 0', '-6 days') AS thisWeekStart,
@@ -84,7 +87,7 @@ function detail(db: TodoDb, uid: number, gid: string) {
   return {...result,members,questions:questions.map(q=>({...q,doneBy:byTopic.get(q.id)??[]})),shareable,
     myPlanIds:Object.keys(plan.assignments??{}),weeklyActivity:{...weeks,byMember}};
 }
-function field(value: unknown, max: number, required=true): string {
+export function field(value: unknown, max: number, required=true): string {
   if(typeof value!=='string' || value.trim().length>max || (required&&!value.trim())) throw new HttpError(422,'Invalid text field');
   return value.trim();
 }
