@@ -79,18 +79,20 @@ export function useLmsNotificationSync() {
           const inbox = await lmsService.getNotificationInbox(after, PAGE_SIZE);
           if (stopped) return;
           for (const item of inbox.items) {
-            const dedupeKey = `lms-update-${item.id}`;
+            const studyGroup = item.id.startsWith('sg-');
+            const quiet = item.id.startsWith('sg-quiet-');
+            const dedupeKey = studyGroup ? item.id : `lms-update-${item.id}`;
             // Already in the centre (the cursor was lost): leave it as it is, read or not.
             if (hasNotification(dedupeKey)) continue;
             notify({
-              source: 'ai-lms',
+              source: studyGroup ? 'study-groups' : 'ai-lms',
               tone: 'info',
               title: updateTitle(item),
               body: item.body || undefined,
               href: item.link,
               dedupeKey,
-              toast: !silent,
-              browser: !silent,
+              toast: !silent && !quiet,
+              browser: !silent && !studyGroup,
             });
           }
           writeCursor(userId, inbox.cursor);

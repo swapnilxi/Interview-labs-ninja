@@ -259,7 +259,7 @@ export function sendUpdate(classIdOrSlug: string, senderId: number, payload: Rec
  * the gateways have accepted within PUSH_WAIT_MS is counted. The update is already stored and reaches the people
  * with the app open through `inbox` either way.
  */
-export async function pushUpdate(sent: SentUpdate): Promise<{ web: number; android: number }> {
+export async function pushUpdate(sent: Pick<SentUpdate, 'id' | 'recipientIds' | 'title' | 'body' | 'link'>): Promise<{ web: number; android: number }> {
   const counted = { web: 0, android: 0 };
   if (sent.recipientIds.length === 0) return counted;
   try {
@@ -280,7 +280,7 @@ export async function pushUpdate(sent: SentUpdate): Promise<{ web: number; andro
         )
       );
     }
-    const message = { title: sent.title, body: sent.body, href: sent.link, tag: `lms-${sent.id}` };
+    const message = { title: sent.title, body: sent.body, href: sent.link, tag: sent.id.startsWith('sg-') ? sent.id : `lms-${sent.id}` };
     const jobs: Promise<unknown>[] = subscriptions.map((sub) =>
       sendWebPush(
         { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },

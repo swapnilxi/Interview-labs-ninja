@@ -43,7 +43,7 @@ interface LabConfig {
   seedDir?: string;
 }
 
-const LABS: Record<LabKey, LabConfig> = {
+export const LABS: Record<LabKey, LabConfig> = {
   dsa: { table: 'dsa_topics', sectionLab: 'dsa', shape: 'prerequisites', order: 'id', lenientJson: false },
   cv: { table: 'cv_topics', sectionLab: 'cv', shape: 'prerequisites', order: 'rowid', lenientJson: true },
   'system-design': { table: 'system_design_topics', sectionLab: 'system_design', shape: 'system-design', order: 'rowid', lenientJson: true },

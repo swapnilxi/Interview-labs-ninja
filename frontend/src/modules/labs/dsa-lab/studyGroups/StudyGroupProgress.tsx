@@ -131,7 +131,7 @@ function GroupActivity({ weeks, members, questionCount, activity }: {
   );
 }
 
-export default function StudyGroupProgress({ activity, members, questions, me, host, removeDisabled, onRemove }: {
+export default function StudyGroupProgress({ activity, members, questions, me, host, removeDisabled, onRemove, onNudge, canNudge }: {
   activity?: WeeklyActivity;
   members: Member[];
   questions: { doneBy: number[] }[];
@@ -139,6 +139,8 @@ export default function StudyGroupProgress({ activity, members, questions, me, h
   host: number;
   removeDisabled: boolean;
   onRemove?: (id: number) => void;
+  canNudge?: (id: number) => boolean;
+  onNudge?: (id: number) => void;
 }) {
   const overall = useMemo(() => {
     const counts = new Map<number, number>();
@@ -172,6 +174,9 @@ export default function StudyGroupProgress({ activity, members, questions, me, h
                     {member.id === host && <span className="font-normal text-muted-foreground"> · Host</span>}
                   </h3>
                 </div>
+                {onNudge && canNudge?.(member.id) && <button type="button" className="min-h-[44px] min-w-[44px] rounded-xl border" aria-label={`Remind ${member.name}`} onClick={() => onNudge(member.id)}>
+                    <Icon name="BellIcon" size={17} className="mx-auto" />
+                  </button>}
                 {onRemove && member.id !== host &&
                   <button type="button" disabled={removeDisabled} className="min-h-10 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:underline disabled:opacity-50" onClick={() => onRemove(member.id)}>
                     Remove<span className="sr-only"> {member.name}</span>
