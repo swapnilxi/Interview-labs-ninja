@@ -57,6 +57,9 @@ export interface QuickTaskUpdate {
 }
 
 export interface ParsedBrainDumpTask {
+  task_date?: string;
+  start_time?: string | null;
+  end_time?: string | null;
   title: string;
   quadrant: QuadrantType;
   time_estimate: string | null;
@@ -162,6 +165,8 @@ export const quickTaskService = {
   async brainDumpUpload(file: File, model: 'ollama' | 'gemini'): Promise<BrainDumpResult> {
     const formData = new FormData();
     formData.append('file', file);
+    const now = new Date();
+    formData.append('local_date', new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10));
     Object.entries(aiRequestFields(model)).forEach(([key, value]) => formData.append(key, value));
     const res = await apiFetch('/todo/quick-tasks/brain-dump-upload', {
       method: 'POST',
