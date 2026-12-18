@@ -427,6 +427,12 @@ test(
                 ({ token, theme }) => {
                   localStorage.setItem("labninja.auth.token.v1", token);
                   localStorage.setItem("lab-ninja-theme", theme);
+                  // The app-wide daily practice prompt depends on the runner's
+                  // local time and can cover the Study Groups controls.
+                  localStorage.setItem(
+                    "labninja.notification_prefs.v1",
+                    JSON.stringify({ dailyReminder: false }),
+                  );
                 },
                 { token: jwt(1), theme },
               );
@@ -471,8 +477,11 @@ test(
                 await page
                   .getByRole("button", { name: "More navigation" })
                   .click();
-                const appNames = await page
-                  .getByRole("region", { name: "Apps" })
+                const launcher = page.getByRole("region", { name: "Apps" });
+                await launcher
+                  .getByRole("link", { name: "Study Groups" })
+                  .waitFor();
+                const appNames = await launcher
                   .locator(".app-tile-label")
                   .allTextContents();
                 assert.equal(
