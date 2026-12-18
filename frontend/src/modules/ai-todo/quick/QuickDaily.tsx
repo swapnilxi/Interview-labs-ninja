@@ -806,6 +806,11 @@ export default function QuickDaily({ model }: QuickDailyProps) {
                               )}
                             </div>
 
+                            <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                              <input aria-label="Task date" type="date" value={task.task_date || ''} onChange={e => updateParsedTask(i, 'task_date', e.target.value)} />
+                              <input aria-label="Start time" type="time" value={task.start_time || ''} onChange={e => updateParsedTask(i, 'start_time', e.target.value)} />
+                              <input aria-label="End time" type="time" value={task.end_time || ''} onChange={e => updateParsedTask(i, 'end_time', e.target.value)} />
+                            </div>
                             {/* Context note */}
                             {task.context && (
                               <p className="text-xs text-muted-foreground leading-relaxed">{task.context}</p>
