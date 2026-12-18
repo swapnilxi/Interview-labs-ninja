@@ -50,6 +50,7 @@ export default function StudyGroups(){
   const [search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[person,setPerson]=useState(''),[pattern,setPattern]=useState('');
   const [add,setAdd]=useState(false),[topicId,setTopicId]=useState(''),[question,setQuestion]=useState(''),[brief,setBrief]=useState('');
   const [groupSearch,setGroupSearch]=useState('');
+  const [difficulty, setDifficulty] = useState('');
   const requestId=useRef(0), mutation=useRef(false);
   const refresh=useCallback(async (silent=false)=>{
     const id=++requestId.current;
@@ -61,7 +62,7 @@ export default function StudyGroups(){
     finally {if(id===requestId.current)setLoading(false);}
   },[groupId]);
   useEffect(()=>{
-    setDetail(null);setSearch('');setFilter('all');setPerson('');setPattern('');setNote('');setAdd(false);
+    setDetail(null);setSearch('');setFilter('all');setPerson('');setPattern('');setDifficulty('');setNote('');setAdd(false);
     void refresh();
     const timer=window.setInterval(()=>{if(!mutation.current&&document.visibilityState==='visible')void refresh(true);},15000);
     const onFocus=()=>{if(!mutation.current)void refresh(true);};
@@ -95,6 +96,7 @@ export default function StudyGroups(){
     const q=search.trim().toLowerCase(), total=detail.members.length;
     return detail.questions.filter(item=>{
       if(q&&!(item.name+' '+item.category).toLowerCase().includes(q))return false;
+      if (difficulty && item.difficulty !== difficulty) return false;
       if (pattern === MEMBER_ADDED_PATTERN) {
         if (item.addedBy === null || item.addedBy === detail.me) return false;
       } else if (pattern && pattern !== 'category:' + item.category) {
@@ -114,7 +116,7 @@ export default function StudyGroups(){
         default:return true;
       }
     });
-  },[detail,search,filter,pattern,person]);
+  },[detail,search,filter,pattern,person,difficulty]);
   const renderQuestions=(items:Question[], remind?: (id:number)=>void, canRemind?: (id:number)=>boolean)=>items.length?<div className="grid gap-3 lg:grid-cols-2">{items.map(q=>{
     const mine=q.doneBy.includes(detail!.me), owner=detail!.members.find(m=>m.id===q.addedBy);
     return <article key={q.id} id={'group-item-'+q.id} className={card+' flex flex-col gap-3'}>
@@ -185,6 +187,12 @@ export default function StudyGroups(){
           <option value="">All patterns</option>
           <option value={MEMBER_ADDED_PATTERN}>Member-added questions</option>
           {patterns.map(category => <option key={category} value={'category:' + category}>{category}</option>)}
+        </select>
+        <select aria-label="Filter by difficulty" className={input} value={difficulty} onChange={e => setDifficulty(e.target.value)}>
+          <option value="">All difficulties</option>
+          {[...new Set(detail.questions.map(q => q.difficulty).filter(Boolean))].sort().map(level => (
+            <option key={level} value={level}>{level}</option>
+          ))}
         </select>
         {filter==='person'&&<select aria-label="Member name" className={input} value={person} onChange={e=>setPerson(e.target.value)}><option value="">Select member</option>{detail.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select>}
       </div>
