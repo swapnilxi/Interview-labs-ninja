@@ -261,21 +261,59 @@ export async function callAiVision(
     throw new Error('Vertex vision is only available on the FastAPI backend.');
   }
   const key = settings.geminiKey || process.env.GEMINI_API_KEY;
-  if (!key) throw new Error('No Gemini API key configured. Add one in Config.');
+  const openaiKey = settings.openaiKey || process.env.OPENAI_API_KEY;
   const geminiModel = model.startsWith('gemini') ? model : 'gemini-2.5-flash';
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageB64 } }] }],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
-      }),
-      signal: AbortSignal.timeout(120000),
+  let failure = 'No vision API key configured. Add Gemini or OpenAI in Config.';
+  if (key) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageB64 } }] }],
+              generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
+            }),
+            signal: AbortSignal.timeout(20000),
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+          if (text.trim()) return text;
+          failure = 'Gemini returned no text';
+          break;
+        }
+        failure = `Gemini vision request failed (HTTP ${res.status})`;
+        if (![429, 500, 502, 503, 504].includes(res.status)) break;
+      } catch {
+        failure = 'Gemini vision connection failed or timed out';
+      }
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1000));
     }
-  );
-  if (!res.ok) throw new Error(`Gemini vision request failed (HTTP ${res.status})`);
-  const data = await res.json();
-  return String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+  }
+  if (openaiKey) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageB64}` } }] }],
+          max_tokens: 4096,
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const text = String(data?.choices?.[0]?.message?.content || '');
+      if (text.trim()) return text;
+      throw new Error('empty response');
+    } catch {
+      failure += '; OpenAI vision fallback failed';
+    }
+  }
+  throw new Error(failure);
 }
