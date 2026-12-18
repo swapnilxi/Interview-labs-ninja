@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
 import { LmsRequestError, lmsService } from '../services/lmsService';
 import type { LmsQuestionTopicResult, LmsSubject, LmsTopicSection } from '../types';
+import { canClearSavedDraft, recoverTopicOperation } from '../utils/questionTopicRecovery';
 
 /**
  * "Add question or topic" inside a project: input → editable preview (original input, title, section) → generate.
@@ -97,7 +98,7 @@ function newOpId(): string {
   }
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function guessType(text: string): 'question' | 'topic' {
   const s = text.trim();
@@ -121,7 +122,9 @@ export default function AddQuestionTopicPanel({
 }) {
   const [draft, setDraft] = useState<Draft>(() => readDraft(project.id) ?? emptyDraft);
   const [sections, setSections] = useState<LmsTopicSection[]>([]);
-  const [busy, setBusy] = useState<'preview' | 'generate' | null>(null);
+  const [busy, setBusy] = useState<'preview' | 'generate' | null>(() =>
+    draft.opId ? 'generate' : null
+  );
   const [status, setStatus] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedNote | null>(() => readSaved(project.id));
@@ -157,21 +160,28 @@ export default function AddQuestionTopicPanel({
       return next;
     });
 
-  // A refresh while a lesson was generating: ask the server how that operation ended.
+  // Reopening a draft restores the original operation without calling the model again.
   useEffect(() => {
-    const d = readDraft(project.id);
-    if (!d?.opId) return;
-    lmsService
-      .getQuestionTopicOperation(project.id, d.opId)
-      .then((res) => {
-        if ('topic' in res && alive.current) finish(res);
-      })
-      .catch(() => undefined);
+    const opId = readDraft(project.id)?.opId;
+    if (!opId) return;
+    let cancelled = false;
+    const active = () => !cancelled && alive.current;
+    setBusy('generate');
+    setStatus('Checking your previous generation…');
+    void pollOperation(opId, active).finally(() => {
+      if (active()) {
+        setBusy(null);
+        setStatus('');
+      }
+    });
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
 
   const finish = (res: LmsQuestionTopicResult) => {
-    writeDraft(project.id, null);
+    if (canClearSavedDraft(readDraft(project.id)?.opId, res.operation.id)) {
+      writeDraft(project.id, null);
+    }
     setDraft(emptyDraft);
     const note = { title: res.topic.title, section: res.topic.section_title, url: res.lesson_url };
     writeSaved(project.id, note);
@@ -274,23 +284,40 @@ export default function AddQuestionTopicPanel({
     }
   };
 
-  const pollOperation = async (opId: string): Promise<boolean> => {
-    setStatus('Already generating this lesson; waiting for it…');
-    for (let i = 0; i < 100 && alive.current; i++) {
-      await sleep(3000);
-      try {
-        const res = await lmsService.getQuestionTopicOperation(project.id, opId);
-        if ('topic' in res) {
-          finish(res);
-          return true;
+  const pollOperation = async (opId: string, active = () => alive.current): Promise<boolean> => {
+    const result = await recoverTopicOperation<LmsQuestionTopicResult>(
+      async () => {
+        try {
+          const res = await lmsService.getQuestionTopicOperation(project.id, opId);
+          if ('topic' in res) return { kind: 'saved', value: res };
+          if (res.operation.status === 'failed') {
+            return {
+              kind: 'failed',
+              message: res.operation.error || 'Generation failed. Your question is kept; try again.',
+            };
+          }
+          if (active()) setStatus('Your lesson is already generating. Waiting for it to save…');
+          return { kind: 'generating' };
+        } catch (err) {
+          if (err instanceof LmsRequestError) {
+            if (err.status === 404) return { kind: 'missing' };
+            if (err.status === 401 || err.status === 403) {
+              return { kind: 'failed', message: err.message };
+            }
+          }
+          return { kind: 'unavailable' };
         }
-        if (res.operation.status === 'failed') {
-          setError(res.operation.error || 'Generation failed. Your input is kept; try again.');
-          return false;
-        }
-      } catch {
-        /* keep waiting */
-      }
+      },
+      { isActive: active, wait: () => sleep(3000) }
+    );
+    if (!active()) return false;
+    if (result.kind === 'saved') {
+      finish(result.value);
+      return true;
+    }
+    if (result.kind === 'failed') setError(result.message);
+    if (result.kind === 'unconfirmed') {
+      setError("Couldn't confirm whether the lesson saved. Your question is kept. Select Generate lesson to check again.");
     }
     return false;
   };
@@ -377,7 +404,7 @@ export default function AddQuestionTopicPanel({
               type="button"
               onClick={handlePreview}
               disabled={!draft.input.trim() || busy !== null}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-[opacity]"
+              className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-[opacity]"
             >
               {busy === 'preview' ? 'Suggesting…' : 'Continue'}
             </button>
@@ -485,7 +512,7 @@ export default function AddQuestionTopicPanel({
               type="button"
               onClick={handleGenerate}
               disabled={busy !== null || !draft.title.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-[opacity]"
+              className="inline-flex items-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-[opacity]"
             >
               <Icon name="SparklesIcon" size={14} />
               {busy === 'generate' ? 'Generating…' : 'Generate lesson'}

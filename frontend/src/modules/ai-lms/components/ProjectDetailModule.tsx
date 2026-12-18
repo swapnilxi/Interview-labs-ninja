@@ -1311,6 +1311,7 @@ export default function ProjectDetailModule({
           {!canEdit && !isPreviewingAsStudent && !askOpen && <button type="button" className={ROW_BTN} onClick={()=>updateParams({ask:'1'})}>Add question or topic</button>}
           {!isPreviewingAsStudent && askOpen && (
             <AddQuestionTopicPanel
+              key={project.id}
               project={project}
               onClose={() => {
                 updateParams({ ask: null });

@@ -6,6 +6,7 @@
 
 import crypto from 'node:crypto';
 import { listRevisions, readRevision, savePrivateRevision } from './lessonRevisions';
+import { requestedRevisionModel } from './revisionModel';
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromAuthHeader, publicUser } from '../_shared/db';
 import {
@@ -2643,7 +2644,7 @@ async function handleReviseLessonImpl(lessonId: string, req: Request): Promise<R
 
     const saveRequest = req.clone();
     const body = await req.json().catch(() => ({}));
-    const model = String(body.customModel || body.ollamaModel || body.model || 'Configured default').slice(0,160);
+    const model = requestedRevisionModel(body);
     const save = (content: {title:string;generated_html:string;summary:string}) => savePrivateRevision(saveRequest, String(lesson.id), auth, content, model);
     const instruction = String(body.instruction || '').trim();
     const previous = body.base_version != null && Number(body.base_version) !== 1 ? readRevision(String(lesson.id),auth,Number(body.base_version)) : null;

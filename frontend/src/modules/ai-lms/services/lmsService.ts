@@ -688,8 +688,8 @@ export const lmsService = {
   async getLessonRevision(lessonId:string,version:number): Promise<{version:number;generated_html:string;title:string;summary:string;model:string;created_at:string}> {
     return apiJson(`/api/lms/lessons/${encodeURIComponent(lessonId)}/revise?version=${version}`,{cache:'no-store'});
   },
-  /** Reprompt: 'update' edits the existing lesson; 'regenerate' rebuilds it from its source.
-   * Either way returns a preview (not saved). */
+  /** Save a new private revision. Update uses baseVersion; regenerate starts
+   * from the canonical source. Neither operation edits the shared original. */
   async reviseLesson(
     lessonId: string,
     instruction: string,

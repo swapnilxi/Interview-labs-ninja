@@ -9,6 +9,22 @@ DDL = """CREATE TABLE IF NOT EXISTS lms_lesson_revisions (
   model TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY(lesson_id,user_id,version)
 )"""
+def requested_revision_model(model=None, custom_model=None, ollama_model=None):
+    """Label the requested model, without using fields from an inactive provider."""
+    def text(value):
+        return value.strip() if isinstance(value, str) else ""
+
+    chosen = text(model)
+    label = chosen
+    if chosen == "custom":
+        label = text(custom_model) or chosen
+    elif chosen == "ollama":
+        label = text(ollama_model) or chosen
+    elif chosen.startswith("ollama::"):
+        label = chosen.removeprefix("ollama::") or "ollama"
+    return (label or "Configured default")[:160]
+
+
 def _connect():
     conn=sqlite3.connect(get_db_path(), timeout=10)
     conn.row_factory=sqlite3.Row
