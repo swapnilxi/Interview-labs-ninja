@@ -302,6 +302,7 @@ export default function QuickTaskCard({
                 title="Has context / details"
               >
                 <Icon name="PaperClipIcon" size={13} />
+                {task.context.startsWith("Time: ") && <span className="text-xs tabular-nums">{task.context.split(" · ")[0]}</span>}
               </button>
             )}
           </div>
