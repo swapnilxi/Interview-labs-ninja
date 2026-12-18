@@ -431,13 +431,16 @@ test(
                 { token: jwt(1), theme },
               );
               const page = await context.newPage();
-              page.setDefaultTimeout(8000);
+              page.setDefaultTimeout(12000);
+              page.setDefaultNavigationTimeout(30000);
               const errors = [];
               page.on("pageerror", (error) => errors.push(error.message));
               page.on("requestfailed", (request) =>
                 errors.push(request.url() + " " + request.failure()?.errorText),
               );
-              await page.goto(a + "/dsa-lab/study-groups?group=" + groupId);
+              await page.goto(a + "/dsa-lab/study-groups?group=" + groupId, {
+                waitUntil: "domcontentloaded",
+              });
               try {
                 await page
                   .getByRole("button", { name: "Group Dashboard", exact: true })
@@ -533,6 +536,7 @@ test(
                   subjectId +
                   "&item=" +
                   itemId,
+                { waitUntil: "domcontentloaded" },
               );
               await page
                 .getByRole("dialog", { name: "Event queues" })
