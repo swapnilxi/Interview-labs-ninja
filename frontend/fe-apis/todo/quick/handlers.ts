@@ -129,6 +129,7 @@ Please:
 1. Transcribe ALL handwritten text accurately, preserving lists and structure
 2. Fix obvious misspellings but keep all abbreviations the person used
 3. If multiple items are written, keep them clearly separated
+4. Preserve dates and exact time ranges; ignore crossed-out entries.
 Return the raw transcribed text only. No commentary. No markdown.`;
 
 function brainDumpParsePrompt(today: string, text: string): string {
@@ -150,7 +151,11 @@ For each actionable item return:
     "schedule" (important, not urgent — plan for later)
     "delegate" (urgent, not important — can be delegated)
     "eliminate"(neither — consider dropping)
-- "time_estimate": "15m" | "30m" | "1h" | "2h" | null
+- "task_date": YYYY-MM-DD, explicit written date or today; tomorrow means next calendar day
+- "start_time": HH:mm in 24-hour format or null
+- "end_time": HH:mm in 24-hour format or null
+- "time_estimate": duration such as "30m" or "3h", or null
+Preserve each written time range and repeated task at different times. Do not invent missing times.
 - "context": Short additional note extracted from the writing, or null
 
 Return ONLY a valid JSON array. No prose:
@@ -309,7 +314,8 @@ async function brainDumpUploadHandler(ctx: TodoCtx) {
     ollamaModel: formStr('ollamaModel', 'llama3.2'),
   });
 
-  const todayStr = todayIso();
+  const clientDate = formStr('local_date', '');
+  const todayStr = /^\d{4}-\d{2}-\d{2}$/.test(clientDate) ? clientDate : todayIso();
   let extractedText: string;
 
   if (ext === '.pdf') {
@@ -365,7 +371,10 @@ async function bulkCreateHandler(ctx: TodoCtx) {
   for (const t of tasks) {
     created.push(
       createQuickTask(ctx.userId, get(t, 'title', 'Unnamed task') as string, {
-        task_date: todayStr,
+        task_date: typeof t.task_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.task_date) ? t.task_date : todayStr,
+        due_date: typeof t.task_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.task_date) ? t.task_date : todayStr,
+        time_estimate: typeof t.time_estimate === 'string' ? t.time_estimate : null,
+        context: [typeof t.start_time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t.start_time) ? 'Time: ' + t.start_time + (typeof t.end_time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t.end_time) ? ' – ' + t.end_time : '') : '', typeof t.context === 'string' ? t.context : ''].filter(Boolean).join(' · ') || null,
         quadrant: (get(t, 'quadrant', null) as string | null) || UNSORTED,
         source: 'brain_dump',
       })
