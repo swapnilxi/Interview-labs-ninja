@@ -1,3 +1,4 @@
+import { handleStudyGroupsV2 } from 'fe-apis/studyGroups';
 import { handleStudyGroups } from 'fe-apis/dsaLab/studyGroups';
 import { handleDsaLab } from 'fe-apis/dsaLab';
 import { handleLabTopics, isLabTopicPath } from 'fe-apis/labs';
@@ -11,7 +12,7 @@ type Ctx = { params: Promise<{ path: string[] }> };
 // /dsa/topics and /dsa/sections are the lab twin (fe-apis/labs); everything else here is the week plan (fe-apis/dsaLab).
 async function handle(req: Request, { params }: Ctx) {
   const { path } = await params;
-  if (path[0] === 'study-groups') return handleStudyGroups(req, path);
+  if (path[0] === 'study-groups') return path[1] === 'v2' ? handleStudyGroupsV2(req, path) : handleStudyGroups(req, path);
   return isLabTopicPath(path) ? handleLabTopics('dsa', req, path) : handleDsaLab(req, path);
 }
 

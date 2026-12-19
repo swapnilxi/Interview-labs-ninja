@@ -47,7 +47,13 @@ const nextConfig = {
     '/api/admin/db/push': ['../backend/data/lab_ninja.sqlite3'],
     // Admin portal catch-all (stats, user management, permission overrides, access-request review).
     '/api/admin/[...path]': ['../backend/data/lab_ninja.sqlite3'],
-    '/api/dsa/[...path]': ['../backend/data/lab_ninja.sqlite3'],
+    '/api/dsa/[...path]': [
+      '../backend/data/lab_ninja.sqlite3',
+      '../backend/modules/communication_lab/topics.json',
+      '../backend/modules/finance_lab/topics.json',
+      '../backend/modules/python_lab/topics.json',
+      '../backend/modules/genai_lab/topics.json',
+    ],
     '/api/cv/[...path]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/system-design/[...path]': ['../backend/data/lab_ninja.sqlite3'],
     // The topic labs also read their seed topics (fe-apis/labs seedTopicLabs).
@@ -169,7 +175,7 @@ const nextConfig = {
       // DSA lab: only the week plan has a Next.js twin (fe-apis/dsaLab: the active plan, profiles, AI
       // organizer). ':path*' also matches the bare /dsa/week-plan; /dsa/topics etc. stay untouched.
       { source: '/dsa/week-plan/:path*', destination: '/api/dsa/week-plan/:path*' },
-      { source: '/dsa/study-groups', destination: '/api/dsa/study-groups' },
+      { source: '/dsa/study-groups/:path*', destination: '/api/dsa/study-groups/:path*' },
       // Lab topics and sections (fe-apis/labs), Daily Session data (fe-apis/dailySession), the account's profile and
       // access requests (fe-apis/account). No page lives under these paths (the pages are /dsa-lab, /cv-lab, ...).
       { source: '/dsa/topics', destination: '/api/dsa/topics' },

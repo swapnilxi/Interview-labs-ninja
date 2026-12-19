@@ -11,7 +11,7 @@ import {
   useVoiceConversation,
   type VoicePhase,
 } from '@/modules/ai-todo/schedule/assistant/useVoiceConversation';
-import { DEFAULT_VOICE, speaker, textToSay } from '@/modules/ai-todo/schedule/assistant/voice';
+import { DEFAULT_VOICE, Speaker, textToSay } from '@/modules/ai-todo/schedule/assistant/voice';
 import styles from './SidebarAssistant.module.css';
 
 const AssistantThread = dynamic(
@@ -63,6 +63,7 @@ export default function SidebarAssistant({
   const [draft, setDraft] = useState('');
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState('');
+  const [speaker] = useState(() => new Speaker());
   const assistant = useAssistant('sidebar', open);
   const { timeline, busy, send } = assistant;
   const portrait = useRef<HTMLDivElement>(null);
@@ -72,6 +73,7 @@ export default function SidebarAssistant({
     send,
     settings: DEFAULT_VOICE,
     provider: 'deepgram',
+    player: speaker,
     onLevel: (level) => portrait.current?.style.setProperty('--mic-level', level.toFixed(3)),
   });
   const endVoice = convo.close;
@@ -81,13 +83,17 @@ export default function SidebarAssistant({
     setPlaybackError('');
     setOpen(true);
     setMode('call');
-    if (!busy) convo.open();
+    if (!busy) {
+      speaker.preparePlayback();
+      convo.open();
+    }
   };
 
   useImperativeHandle(ref, () => ({ call }));
 
   const close = () => {
     convo.close();
+    speaker.releasePlayback();
     setSpeakingId(null);
     setOpen(false);
   };
@@ -120,15 +126,38 @@ export default function SidebarAssistant({
     const onVisibility = () => {
       if (!document.hidden) return;
       endVoice();
+      speaker.releasePlayback();
       setSpeakingId(null);
       setMode('text');
     };
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
-      speaker.stop();
+      speaker.releasePlayback();
     };
-  }, [endVoice, open]);
+  }, [endVoice, open, speaker]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const overlay = scroll.current?.closest<HTMLElement>('[data-modal-root]');
+    if (!open || !viewport || !overlay) return;
+    const fitViewport = () => {
+      if (viewport.scale > 1.05) {
+        overlay.style.removeProperty('--hammy-visible-top');
+        overlay.style.removeProperty('--hammy-visible-height');
+        return;
+      }
+      overlay.style.setProperty('--hammy-visible-top', `${viewport.offsetTop}px`);
+      overlay.style.setProperty('--hammy-visible-height', `${viewport.height}px`);
+    };
+    fitViewport();
+    viewport.addEventListener('resize', fitViewport);
+    viewport.addEventListener('scroll', fitViewport);
+    return () => {
+      viewport.removeEventListener('resize', fitViewport);
+      viewport.removeEventListener('scroll', fitViewport);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -157,6 +186,7 @@ export default function SidebarAssistant({
       return;
     }
     if (mode === 'call') showText();
+    speaker.preparePlayback();
     setSpeakingId(id);
     setPlaybackError('');
     void speaker

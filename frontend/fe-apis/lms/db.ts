@@ -8,6 +8,7 @@
 import crypto from 'crypto';
 import { classSlug } from './classFields';
 import { getSQLiteDatabase } from '../_shared/db';
+import type { TodoDb } from '../todo/_shared';
 import { seedInitialLmsContent } from './seed';
 import { contentHash, recordBackup, refreshLesson } from './classFolders';
 import { UPDATES_DDL, purgeClassUpdates } from './updatesSchema';
@@ -1013,26 +1014,34 @@ export function recordLessonView(lessonId: string, userId?: number | null): void
   }
 }
 
-export function markLessonCompleted(lessonId: string, completed: boolean = true, userId?: number | null): void {
+export function markLessonCompleted(lessonId: string, completed = true, userId?: number | null, transaction?: TodoDb): void {
+  const persist = (db: Pick<TodoDb, 'get' | 'run'>) => {
+    const existing = userId
+      ? db.get('SELECT id FROM lms_user_progress WHERE user_id = ? AND lesson_id = ?', userId, lessonId)
+      : db.get('SELECT id FROM lms_user_progress WHERE user_id IS NULL AND lesson_id = ?', lessonId);
+    const nowIso = new Date().toISOString();
+    if (existing) {
+      db.run('UPDATE lms_user_progress SET completed = ?, last_viewed_at = ? WHERE id = ?', completed ? 1 : 0, nowIso, existing.id);
+    } else {
+      db.run(
+        'INSERT INTO lms_user_progress (id, user_id, lesson_id, completed, last_viewed_at) VALUES (?, ?, ?, ?, ?)',
+        `prog-${crypto.randomBytes(4).toString('hex')}`, userId || null, lessonId, completed ? 1 : 0, nowIso
+      );
+    }
+  };
+
+  if (transaction) {
+    persist(transaction);
+    return;
+  }
   ensureLmsTables();
   const res = getSQLiteDatabase('lab_ninja');
   if (!res) return;
   const { db } = res;
-
-  const nowIso = new Date().toISOString();
-  const existing = (userId
-    ? db.prepare('SELECT id FROM lms_user_progress WHERE user_id = ? AND lesson_id = ?').get(userId, lessonId)
-    : db.prepare('SELECT id FROM lms_user_progress WHERE user_id IS NULL AND lesson_id = ?').get(lessonId)) as any;
-
-  if (existing) {
-    db.prepare('UPDATE lms_user_progress SET completed = ?, last_viewed_at = ? WHERE id = ?').run(completed ? 1 : 0, nowIso, existing.id);
-  } else {
-    const progressId = `prog-${crypto.randomBytes(4).toString('hex')}`;
-    db.prepare(`
-      INSERT INTO lms_user_progress (id, user_id, lesson_id, completed, last_viewed_at)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(progressId, userId || null, lessonId, completed ? 1 : 0, nowIso);
-  }
+  persist({
+    get: (sql, ...params) => db.prepare(sql).get(...params) as never,
+    run: (sql, ...params) => db.prepare(sql).run(...params) as never,
+  });
 }
 
 export function getContinueLearning(userId?: number | null): Record<string, unknown> | null {

@@ -284,7 +284,11 @@ export default function Sidebar({
   const startCall = () => {
     setRailTip(null);
     setRailMenuOpen(false);
-    assistantRef.current?.call();
+    const assistant = assistantRef.current;
+    if (!assistant) return;
+    // Keep the microphone request in this tap's browser activation.
+    if (isOpen) onClose();
+    assistant.call();
   };
   useEffect(() => {
     if (!railMenuOpen) return;
@@ -504,7 +508,6 @@ export default function Sidebar({
             {renderRailGroup('daily', '/daily-session', 'AcademicCapIcon', 'blue', 'Daily Session', dailySessionLinks, isDailySessionRoute, isDailySessionTabActive)}
 
             {renderRailLink('/swipe-learn', 'Square3Stack3DIcon', 'pink', 'SwipeLearn', isActivePath('/swipe-learn'), 'SwipeLearn · Feed', 'bg-primary')}
-            {renderRailLink('/video-generator', 'VideoCameraIcon', 'indigo', 'Video Generator (Framecraft)', isActivePath('/video-generator'), 'Video Generator · Framecraft', 'bg-primary')}
 
             {renderRailLink('/swipe-reader', 'DocumentTextIcon', 'red', 'Swipe Reader', isActivePath('/swipe-reader'), 'Swipe Reader · PDF and HTML', 'bg-emerald-500')}
 
@@ -515,12 +518,20 @@ export default function Sidebar({
             {renderRailGroup('todo', '/ai-todo', 'ClipboardDocumentCheckIcon', 'orange', 'Personalised To-Do', AI_TODO_LINKS, isAiTodoRoute, isAiTodoTabActive)}
 
             {renderRailLink('/ai-lms', 'SparklesIcon', 'purple', 'AI LMS', pathname === '/ai-lms' || pathname.startsWith('/ai-lms/'))}
+            {renderRailLink(
+              '/study-groups',
+              'UserGroupIcon',
+              'teal',
+              'Study Groups',
+              isActivePath('/study-groups') || isActivePath('/dsa-lab/study-groups')
+            )}
 
             {renderRailLink('/linkedin-post-generator', 'PencilSquareIcon', 'cyan', 'LinkedIn Post Generator', isActivePath('/linkedin-post-generator'))}
 
             {renderRailGroup('career', '/career', 'BriefcaseIcon', 'brown', 'Career Studio', CAREER_LINKS, isCareerRoute, isCareerLinkActive)}
 
             {renderRailLink('/verify', 'CheckBadgeIcon', 'teal', 'Certificate Verify', pathname === '/verify' || pathname.startsWith('/verify/'))}
+            {renderRailLink('/video-generator', 'VideoCameraIcon', 'indigo', 'Video Generator (Framecraft)', isActivePath('/video-generator'), 'Video Generator · Framecraft', 'bg-primary')}
 
             {canCall && (
               <button type="button" className={railItemClass(false)} aria-label="Call Hammy" aria-haspopup="dialog" onClick={startCall} {...tip('Call Hammy')}>
@@ -804,12 +815,19 @@ export default function Sidebar({
                 { label: 'Labs', path: '/labs', icon: 'BeakerIcon', tint: 'green', active: isLabRoute, submenu: 'labs' },
                 { label: 'To-Do', path: '/ai-todo', icon: 'ClipboardDocumentCheckIcon', tint: 'orange', active: isAiTodoRoute, submenu: 'todo' },
                 { label: 'SwipeLearn', path: '/swipe-learn', icon: 'Square3Stack3DIcon', tint: 'pink', active: isActivePath('/swipe-learn') },
-                { label: 'Video Gen', path: '/video-generator', icon: 'VideoCameraIcon', tint: 'indigo', active: isActivePath('/video-generator') },
                 { label: 'Swipe Reader', path: '/swipe-reader', icon: 'DocumentTextIcon', tint: 'red', active: isActivePath('/swipe-reader') },
                 { label: 'AI LMS', path: '/ai-lms', icon: 'SparklesIcon', tint: 'purple', active: isActivePath('/ai-lms') },
+                {
+                  label: 'Study Groups',
+                  path: '/study-groups',
+                  icon: 'UserGroupIcon',
+                  tint: 'teal',
+                  active: isActivePath('/study-groups') || isActivePath('/dsa-lab/study-groups'),
+                },
                 { label: 'LinkedIn', path: '/linkedin-post-generator', icon: 'PencilSquareIcon', tint: 'cyan', active: isActivePath('/linkedin-post-generator') },
                 { label: 'Career Studio', path: '/career', icon: 'BriefcaseIcon', tint: 'brown', active: isCareerRoute, submenu: 'career' },
                 { label: 'Verify', path: '/verify', icon: 'CheckBadgeIcon', tint: 'teal', active: pathname === '/verify' || pathname.startsWith('/verify/') },
+                { label: 'Video Gen', path: '/video-generator', icon: 'VideoCameraIcon', tint: 'indigo', active: isActivePath('/video-generator') },
               ];
 
               const submenus: Record<
