@@ -1,4 +1,7 @@
-.overlay {
+.overlay[data-modal-root] {
+  top: var(--hammy-visible-top, 0px);
+  bottom: auto;
+  height: var(--hammy-visible-height, 100vh);
   z-index: 370;
 }
 
@@ -6,7 +9,7 @@
   --hammy-warmth: #f8e4c8;
   --hammy-halo: #dfb174;
   width: min(100%, 32rem);
-  height: min(43rem, calc(100dvh - 2rem));
+  height: min(43rem, 100%);
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--color-separator);
@@ -132,7 +135,10 @@
 
 .call {
   display: grid;
-  flex: none;
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   justify-items: center;
   gap: 0.375rem;
   padding: 1.25rem 1rem 1rem;
@@ -304,8 +310,13 @@
 }
 
 @media (max-width: 639px) {
-  .panel:not(.callOnly) {
-    min-height: min(37rem, 82dvh);
+  .overlay[data-modal-root][data-mobile-sheet] > .panel.panel {
+    max-height: calc(100% - var(--safe-top) - 0.5rem) !important;
+    padding-inline: var(--safe-left) var(--safe-right);
+  }
+
+  .overlay[data-modal-root][data-mobile-sheet] > .panel:not(.callOnly) {
+    height: min(37rem, calc(100% - var(--safe-top) - 0.5rem)) !important;
   }
 }
 

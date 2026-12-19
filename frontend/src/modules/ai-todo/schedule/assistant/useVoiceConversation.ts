@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ThreadItem } from '@/lib/services/agentService';
 import type { VoiceProvider } from '@/modules/ai-lms/services/voiceService';
-import { listenOnce, speaker, textToSay, type Listening, type VoiceSettings } from './voice';
+import {
+  listenOnce,
+  speaker,
+  textToSay,
+  type Listening,
+  type Speaker,
+  type VoiceSettings,
+} from './voice';
 
 /**
  * Voice mode: listen → think → speak → listen again, until it is closed. You can tap to finish speaking early, tap to
@@ -18,11 +25,18 @@ interface Options {
   send: (text: string, opts: { voice?: boolean }) => Promise<ThreadItem | null>;
   settings: VoiceSettings;
   provider?: VoiceProvider;
+  player?: Speaker;
   /** 0–1 microphone level while listening (called often: keep it cheap). */
   onLevel?: (level: number) => void;
 }
 
-export function useVoiceConversation({ send, settings, provider, onLevel }: Options) {
+export function useVoiceConversation({
+  send,
+  settings,
+  provider,
+  player = speaker,
+  onLevel,
+}: Options) {
   const [phase, setPhase] = useState<VoicePhase>('off');
   const [caption, setCaption] = useState('');
   const [heard, setHeard] = useState('');
@@ -47,7 +61,7 @@ export function useVoiceConversation({ send, settings, provider, onLevel }: Opti
     if (!openRef.current || phaseRef.current === 'listening') return;
     const turn = ++turnRef.current;
     const current = () => openRef.current && turnRef.current === turn;
-    speaker.stop();
+    player.stop();
     go('listening');
     setCaption('');
     setError(null);
@@ -100,7 +114,7 @@ export function useVoiceConversation({ send, settings, provider, onLevel }: Opti
     }
     go('speaking');
     try {
-      await speaker.speak(textToSay(reply.text, reply.speech), settingsRef.current, provider);
+      await player.speak(textToSay(reply.text, reply.speech), settingsRef.current, provider);
     } catch (err) {
       if (!current()) return;
       const detail = err instanceof Error ? err.message : '';
@@ -118,7 +132,7 @@ export function useVoiceConversation({ send, settings, provider, onLevel }: Opti
       return;
     }
     void listen();
-  }, [provider, send]);
+  }, [player, provider, send]);
 
   const open = useCallback(() => {
     if (openRef.current) return;
@@ -135,10 +149,10 @@ export function useVoiceConversation({ send, settings, provider, onLevel }: Opti
     turnRef.current += 1;
     listening.current?.cancel();
     listening.current = null;
-    speaker.stop();
+    player.stop();
     levelRef.current?.(0);
     go('off');
-  }, []);
+  }, [player]);
 
   /** The big button: done talking / interrupt the answer / start listening again. */
   const tap = useCallback(() => {
@@ -146,10 +160,10 @@ export function useVoiceConversation({ send, settings, provider, onLevel }: Opti
     if (p === 'listening') listening.current?.finish();
     else if (p === 'speaking') {
       phaseRef.current = 'paused';
-      speaker.stop();
+      player.stop();
       void listen();
     } else if (p === 'paused' || p === 'error') void listen();
-  }, [listen]);
+  }, [listen, player]);
 
   /** Stop listening (or speaking) and wait. */
   const pause = useCallback(() => {
@@ -162,10 +176,10 @@ export function useVoiceConversation({ send, settings, provider, onLevel }: Opti
       go('paused');
     } else if (p === 'speaking') {
       phaseRef.current = 'paused';
-      speaker.stop();
+      player.stop();
       go('paused');
     }
-  }, []);
+  }, [player]);
 
   useEffect(() => {
     mounted.current = true;
@@ -177,10 +191,10 @@ export function useVoiceConversation({ send, settings, provider, onLevel }: Opti
         openRef.current = false;
         turnRef.current += 1;
         listening.current?.cancel();
-        speaker.stop();
+        player.stop();
       });
     };
-  }, []);
+  }, [player]);
 
   return { phase, caption, heard, answer, error, open, close, tap, pause };
 }

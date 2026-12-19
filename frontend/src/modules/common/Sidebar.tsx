@@ -284,7 +284,11 @@ export default function Sidebar({
   const startCall = () => {
     setRailTip(null);
     setRailMenuOpen(false);
-    assistantRef.current?.call();
+    const assistant = assistantRef.current;
+    if (!assistant) return;
+    // Keep the microphone request in this tap's browser activation.
+    if (isOpen) onClose();
+    assistant.call();
   };
   useEffect(() => {
     if (!railMenuOpen) return;

@@ -132,11 +132,35 @@ function chunks(text: string, size = 200): string[] {
   return out;
 }
 
-class Speaker {
+export class Speaker {
   private audio: HTMLAudioElement | null = null;
   private url: string | null = null;
   private token = 0;
   private settle: (() => void) | null = null;
+  private playbackContext: AudioContext | null = null;
+  private playbackSource: AudioBufferSourceNode | null = null;
+
+  /** Start audio playback permission while the call button still has user activation. */
+  preparePlayback() {
+    const Context =
+      window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Context) return;
+    try {
+      this.playbackContext ??= new Context();
+      void this.playbackContext.resume().catch(() => {});
+    } catch {
+      // Keep the normal media-element player available on unsupported devices.
+    }
+  }
+
+  releasePlayback() {
+    this.stop();
+    const context = this.playbackContext;
+    this.playbackContext = null;
+    if (context) void context.close().catch(() => {});
+  }
+
   /** The server voice failed this session (no key, offline): don't keep trying it. */
   private serverBroken = false;
 
@@ -188,7 +212,42 @@ class Speaker {
     }
   }
 
-  private play(blob: Blob, token: number): Promise<void> {
+  private async play(blob: Blob, token: number): Promise<void> {
+    const context = this.playbackContext;
+    if (context?.state === 'running') {
+      const buffer = await blob
+        .arrayBuffer()
+        .then((data) => context.decodeAudioData(data))
+        .catch(() => null);
+      if (token !== this.token) return;
+      if (buffer && context.state === 'running') {
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        this.playbackSource = source;
+        return new Promise<void>((resolve) => {
+          const finish = () => {
+            window.clearTimeout(guard);
+            source.onended = null;
+            if (this.playbackSource === source) this.playbackSource = null;
+            source.disconnect();
+            resolve();
+          };
+          // Mobile audio interruptions can stall the clock without firing "ended".
+          const guard = window.setTimeout(
+            () => {
+              source.stop();
+              finish();
+            },
+            buffer.duration * 1000 + 1500
+          );
+          this.settle = finish;
+          source.onended = finish;
+          source.start();
+        });
+      }
+    }
+    if (token !== this.token) return;
     if (this.url) URL.revokeObjectURL(this.url);
     const url = URL.createObjectURL(blob);
     this.url = url;
@@ -242,6 +301,10 @@ class Speaker {
 
   stop() {
     this.token++;
+    if (this.playbackSource) {
+      this.playbackSource.stop();
+      this.playbackSource = null;
+    }
     if (this.audio) {
       this.audio.pause();
       this.audio.src = '';

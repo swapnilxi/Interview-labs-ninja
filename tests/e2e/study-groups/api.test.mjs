@@ -59,6 +59,84 @@ function seed(dir) {
   writeFileSync(join(dir, "lab_ninja.version"), "synthetic-v1\n");
 }
 
+function silentWav() {
+  const bytes = Buffer.alloc(44 + 8000);
+  bytes.write("RIFF", 0);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24);
+  bytes.writeUInt32LE(16000, 28);
+  bytes.writeUInt16LE(2, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(bytes.length - 44, 40);
+  return bytes;
+}
+
+async function checkMobileCall(page, a) {
+  await page.context().grantPermissions(["microphone"], { origin: a });
+  await page.route(/\/api\/voice\/stt(?:\?|$)/, async (route) => {
+    assert.ok(
+      route.request().postDataBuffer().length > 0,
+      "microphone recording is sent for transcription",
+    );
+    await route.fulfill({ json: { text: "Check my tasks" } });
+  });
+  await page.route(/\/api\/voice\/tts(?:\?|$)/, (route) =>
+    route.fulfill({ contentType: "audio/wav", body: silentWav() }),
+  );
+  await page.route(/\/todo\/agent\/chat$/, (route) =>
+    route.fulfill({
+      json: {
+        reply: "Your test tasks are ready.",
+        speech: "Your test tasks are ready.",
+      },
+    }),
+  );
+
+  await page.getByRole("button", { name: "Call Hammy" }).click();
+  const dialog = page.getByRole("dialog", { name: "Hammy", exact: true });
+  await dialog.waitFor();
+  assert.equal(
+    await page.locator('aside[aria-label="Menu"]').getAttribute("data-open"),
+    "false",
+    "the mobile launcher hands off to the call sheet",
+  );
+  const finish = dialog.getByRole("button", { name: "Finish speaking" });
+  await finish.click({ trial: true });
+  // Give the fake mic a short audio sample to encode before stopping.
+  await page.waitForTimeout(350);
+  const spokenReply = page.waitForResponse(/\/api\/voice\/tts(?:\?|$)/);
+  await finish.click();
+  assert.ok((await spokenReply).ok(), "the spoken reply is fetched");
+  try {
+    await dialog
+      .getByText("Your test tasks are ready.", { exact: true })
+      .waitFor();
+  } catch (error) {
+    throw new Error(`${error.message}\n${await dialog.innerText()}`);
+  }
+  try {
+    await finish.waitFor();
+  } catch (error) {
+    throw new Error(`${error.message}\n${await dialog.innerText()}`);
+  }
+  await page.setViewportSize({ width: 760, height: 340 });
+  await dialog.getByRole("button", { name: "End call" }).click();
+  await dialog
+    .getByRole("textbox", { name: "Message Hammy" })
+    .fill("Follow up");
+  await dialog
+    .getByRole("button", { name: "Send message" })
+    .click({ trial: true });
+  await dialog.getByRole("button", { name: "Close Hammy" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 390, height: 850 });
+}
+
 async function freePort() {
   const server = createServer();
   await new Promise((resolve, reject) =>
@@ -413,6 +491,10 @@ test(
           );
           const browser = await chromium.launch({
             executablePath: process.env.STUDY_GROUPS_CHROMIUM || undefined,
+            args: [
+              "--use-fake-device-for-media-stream",
+              "--use-fake-ui-for-media-stream",
+            ],
           });
           try {
             for (const [width, theme] of [
@@ -510,9 +592,7 @@ test(
                   "Study Groups",
                 );
                 assert.equal(appNames.at(-1), "Video Gen");
-                await page
-                  .getByRole("button", { name: "Done", exact: true })
-                  .click();
+                await checkMobileCall(page, a);
               }
               await page
                 .getByRole("combobox", { name: "Progress calculation" })
