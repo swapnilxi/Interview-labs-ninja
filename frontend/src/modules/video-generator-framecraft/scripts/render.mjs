@@ -15,9 +15,10 @@ const usage = `Usage
 
 Options
   --provider sarvam|gemini|openai|deepseek   --model MODEL_ID
-  --style flat|whiteboard|dashboard|kinetic --ratio 16:9|9:16|1:1
+  --style flat|whiteboard|dashboard|kinetic|ugc --ratio 16:9|9:16|1:1
   --duration 15|30|60                      --language en-IN|hi-IN|hinglish|...
   --speech none|sarvam|openai              --voice VOICE_ID
+  --avatar                                Add an animated presenter to a UGC storyboard
   --commons                               Fetch public-domain and CC0 images
   --browser chrome|chromium                --out PROJECT_FOLDER
 `;
@@ -26,8 +27,9 @@ async function main() {
   const {values:args}=parseArgs({options:{
     help:{type:'boolean'},sample:{type:'boolean'},story:{type:'string'},prompt:{type:'string'},reference:{type:'string'},
     provider:{type:'string',default:'sarvam'},model:{type:'string'},style:{type:'string',default:'flat'},
-    ratio:{type:'string',default:'16:9'},duration:{type:'string',default:'30'},language:{type:'string'},
-    speech:{type:'string',default:'none'},voice:{type:'string'},browser:{type:'string'},out:{type:'string'},commons:{type:'boolean'}
+    ratio:{type:'string'},duration:{type:'string',default:'30'},language:{type:'string'},
+    speech:{type:'string',default:'none'},voice:{type:'string'},browser:{type:'string'},out:{type:'string'},commons:{type:'boolean'},
+    avatar:{type:'boolean'}
   }});
   if (args.help) {console.log(usage);return;}
   if ([Boolean(args.story),Boolean(args.sample),Boolean(args.prompt || args.reference)].filter(Boolean).length !== 1) {
@@ -36,6 +38,7 @@ async function main() {
   if (!['none','sarvam','openai'].includes(args.speech)) throw new Error('Choose a supported speech provider.');
   if (args.browser && !['chrome','chromium'].includes(args.browser)) throw new Error('Choose Chrome or Chromium.');
   let story=args.story?JSON.parse(await readFile(args.story,'utf8')):args.sample?structuredClone(sample):null;
+  if(args.avatar&&(story?.style??args.style)!=='ugc')throw new Error('The animated presenter requires the UGC style.');
   const root=fileURLToPath(new URL('../',import.meta.url));
   const server=await createServer({root,mode:'development',server:{host:'127.0.0.1',port:0,hmr:false,watch:null}});
   let browser;
@@ -60,9 +63,10 @@ async function main() {
       console.log('Planning storyboard…');
       story=await page.evaluate(input=>window.planFramecraft(input),{
         provider:args.provider,model:args.model,prompt:args.prompt,style:args.style,
-        ratio:args.ratio,duration:Number(args.duration),language:args.language||'en-IN'
+        ratio:args.ratio??(args.style==='ugc'?'9:16':'16:9'),duration:Number(args.duration),language:args.language||'en-IN'
       });
     }
+    if(args.avatar)story.avatar=true;
     console.log('Rendering video'+(args.speech==='none'?'':' with '+args.speech+' narration')+'…');
     const [download]=await Promise.all([
       page.waitForEvent('download',{timeout:650000}),

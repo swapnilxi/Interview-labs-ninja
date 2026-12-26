@@ -1,9 +1,10 @@
 import css from './styles.css.txt?raw';
 import {importStory,languages,providers,sample,styles} from '../shared/story.js';
+import {lcb,lcbContext,usesKineticMascot} from '../shared/campaigns.js';
 import {locate,prepareVideoFonts,render} from './render.js';
 import {readReference,record} from './media.js';
 import {createStudioClient} from './client.js';
-import {narrateScript,narrateStory} from './narration.js';
+import {narrateScript,narrateStory,narrationMotion} from './narration.js';
 import {addCommonsPhotos,preparePhotos} from './commons.js';
 import {mountWorkspace} from './workspace.js';
 import {mountEditor} from './editor.js';
@@ -12,6 +13,8 @@ import {mountAssetFinder} from './asset-finder.js';
 import {mountReferenceLibrary} from './reference-library.js';
 import {mountVideoLibrary} from './video-library.js';
 import {packageProject} from './project-export.js';
+import {renderInfographic} from './infographic.js';
+import {mountPromptStudio} from './prompt-studio.js';
 import {creationModes,icon,options,studioMarkup} from './view.js';
 
 /** @param {HTMLElement} host @param {{endpoint?:string, fetcher?:typeof fetch, brandOnly?:boolean}} [options] */
@@ -36,11 +39,11 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
   let playing=false, animation, player, activeScene=-1, muted=false, locked=false;
 
   function tab(page='studio') {
-    for (const id of ['studio','script','library','audio','settings','brand','research','assets','styles','internet','footage']) {
+    for (const id of ['studio','prompt-studio','script','library','audio','settings','brand','research','assets','styles','internet','footage']) {
       $(id).hidden=id!==page;
       $(id+'-tab')?.classList.toggle('active',id===page);
     }
-    $('breadcrumb').textContent=({brand:'Brand Factory',styles:'Creative Styles',internet:'Internet Access',footage:'Video Editor',assets:'Asset Finder'})[page]||page[0].toUpperCase()+page.slice(1);
+    $('breadcrumb').textContent=({'prompt-studio':'Prompt Studio',brand:'Brand Factory',styles:'Creative Styles',internet:'Internet Access',footage:'Video Editor',assets:'Asset Finder'})[page]||page[0].toUpperCase()+page.slice(1);
     if(page!=='library')library.close();
     if(page!=='brand')workspace.closeAssets();
     if(page!=='audio')$('audio-preview').pause();
@@ -50,6 +53,7 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
     }
   }
   $('studio-tab').onclick=()=>tab();
+  $('prompt-studio-tab').onclick=()=>{if(!locked){pause();tab('prompt-studio');}};
   $('script-tab').onclick=()=>{if(!locked){pause();tab('script');}};
   $('assets-tab').onclick=()=>{if(!locked){pause();tab('assets');assetFinder.open();}};
   $('library-tab').onclick=()=>{if(!locked){pause();tab('library');library.open();}};
@@ -167,6 +171,57 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
 
   $('source-modes').onchange=event=>updateCreationMode(event.target.value);
   updateCreationMode(creationMode);
+  $('brief').addEventListener('change',event=>{
+    if(event.target.name!=='style')return;
+    const creator=event.target.value==='ugc';
+    $('ugc-tip').hidden=!creator;
+    $('avatar-option').hidden=!creator||$('lcb-preset').value==='reel';
+    if(creator)$('ratio').value='9:16';
+  });
+  $('shelf-style').onchange=()=>{
+    const creator=$('shelf-style').value==='ugc';
+    $('shelf-avatar-option').hidden=!creator;
+    if(creator)$('shelf-ratio').value='9:16';
+  };
+  $('presenter').onchange=()=>{
+    if($('presenter').value==='mascot')$('ratio').value='9:16';
+  };
+  $('lcb-preset').onchange=()=>{
+    const preset=lcb.presets[$('lcb-preset').value];
+    $('lcb-pack-option').hidden=!preset;
+    if(!preset){
+      $('avatar-option').hidden=!$('brief').querySelector('input[value="ugc"]').checked;
+      return;
+    }
+    $('source-modes').querySelector('[value="brief"]').checked=true;
+    updateCreationMode('brief');
+    const previousBrief=Object.values(lcb.presets).some(item=>item.brief===$('prompt').value);
+    if(!$('prompt').value.trim()||previousBrief)$('prompt').value=preset.brief;
+    const style=$('brief').querySelector('input[name="style"][value="'+preset.style+'"]');
+    style.checked=true;
+    style.dispatchEvent(new Event('change',{bubbles:true}));
+    $('ratio').value=preset.ratio;
+    $('duration').value=preset.duration;
+  };
+  mountPromptStudio($,{usePrompt:({prompt,style,presenter,project,ratio,duration,language})=>{
+    if(locked)return;
+    $('lcb-preset').value=project;
+    $('lcb-preset').onchange();
+    $('lcb-pack').checked=false;
+    $('source-modes').querySelector('[value="brief"]').checked=true;
+    updateCreationMode('brief');
+    const visualStyle=$('brief').querySelector('input[name="style"][value="'+style+'"]');
+    visualStyle.checked=true;
+    visualStyle.dispatchEvent(new Event('change',{bubbles:true}));
+    $('presenter').value=presenter;
+    $('ratio').value=ratio;
+    $('duration').value=duration;
+    $('language').value=language;
+    $('video-context').value='';
+    $('prompt').value=prompt;
+    tab();
+    $('prompt').focus();
+  }});
   const workspace=mountWorkspace($,client,{endpoint,brandOnly,signal:lifetime.signal,issue:tab,usePrompt:topic=>{
     updateCreationMode('topic');
     $('source-modes').querySelector('[value="topic"]').checked=true;
@@ -265,13 +320,14 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
   };
   const editor=mountEditor($,client,{endpoint,signal:lifetime.signal,provider:()=>$('provider').value});
   for(const field of ['language','duration','ratio'])$('shelf-'+field).value=$('default-'+field).value;
-  const shelf=mountImageShelf($,client,{endpoint,generate:async({speech,...input},progress)=>{
+  const shelf=mountImageShelf($,client,{endpoint,generate:async({speech,avatar,...input},progress)=>{
     if(locked)throw new Error('Framecraft is already generating a project.');
     busy(true);
     try{
       progress('Planning a video from your image sequence…');
-      const next=await client.plan({...workspace.config(),...input,mode:'images',style:'flat',
+      const next=await client.plan({...workspace.config(),...input,mode:'images',
         model:$('model-'+input.provider).value,key:$('key-'+input.provider).value});
+      if(next.style==='ugc'&&avatar)next.avatar=true;
       next.language??=input.language;
       const voice=$('voice-provider').value===speech?$('voice').value:speech==='sarvam'?'auto':'marin';
       let narrationError;
@@ -289,7 +345,7 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
 
   function busy(value) {
     locked=value;
-    for(const id of ['generate','export','edit-generated-video','import','scrub','play','overlay-play','mute','narrate','reference','remove-reference','edit-scene','find-photos','studio-reference-select','studio-reference-refresh']) $(id).disabled=value;
+    for(const id of ['generate','export','export-infographic','lcb-preset','edit-generated-video','import','scrub','play','overlay-play','mute','narrate','reference','remove-reference','edit-scene','find-photos','studio-reference-select','studio-reference-refresh']) $(id).disabled=value;
     $('source-modes').disabled=value;
     $('generate').disabled=value||(creationMode==='reference'&&readingReference);
   }
@@ -298,7 +354,11 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
   function clock(seconds) {return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60+.00001)).padStart(2,'0');}
   function draw(at) {
     time=at;
-    render(canvas,story,at===0&&!playing ? Math.min(.56,story.scenes[0].seconds*.9) : at);
+    const renderTime=at===0&&!playing ? Math.min(.56,story.scenes[0].seconds*.9) : at;
+    render(canvas,story,renderTime,{
+      speechMotion:story.avatar||usesKineticMascot(story)?audio.map(narrationMotion):undefined,
+      sceneAudioTime:playing?player?.currentTime:undefined
+    });
     $('scrub').value=at;$('scrub').style.setProperty('--progress',(at/duration()*100)+'%');
     $('time').textContent=clock(at);
     const {index}=locate(story,at);
@@ -311,6 +371,7 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
     $('undo-scene').disabled=revisionUndo?.applied!==next;
     $('quality-result').hidden=true;
     $('project-name').textContent=story.title;
+    $('export-infographic').hidden=!story.lcbPreset;
     $('preview-badge').textContent=isSample?'Sample video':audio.filter(Boolean).length===story.scenes.length?'Narrated':audio.some(Boolean)?'Partial voiceover':'Ready';
     $('scrub').max=duration();$('total').textContent=clock(duration());
     $('scene-count').textContent=story.scenes.length+' scenes · '+styles[story.style];
@@ -324,7 +385,7 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
       return button;
     });
     $('scenes').replaceChildren(...list);draw(0);
-    if (next.brand||next.scenes.some(scene=>scene.image||scene.shelfImage)) preparePhotos(next,lifetime.signal,{loadAsset}).then(()=>{
+    if (next.brand||next.lcbPreset||next.scenes.some(scene=>scene.image||scene.shelfImage)) preparePhotos(next,lifetime.signal,{loadAsset}).then(()=>{
       if(story===next&&!playing&&!locked)draw(time);
     }).catch(()=>{});
   }
@@ -409,26 +470,52 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
       status('status',mode==='reference'?'Attach a reference video.':'Enter a '+creationModes[mode].label.toLowerCase()+'.',true);
       return;
     }
-    const provider=$('provider').value, voiceProvider=$('voice-provider').value;
+    const lcbPreset=$('lcb-preset').value;
+    const preset=lcb.presets[lcbPreset];
+    const style=new FormData(event.target).get('style');
+    const kineticMascot=style==='ugc'&&$('presenter').value==='mascot';
+    const context=$('video-context').value.trim();
+    const motionDirection='Give each scene a short headline, conversational narration, and two or three labels of up to three words for staggered cards. Start with an immediate hook and give each scene a different visual beat.';
+    const templateContext=preset?lcbContext(preset):kineticMascot?motionDirection:'';
+    const additionalContext=[templateContext,context].filter(Boolean).join('\n\n');
+    if(additionalContext.length>1500){
+      status('status','Shorten Additional context to fit the template instructions.',true);
+      return;
+    }
+    const navyakoshPack=$('lcb-pack').checked;
+    const provider=$('provider').value;
+    const voiceProvider=lcbPreset==='infographic'?'none':$('voice-provider').value;
+    const avatar=style==='ugc'&&lcbPreset!=='reel'&&$('presenter').value==='avatar';
     const language=$('language').value, voice=$('voice').value;
     const key=$('key-'+provider).value, voiceKey=voiceProvider==='none'?'':$('key-'+voiceProvider).value;
     pause();busy(true);status('export-status','');status('status','Planning your storyboard…');
     try {
       const next=await client.plan({mode,provider,model:$('model-'+provider).value,key,prompt,language,...workspace.config(),
-        additionalContext:$('video-context').value,
+        ...(preset?{brand:{mode:'none'},creativeStyle:undefined}:{}),additionalContext,
         reasoningEffort:provider==='deepseek'?$('deepseek-effort').value:undefined,
-        duration:Number($('duration').value),ratio:$('ratio').value,style:new FormData(event.target).get('style'),frames:ref?.frames,referenceInfo:ref?.info});
-      next.language??=language;next.palette=ref?.palette;
+        duration:Number($('duration').value),ratio:$('ratio').value,style,frames:ref?.frames,referenceInfo:ref?.info});
+      if(next.style==='ugc'&&avatar)next.avatar=true;
+      if(kineticMascot)next.kineticMascot=true;
+      next.language??=language;
+      if(preset){
+        next.lcbPreset=lcbPreset;
+        if(navyakoshPack)next.navyakoshPack=true;
+      }else{
+        next.palette=ref?.palette;
+      }
       let photos;
-      if ($('commons-images').checked&&workspace.allowsCommons()) {
+      if (lcbPreset!=='infographic'&&$('commons-images').checked&&(preset||workspace.allowsCommons())) {
         status('status','Finding public-domain and CC0 images…');
         photos=await addCommonsPhotos(next,lifetime.signal);
       }
       const clips=await narrateStory(client,next,{provider:voiceProvider,voice,language:next.language,key:voiceKey,tightTiming:next.brand?.level!=='Strict'||!next.brand.profile.duration},(i,max)=>status('status','Generating voiceover '+i+' of '+max+'…'))
         .catch(error=>{status('status','Storyboard ready. Voiceover failed. '+error.message,true);return null;});
+      if(preset)await preparePhotos(next,lifetime.signal,{loadAsset});
       lifetime.signal.throwIfAborted();
       load(next,clips||[]);
-      if(clips)status('status',photos===undefined?'Video ready to preview.':photos?'Video ready with '+photos+' Commons images.':'Video ready with animated graphics. No matching Commons images loaded.');
+      if(clips)status('status',lcbPreset==='infographic'?'Infographic ready. Review the panels and download the PNG.':avatar&&voiceProvider==='none'
+        ?'Presenter ready. Select a speech provider and generate voiceover to animate speech.'
+        :photos===undefined?'Video ready to preview.':photos?'Video ready with '+photos+' Commons images.':'Video ready. No matching Commons images loaded.');
     } catch(error){status('status',error.message,true);}
     finally {busy(false);}
   };
@@ -440,6 +527,19 @@ export function mountStudio(host,{endpoint,fetcher,brandOnly=false}={}) {
   }
   const filename=()=>story.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'framecraft-video';
   $('story-download').onclick=()=>download(new Blob([JSON.stringify(story,null,2)],{type:'application/json'}),filename()+'.json');
+  $('export-infographic').onclick=async()=>{
+    if(locked||!story.lcbPreset)return;
+    pause();
+    busy(true);
+    try{
+      download(await renderInfographic(story),filename()+'-infographic.png');
+      status('export-status','Infographic PNG downloaded.');
+    }catch(error){
+      status('export-status',error.message,true);
+    }finally{
+      busy(false);
+    }
+  };
 
 
 

@@ -1,4 +1,9 @@
 import {renderSoundtrack} from './soundtrack.js';
+import {measureSpeech} from './avatar.js';
+import {usesKineticMascot} from '../shared/campaigns.js';
+
+const motions = new WeakMap();
+export const narrationMotion = clip => motions.get(clip);
 
 export async function narrateStory(client, next, {provider,voice,language,key,tightTiming=false}, progress=()=>{}) {
   if(provider==='none')return [];
@@ -9,6 +14,7 @@ export async function narrateStory(client, next, {provider,voice,language,key,ti
       progress(index+1,next.scenes.length);
       const clip=await client.speech({provider,key,text:scene.narration,language,voice});
       const decoded=await context.decodeAudioData(await clip.arrayBuffer());
+      if(next.avatar||usesKineticMascot(next))motions.set(clip,measureSpeech(decoded));
       const spoken=decoded.duration+.3;
       scene.seconds=tightTiming ? Math.max(spoken,Math.min(scene.seconds,spoken+.65)) : Math.max(scene.seconds,spoken);
       clips.push(clip);

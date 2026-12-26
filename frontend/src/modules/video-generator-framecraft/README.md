@@ -147,3 +147,21 @@ Hosts can call `packageProject(story, media)` from `@framecraft/studio/project` 
 - `asset.html` embeds stills of each generated scene and links to the project files. Framecraft draws its illustrations from the scene instructions in `storyboard.json`.
 - `video.html` plays the video with its embedded audio and opens companion files through relative links. To share the project, send the ZIP and ask the recipient to extract the whole folder before opening `video.html`. Customize playback in the player or select the video file under **Share** to export a single HTML file with the media and settings embedded.
 - `storyboard.json` can be re-imported for scene edits and re-rendering. `manifest.json` describes the files and timeline for editors and agents.
+
+## UGC creator videos
+
+In Studio choose **UGC creator** under Visual style. Portrait (9:16) is selected automatically and can be changed. Describe a viewer problem, a demonstration, verified product details and the next step. Use Script to video for exact wording. Select a speech provider for voiceover. Captions are grouped into short phrases and timed proportionally across each scene, without word-level audio alignment.
+
+Use Commons for public-domain imagery, or select **Video Editor → Edited image shelf → UGC creator** on the standalone server to sequence your own photos. Scenes without images use animated text and shapes.
+
+Enable **Add an animated presenter** to include an illustrated avatar. With Sarvam or OpenAI voiceover, its mouth follows the speech audio level. The presenter appears beside photos and takes center stage in scenes without one. Add `"avatar": true` to a UGC storyboard or pass `--avatar` to the CLI.
+
+For an offline sample with dependencies and Chrome installed, run `npm run render -- --story examples/ugc.json --browser chrome --out output/ugc`. For provider planning use `--style ugc` with `--prompt`. Run `node --test tests/ugc.test.mjs` to check planning and storyboard import.
+
+## LCB Fertilizers templates
+
+Choose an LCB template under **Project template** in Studio. The educational infographic exports a 1080 × 1350 PNG. The product explainer starts in landscape. The mascot-led explainer starts in 9:16 and uses spring entrances, staggered perspective cards, short punch-ins, and active-word captions. Use **UGC creator → Presenter → Kinetic mascot (portrait)** for the same motion on an unbranded project.
+
+The mascot uses a flat illustration and an audio-driven mouth. Active-word timing is estimated from the voiceover's speech activity and word lengths. Select Sarvam or OpenAI for generated narration, including Hindi and Hinglish where supported by the selected voice.
+
+Import [the fertilizer label storyboard](examples/lcb-fertilizer-label-reel.json) for an editable sample. The bundled LCB logo and optional Navyakosh Organic Manure pack are from the [LCB Fertilizers website](https://www.lcbfertilizers.com/). The pack is for the pictured product. Leave it off for other products. Supply approved sources for quantified claims or product-specific directions before publishing.

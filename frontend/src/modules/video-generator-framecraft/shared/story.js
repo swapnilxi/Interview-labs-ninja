@@ -1,7 +1,10 @@
+import {lcb} from './campaigns.js';
+
 export const styles = {
   flat: 'Flat illustration',
   whiteboard: 'Whiteboard',
   dashboard: 'Data dashboard',
+  ugc: 'UGC creator',
   kinetic: 'Kinetic typography'
 };
 
@@ -70,6 +73,12 @@ export function importStory(raw) {
   const length=raw.scenes.reduce((sum,scene)=>sum+scene.seconds,0);
   if(length>180) throw new Error('Storyboards can be up to 180 seconds.');
   const next=normalizeStory(raw,{style:raw.style,ratio:raw.ratio,duration:length});
+  if(raw.style==='ugc'&&raw.avatar===true)next.avatar=true;
+  if(raw.style==='ugc'&&raw.kineticMascot===true)next.kineticMascot=true;
+  if(Object.hasOwn(lcb.presets,raw.lcbPreset)){
+    next.lcbPreset=raw.lcbPreset;
+    if(raw.navyakoshPack===true)next.navyakoshPack=true;
+  }
   next.scenes.forEach((scene,index)=>{
     scene.seconds=raw.scenes[index].seconds;
     const image=commonsImage(raw.scenes[index].image);

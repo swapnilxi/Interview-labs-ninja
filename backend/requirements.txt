@@ -1,6 +1,16 @@
 fastapi
 uvicorn[standard]
 pydantic
-passlib[bcrypt]
 pyjwt
 youtube-transcript-api
+passlib[bcrypt]
+
+
+#login
+sqlalchemy
+psycopg2-binary
+python-jose[cryptography]
+python-multipart
+pydantic[email]
+alembic
+python-dotenv

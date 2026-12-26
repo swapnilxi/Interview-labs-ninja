@@ -1,4 +1,5 @@
 import {commonsImage} from '../shared/story.js';
+import {prepareLcbMedia} from './lcb-media.js';
 
 const decoded=new WeakMap();
 const brandMedia=new WeakMap();
@@ -75,7 +76,7 @@ async function preparePhoto(scene,signal) {
 
 export async function preparePhotos(story,signal,{loadAsset}={}) {
   const deadline=AbortSignal.any([AbortSignal.timeout(7000),...(signal?[signal]:[])]);
-  await Promise.all([prepareBrand(story,deadline,loadAsset),...story.scenes.flatMap(scene=>[
+  await Promise.all([prepareLcbMedia(story),prepareBrand(story,deadline,loadAsset),...story.scenes.flatMap(scene=>[
     preparePhoto(scene,deadline),prepareShelf(scene,deadline)
   ])]);
   signal?.throwIfAborted();
@@ -117,7 +118,8 @@ export async function addCommonsPhotos(story,signal) {
   const used=new Set(story.scenes.flatMap(scene=>scene.image?[scene.image.source]:[]));
   const shared=AbortSignal.any([AbortSignal.timeout(16000),...(signal?[signal]:[])]);
   for (let i=0;i<story.scenes.length && !shared.aborted;i+=2) {
-    await Promise.allSettled(story.scenes.slice(i,i+2).filter(scene=>!scene.image&&!scene.brandImage&&!scene.shelfImage&&!scene.skipImage)
+    await Promise.allSettled(story.scenes.slice(i,i+2).filter((scene,index)=>
+      !(story.lcbPreset&&story.navyakoshPack&&i+index===0)&&!scene.image&&!scene.brandImage&&!scene.shelfImage&&!scene.skipImage)
       .map(scene=>matchPhoto(scene,used,shared)));
   }
   signal?.throwIfAborted();

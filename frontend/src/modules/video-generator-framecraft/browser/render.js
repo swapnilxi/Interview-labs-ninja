@@ -1,11 +1,16 @@
 import devanagariUrl from '@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-wght-normal.woff2?url';
 import {gsap} from 'gsap';
 import {brandPhotos,scenePhoto,shelfPhoto} from './commons.js';
+import {drawAvatar,mouthOpening} from './avatar.js';
+import {lcb,usesKineticMascot} from '../shared/campaigns.js';
+import {lcbMedia} from './lcb-media.js';
+import {renderKineticReel} from './kinetic-reel.js';
 
 const themes = {
   flat:{bg:'#e9e5ff',ink:'#20143d',accent:'#7551e8',second:'#ffb480',paper:'#f9f6ff'},
   whiteboard:{bg:'#faf8ef',ink:'#252733',accent:'#3a69d8',second:'#f2bc51',paper:'#ffffff'},
   dashboard:{bg:'#10182c',ink:'#edf5ff',accent:'#65e9ce',second:'#9f8cff',paper:'#202d48'},
+  ugc:{bg:'#11212e',ink:'#ffffff',accent:'#e1ff68',second:'#63e2c0',paper:'#43355e'},
   kinetic:{bg:'#231338',ink:'#fff3dd',accent:'#ffb779',second:'#ff82b3',paper:'#3d2357'}
 };
 
@@ -36,7 +41,7 @@ const bounce = gsap.parseEase('back.out(1.4)');
 const clamp = gsap.utils.clamp(0,1);
 const chartNumber = new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2});
 
-export function render(canvas,story,time) {
+export function render(canvas,story,time,{speechMotion,sceneAudioTime,narrationOffset=0}={}) {
   const [w,h] = dimensions(story.ratio);
   if (canvas.width !== w || canvas.height !== h) {canvas.width=w; canvas.height=h;}
   const c = canvas.getContext('2d');
@@ -44,11 +49,20 @@ export function render(canvas,story,time) {
   const intro = ease(clamp((elapsed+.13)/.48));
   const progress=clamp(elapsed/scene.seconds);
   const brand=brandPhotos(story);
-  const product=scene.skipImage?undefined:shelfPhoto(scene)||brand?.[scene.brandImage]||(index===0?brand?.image:undefined);
+  const campaignMedia=lcbMedia(story);
+  const pack=index===0&&!scene.values?campaignMedia.pack:undefined;
+  const product=scene.skipImage?undefined:shelfPhoto(scene)||brand?.[scene.brandImage]||(index===0?brand?.image:undefined)||pack;
   const photo=scene.skipImage?undefined:product||scenePhoto(scene);
+  if(usesKineticMascot(story)){
+    renderKineticReel(c,story,{scene,index,elapsed,time,w,h,photo,pack:photo===pack?pack:undefined,
+      logo:campaignMedia.logo,speech:speechMotion?.[index],voiceTime:sceneAudioTime??(elapsed-narrationOffset)});
+    return;
+  }
   const landscape = w > h;
   const unit = Math.min(w,h);
-  const theme = {...themes[story.style]};
+  const theme = story.lcbPreset
+    ? {bg:'#1b3323',ink:'#ffffff',accent:'#a8c246',second:'#d5e498',paper:'#2d4934'}
+    : {...themes[story.style]};
   if (story.palette?.length) {
     theme.second = story.palette[0];
     if (story.style !== 'whiteboard') theme.accent = story.palette[1] || theme.accent;
@@ -126,6 +140,26 @@ export function render(canvas,story,time) {
 
   const margin=unit*.095;
   const drawLogo=()=>{
+    if(story.lcbPreset){
+      const logo=campaignMedia.logo;
+      if(logo){
+        const side=unit*.123;
+        round(w-margin-side,unit*.055,side,side,side*.17,'#fff');
+        c.drawImage(logo,w-margin-side+side*.08,unit*.055+side*.08,side*.84,side*.84);
+      }else{
+        write(lcb.name,margin,unit*.107,w*.5,unit*.026,'#fff',750,1);
+      }
+      if(index===story.scenes.length-1){
+        const baseline=h*(story.style==='ugc'?.875:.948);
+        const width=unit*.49;
+        round((w-width)/2,baseline-unit*.05,width,unit*.066,unit*.03,'#d5e498');
+        c.save();
+        c.textAlign='center';
+        write(lcb.website,w/2,baseline,width*.9,unit*.035,'#203721',800,1);
+        c.restore();
+      }
+      return;
+    }
     if(!brand?.logo)return;
     const logo=brand.logo;
     const scale=Math.min(unit*.16/logo.width,unit*.059/logo.height);
@@ -133,6 +167,56 @@ export function render(canvas,story,time) {
     round(w-margin-width-8,unit*.053-7,width+16,height+14,8,'#ffffff');
     c.drawImage(logo,w-margin-width,unit*.053,width,height);
   };
+  if (story.style==='ugc') {
+    c.save();
+    if(photo){
+      // Preserve product shots in full when a portrait crop would cut off the subject.
+      const fit=contain||product;
+      const scale=(fit?Math.min:Math.max)(w/photo.width,h/photo.height)*(photo===pack?.72:1);
+      const zoom=scale*(fit?1:1+.075*(index%2?1-progress:progress));
+      const pw=photo.width*zoom,ph=photo.height*zoom;
+      c.drawImage(photo,(w-pw)/2,(h-ph)/2,pw,ph);
+    }else if(!story.avatar){
+      c.globalAlpha=.22;
+      circle(w*(.2+.6*progress),h*.42,unit*.36,second);
+      circle(w*(.8-.6*progress),h*.46,unit*.26,accent);
+      c.globalAlpha=1;
+    }
+    const shade=c.createLinearGradient(0,0,0,h);
+    shade.addColorStop(0,'#000b');shade.addColorStop(.47,'#0001');shade.addColorStop(1,'#000c');
+    c.fillStyle=shade;c.fillRect(0,0,w,h);
+    c.textAlign='center';
+    c.shadowColor='#000b';c.shadowBlur=unit*.015;
+    const headingPosition=story.avatar&&!photo ? .15 : photo ? .21 : .36;
+    const y=h*headingPosition+(1-intro)*unit*.05;
+    write(scene.heading,w/2,y,w*.8,unit*.067,'white',850,story.avatar?2:3);
+    c.shadowBlur=0;
+    if(story.avatar){
+      const avatarScale=landscape ? .18 : .22;
+      const audioTime=sceneAudioTime??(elapsed-narrationOffset);
+      drawAvatar(c,{
+        x:w*(photo ? .20 : .5),
+        y:h*(photo ? .58 : .45),
+        radius:unit*(photo ? .13 : avatarScale),
+        time,
+        mouth:mouthOpening(speechMotion?.[index],audioTime)
+      });
+    }
+    const words=scene.narration.trim().split(/\s+/u);
+    const active=Math.min(words.length-1,Math.floor(progress*words.length));
+    const start=active-active%3;
+    const phrase=words.slice(start,start+3).join(' ');
+    const size=unit*.055;
+    c.font='800 '+size+'px '+brandedFont+'"Inter", "Noto Sans Devanagari Variable", system-ui, sans-serif';
+    const width=Math.min(w*.76,c.measureText(phrase).width);
+    const baseline=h*.73;
+    round((w-width)/2-size*.48,baseline-size*1.15,width+size*.96,size*1.65,size*.34,'#101016ed');
+    c.fillStyle='#fff';c.fillText(phrase,w/2,baseline,w*.76);
+    round(w*.1,h*.82,w*.8*(index+progress)/story.scenes.length,unit*.006,2,accent);
+    c.restore();
+    drawLogo();
+    return;
+  }
   if (shelfPhoto(scene)&&!scene.skipImage) {
     const left=unit*.075, top=unit*.12;
     const frameWidth=w-left*2, frameHeight=h*.62;

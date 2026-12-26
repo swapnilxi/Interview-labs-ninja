@@ -1,0 +1,34 @@
+{
+  "title": "Before you buy fertilizer",
+  "style": "ugc",
+  "ratio": "9:16",
+  "language": "en-IN",
+  "lcbPreset": "reel",
+  "navyakoshPack": true,
+  "scenes": [
+    {
+      "heading": "Before you buy fertilizer",
+      "caption": "Check the label before choosing a product for your crop.",
+      "narration": "Buying fertilizer? Flip the bag and check the label.",
+      "visual": "focus",
+      "labels": ["Flip the bag", "Read the label"],
+      "seconds": 4
+    },
+    {
+      "heading": "Which crop? Which stage?",
+      "caption": "Match the label to your crop and its current growth stage.",
+      "narration": "Check your crop and its growth stage. Does the label match?",
+      "visual": "steps",
+      "labels": ["Your crop", "Growth stage", "Label directions"],
+      "seconds": 6
+    },
+    {
+      "heading": "Still unsure? Ask LCB",
+      "caption": "Have your crop and growth stage ready when you ask for guidance.",
+      "narration": "Still unsure? Tell the LCB team what you're growing.",
+      "visual": "focus",
+      "labels": ["Ask the LCB team"],
+      "seconds": 5
+    }
+  ]
+}

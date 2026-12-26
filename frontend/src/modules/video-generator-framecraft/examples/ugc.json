@@ -1,0 +1,11 @@
+{
+  "title": "A two-minute desk reset",
+  "style": "ugc",
+  "ratio": "9:16",
+  "language": "en-IN",
+  "scenes": [
+    {"heading":"Where’s my charger?","caption":"A two-minute desk reset","narration":"Always fishing for that cable under your desk?","seconds":4,"visual":"focus"},
+    {"heading":"Try a binder clip","caption":"Thread the cable through the handle","narration":"Clip it to the edge and slide your cable through the wire handle.","seconds":6,"visual":"steps"},
+    {"heading":"Keep it in reach","caption":"Try it with your phone charger","narration":"Now unplug your phone. See where the cable stays?","seconds":5,"visual":"spark"}
+  ]
+}

@@ -110,6 +110,7 @@ export function mountImageShelf($,client,{endpoint='/api/studio',generate}) {
       status('Preparing images for the planner…');
       const frames=await Promise.all(indexes.map(async index=>sampleImage(await client.shelfImage(imageIds[index]))));
       await generate({
+        style:$('shelf-style').value,avatar:$('shelf-avatar').checked,
         imageIds,imageSampleIndices:indexes.map(index=>index+1),frames,
         provider:$('shelf-provider').value,language:$('shelf-language').value,
         speech:$('shelf-speech').value,duration:Number($('shelf-duration').value),ratio:$('shelf-ratio').value,

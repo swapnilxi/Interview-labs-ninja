@@ -1,6 +1,8 @@
 import {prepareVideoFonts,render} from './render.js';
-import {renderSoundtrack,scheduleNarration} from './soundtrack.js';
+import {narrationLeadIn,renderSoundtrack,scheduleNarration} from './soundtrack.js';
 import {preparePhotos} from './commons.js';
+import {measureSpeech} from './avatar.js';
+import {usesKineticMascot} from '../shared/campaigns.js';
 
 const seek = (video,time) => new Promise((resolve,reject) => {
   if (Math.abs(video.currentTime-time)<.002 && video.readyState>=2) return resolve();
@@ -72,6 +74,8 @@ export async function record(canvas,story,audio=[],onProgress=()=>{},{signal,loa
     if(audioContext) await audioContext.resume();
     await Promise.all([prepareVideoFonts(),preparePhotos(story,signal,{loadAsset})]);
     const buffers=audioContext ? await Promise.all(audio.map(blob=>blob ? blob.arrayBuffer().then(buffer=>audioContext.decodeAudioData(buffer)) : null)) : [];
+    const avatarTiming={speechMotion:story.avatar||usesKineticMascot(story)?buffers.map(buffer=>buffer&&measureSpeech(buffer)):undefined,
+      narrationOffset:narrationLeadIn};
     signal?.throwIfAborted();
     const dest=audioContext?.createMediaStreamDestination();
     const tracks=dest?.stream.getAudioTracks() || [];
@@ -92,7 +96,7 @@ export async function record(canvas,story,audio=[],onProgress=()=>{},{signal,loa
     const start=performance.now();
     const tick=now=>{
       const elapsed=Math.min(duration,(now-start)/1000);
-      render(canvas,story,elapsed);onProgress(elapsed);
+      render(canvas,story,elapsed,avatarTiming);onProgress(elapsed);
       if(elapsed<duration) frame=requestAnimationFrame(tick);
     };
     frame=requestAnimationFrame(tick);

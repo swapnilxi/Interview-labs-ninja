@@ -14,6 +14,7 @@ STYLES = {
     "flat": "Flat illustration",
     "whiteboard": "Whiteboard",
     "dashboard": "Data dashboard",
+    "ugc": "UGC creator",
     "kinetic": "Kinetic typography",
 }
 

@@ -1,4 +1,6 @@
 import {languages,providers,styles,visuals} from "../shared/story.js";
+import {lcb} from '../shared/campaigns.js';
+import {promptStyles,promptTones,videoPromptTemplates} from '../shared/video-prompts.js';
 import {Clapperboard, PanelsTopLeft, Settings2, Sparkles, Film, Upload, Play, Pause, Download, Volume2, VolumeX, Check, PenTool, ChartNoAxesColumn, Type, Layers, FolderOpen, CodeXml} from 'lucide-static';
 
 const icons={'clapperboard':Clapperboard, 'panels-top-left':PanelsTopLeft, 'settings-2':Settings2, 'sparkles':Sparkles, 'film':Film, 'upload':Upload, 'play':Play, 'pause':Pause, 'download':Download, 'volume-2':Volume2, 'volume-x':VolumeX, 'check':Check, 'pen-tool':PenTool, 'chart-no-axes-column':ChartNoAxesColumn, 'type':Type, 'layers':Layers, 'folder-open':FolderOpen, 'code-xml':CodeXml};
@@ -10,8 +12,8 @@ export const creationModes={
   brief:{title:'Prompt to video',label:'Creative prompt',placeholder:'Explain how habits compound. Use simple graphics, a warm tone, and end with a practical tip.'},
   reference:{title:'Reference to video',label:'Creative direction (optional)',placeholder:'Use this pacing to explain a different topic, or leave blank to use the clip as inspiration.'}
 };
-const titles={flat:'Colorful shapes',whiteboard:'Hand-drawn sketch',dashboard:'Charts & metrics',kinetic:'Expressive type'};
-const names={flat:'layers',whiteboard:'pen-tool',dashboard:'chart-no-axes-column',kinetic:'type'};
+const titles={ugc:'Hook, demo & captions',flat:'Colorful shapes',whiteboard:'Hand-drawn sketch',dashboard:'Charts & metrics',kinetic:'Expressive type'};
+const names={ugc:'film',flat:'layers',whiteboard:'pen-tool',dashboard:'chart-no-axes-column',kinetic:'type'};
 export const options=entries=>entries.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');
 
 export function studioMarkup() {
@@ -19,7 +21,7 @@ export function studioMarkup() {
 <div class="studio-layout">
 <aside class="sidebar">
   <div class="brand"><span class="brand-icon">${icon('clapperboard')}</span><span>Framecraft<small>VIDEO STUDIO</small></span></div>
-  <nav aria-label="Workspace"><button class="nav active" id="studio-tab">${icon('panels-top-left')} Studio</button><button class="nav" id="script-tab">Script</button><button class="nav" id="library-tab">Library</button><button class="nav" id="audio-tab">${icon('volume-2')} Audio</button><button class="nav" id="brand-tab" hidden>Brand Factory</button><button class="nav" id="research-tab" hidden>Research</button><button class="nav" id="assets-tab" hidden>Asset Finder</button><button class="nav" id="styles-tab" hidden>Creative Styles</button><button class="nav" id="footage-tab" hidden>Video Editor</button><button class="nav" id="settings-tab">${icon('settings-2')} Settings</button></nav>
+  <nav aria-label="Workspace"><button class="nav active" id="studio-tab">${icon('panels-top-left')} Studio</button><button class="nav" id="prompt-studio-tab">${icon('sparkles')} Prompt Studio</button><button class="nav" id="script-tab">Script</button><button class="nav" id="library-tab">Library</button><button class="nav" id="audio-tab">${icon('volume-2')} Audio</button><button class="nav" id="brand-tab" hidden>Brand Factory</button><button class="nav" id="research-tab" hidden>Research</button><button class="nav" id="assets-tab" hidden>Asset Finder</button><button class="nav" id="styles-tab" hidden>Creative Styles</button><button class="nav" id="footage-tab" hidden>Video Editor</button><button class="nav" id="settings-tab">${icon('settings-2')} Settings</button></nav>
   <div class="sidebar-foot"><span class="avatar">F</span><span>My workspace<small>Local projects</small></span></div>
 </aside>
 <main>
@@ -52,11 +54,21 @@ export function studioMarkup() {
           <label class="upload" id="reference-label">${icon('upload')}<span><strong id="reference-title">Add a reference video</strong><small>MP4, WebM, or MOV</small></span><input type="file" id="reference" accept="video/*,.mov"></label>
           <button id="remove-reference" class="text-button" type="button" hidden>Remove reference</button>
         </div>
+        <label class="workspace-field">Project template<select id="lcb-preset">
+          <option value="">Standard Framecraft project</option>
+          ${options(Object.entries(lcb.presets).map(([key,preset])=>[key,'LCB Fertilizers · '+preset.label]))}
+        </select></label>
+        <label class="media-option" id="lcb-pack-option" hidden><input id="lcb-pack" type="checkbox"> Show the official Navyakosh Organic Manure pack</label>
         <label class="field-label" for="prompt" id="prompt-label">Topic</label>
         <textarea id="prompt" maxlength="2500" aria-describedby="mode-hint"></textarea>
         <p id="mode-hint" class="mode-hint" hidden>Use the script’s language for voiceover. Longer scripts may extend the video.</p>
         <label class="workspace-field">Additional context <small>Optional</small><textarea id="video-context" maxlength="1500" placeholder="Audience, tone, pacing, visual direction, or details to include or avoid."></textarea></label>
         <fieldset><legend>Visual style</legend><div class="styles">${Object.entries(styles).map(([key,label])=>`<label class="style ${key}"><input type="radio" name="style" value="${key}" ${key==='flat'?'checked':''}><span class="style-icon">${icon(names[key])}</span><strong>${label}</strong><small>${titles[key]}</small></label>`).join('')}</div></fieldset>
+        <p class="mode-hint" id="ugc-tip" hidden>Describe the audience, problem, demo and next step. Enable Commons images for photos or use UGC creator in the standalone Video Editor with your own images. Captions follow the narration.</p>
+        <label class="workspace-field" id="avatar-option" hidden>Presenter<select id="presenter">
+          <option value="">None</option><option value="avatar">Illustrated presenter</option>
+          <option value="mascot">Kinetic mascot (portrait)</option>
+        </select></label>
         <div class="fields"><label>Format<select id="ratio">${options([['16:9','16:9 Landscape'],['9:16','9:16 Portrait'],['1:1','1:1 Square']])}</select></label><label>Target duration<select id="duration">${options([[15,'15 seconds'],[30,'30 seconds'],[60,'60 seconds']])}</select></label></div>
         <div class="fields"><label>Planning model<select id="provider">${options(Object.entries(providers).map(([id,p])=>[id,p.label]))}</select></label><label>Language<select id="language" aria-label="Language">${options(Object.entries(languages))}</select></label></div>
         <div id="brand-controls" hidden>
@@ -74,7 +86,7 @@ export function studioMarkup() {
         <section class="card preview"><div class="card-head preview-head"><div class="head-group"><span class="section-icon">${icon('film')}</span><div><h2>Preview</h2><p id="project-name">The power of small steps</p></div></div><span id="preview-badge" class="badge">Sample video</span></div>
           <div class="screen"><canvas id="canvas" aria-label="Animated storyboard preview"></canvas><button id="overlay-play" class="play-overlay" aria-label="Play preview">${icon('play')}</button></div>
           <div class="transport"><button id="play" class="icon-button" aria-label="Play">${icon('play')}</button><span id="time">0:00</span><input id="scrub" type="range" aria-label="Playback position" min="0" max="20" step=".01" value="0"><span id="total">0:20</span><button id="mute" class="icon-button" aria-label="Mute">${icon('volume-2')}</button></div>
-          <div class="export-row"><button class="button secondary" id="story-download">${icon('code-xml')} Storyboard JSON</button><button class="button secondary" id="edit-generated-video" type="button" hidden>Edit generated video</button><button class="button primary" id="export">${icon('download')} Export project</button></div><div class="status" id="export-status" role="status" hidden></div>
+          <div class="export-row"><button class="button secondary" id="story-download">${icon('code-xml')} Storyboard JSON</button><button class="button secondary" id="export-infographic" type="button" hidden>Download infographic PNG</button><button class="button secondary" id="edit-generated-video" type="button" hidden>Edit generated video</button><button class="button primary" id="export">${icon('download')} Export project</button></div><div class="status" id="export-status" role="status" hidden></div>
         </section>
         <section class="card timeline"><div class="card-head"><span class="section-icon">${icon('layers')}</span><div><h2>Storyboard</h2><p id="scene-count"></p></div></div><div id="scenes"></div><div class="scene-tools"><button class="text-button" id="edit-scene" type="button">Edit selected scene</button><button class="text-button" id="narrate" type="button">Generate voiceover</button><button class="text-button" id="find-photos" type="button">Find Commons images</button><button class="text-button" id="review-project" type="button">Review project</button></div>
         <button class="text-button" id="edit-full-script" type="button">Edit full script</button>
@@ -83,6 +95,54 @@ export function studioMarkup() {
       </div>
     </div>
   </div>
+  <section class="page" id="prompt-studio" hidden>
+    <div class="page-head"><h1>Prompt Studio</h1><p>Copy a ready-to-use video brief or build one from your own idea.</p></div>
+    <div class="prompt-workspace">
+      <section class="card prompt-library" aria-labelledby="prompt-library-title">
+        <h2 id="prompt-library-title">Ready-to-use prompts</h2>
+        <div class="prompt-templates">
+          ${videoPromptTemplates.map(template=>`
+            <article class="prompt-template">
+              <div class="prompt-template-heading"><h3>${template.title}</h3><span>${template.ratio} / ${template.duration}s</span></div>
+              <p>${template.description}</p>
+              <div class="prompt-actions">
+                <button class="button secondary" type="button" data-prompt-copy="${template.id}" aria-label="Copy ${template.title}">Copy prompt</button>
+                <button class="text-button" type="button" data-prompt-customize="${template.id}" aria-label="Customize ${template.title}">Customize</button>
+              </div>
+              <p class="mode-hint" id="prompt-template-${template.id}" role="status"></p>
+            </article>
+          `).join('')}
+        </div>
+      </section>
+      <div class="prompt-build-column">
+        <form class="card" id="prompt-builder">
+          <h2>Build a prompt</h2>
+          <label class="workspace-field">Video idea<textarea id="prompt-idea" maxlength="600" required placeholder="What should viewers see or learn?"></textarea></label>
+          <div class="fields">
+            <label>Visual style<select id="prompt-look">${options(Object.entries(promptStyles).map(([id,item])=>[id,item.label]))}</select></label>
+            <label>Project template<select id="prompt-project"><option value="">Standard project</option>${options(Object.entries(lcb.presets).map(([id,item])=>[id,'LCB · '+item.label]))}</select></label>
+            <label>Format<select id="prompt-ratio">${options([['9:16','9:16 Portrait'],['16:9','16:9 Landscape'],['1:1','1:1 Square']])}</select></label>
+            <label>Duration<select id="prompt-duration">${options([[15,'15 seconds'],[30,'30 seconds'],[60,'60 seconds']])}</select></label>
+            <label>Narration language<select id="prompt-language">${options(Object.entries(languages))}</select></label>
+            <label>Tone<select id="prompt-tone">${options(Object.entries(promptTones))}</select></label>
+          </div>
+          <label class="workspace-field">Audience <small>Optional</small><input type="text" id="prompt-audience" maxlength="100" placeholder="Who is watching?"></label>
+          <label class="workspace-field">Call to action <small>Optional</small><input type="text" id="prompt-cta" maxlength="140" placeholder="What should they do next?"></label>
+          <label class="workspace-field">Details to include <small>Optional</small><textarea id="prompt-notes" maxlength="400" placeholder="Approved facts, specific shots, product details, or things to avoid."></textarea></label>
+          <button class="button primary" type="submit">${icon('sparkles')} Build prompt</button>
+        </form>
+        <section class="card" id="prompt-result" aria-labelledby="prompt-result-title" hidden>
+          <label class="field-label" for="prompt-output" id="prompt-result-title">Your video prompt</label>
+          <textarea id="prompt-output" maxlength="2500"></textarea>
+          <div class="prompt-actions">
+            <button class="button secondary" type="button" id="prompt-result-copy">Copy prompt</button>
+            <button class="button primary" type="button" id="prompt-use">Use in Studio</button>
+          </div>
+          <p class="mode-hint" id="prompt-result-status" role="status"></p>
+        </section>
+      </div>
+    </div>
+  </section>
   <div class="page settings" id="brand" hidden>
     <div class="page-head"><div><h1>Brand Factory</h1><p>Manage the identity, knowledge, and assets used to generate brand-aware videos.</p></div></div>
     <button class="button primary" type="button" id="brand-new">New brand</button>
@@ -172,6 +232,8 @@ export function studioMarkup() {
       <label class="workspace-field upload-drop" id="shelf-drop">Choose or drop edited images<input id="shelf-files" type="file" class="workspace-upload" accept="image/png,image/jpeg,image/webp" multiple></label>
       <div id="shelf-cards" class="brand-grid"></div>
       <form id="shelf-form">
+        <label class="workspace-field">Video style<select id="shelf-style"><option value="flat">Image sequence</option><option value="ugc">UGC creator</option></select></label>
+        <label class="media-option" id="shelf-avatar-option" hidden><input id="shelf-avatar" type="checkbox"> Add an animated presenter</label>
         <label class="workspace-field">Video direction<textarea id="shelf-prompt" maxlength="2500" placeholder="Tell a short story about these images."></textarea></label>
         <label class="workspace-field">Additional context <small>Optional</small><textarea id="shelf-context" maxlength="1500" placeholder="Where will this video be shown? What should it emphasize?"></textarea></label>
         <div class="fields"><label>Vision model<select id="shelf-provider">${options([['sarvam','Sarvam Token Factory'],['gemini','Google Gemini'],['openai','OpenAI']])}</select></label>
