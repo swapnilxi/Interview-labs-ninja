@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { lmsService } from '../services/lmsService';
 import type { LmsLesson } from '../types';
 
@@ -25,9 +25,19 @@ export default function UpdateLessonPanel({ lesson }: { lesson: LmsLesson }) {
   const [loading, setLoading] = useState(true);
   const [listFailed, setListFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  const lessonIdRef = useRef(lesson.id);
+  lessonIdRef.current = lesson.id;
 
   useEffect(() => {
     let active = true;
+    setVersions([]);
+    setSelected(null);
+    setInstruction('');
+    setBusy(null);
+    setError('');
+    setNotice('');
+    setListFailed(false);
+    setLoading(true);
     lmsService.listLessonRevisions(lesson.id)
       .then((rows) => { if (active) setVersions(rows); })
       .catch(() => { if (active) setListFailed(true); })
@@ -40,27 +50,31 @@ export default function UpdateLessonPanel({ lesson }: { lesson: LmsLesson }) {
 
   async function generate(mode: 'update' | 'regenerate') {
     if (disabled) return;
+    const targetLessonId = lesson.id;
     setBusy(mode);
     setError('');
     setNotice('');
     try {
       const row = await lmsService.reviseLesson(
-        lesson.id, instruction.trim(), mode, mode === 'update' ? version : 1
+        targetLessonId, instruction.trim(), mode, mode === 'update' ? version : 1
       );
+      if (lessonIdRef.current !== targetLessonId) return;
       setSelected(row);
       setVersions((old) => [row, ...old.filter((item) => item.version !== row.version)]
         .sort((a, b) => b.version - a.version));
       setInstruction('');
       setNotice(`Version ${row.version} saved privately. The shared original is unchanged.`);
     } catch (err) {
+      if (lessonIdRef.current !== targetLessonId) return;
       setError(err instanceof Error ? err.message : 'Could not save the private version.');
     } finally {
-      setBusy(null);
+      if (lessonIdRef.current === targetLessonId) setBusy(null);
     }
   }
 
   async function select(nextVersion: number) {
     if (disabled || nextVersion === version) return;
+    const targetLessonId = lesson.id;
     setError('');
     setNotice('');
     if (nextVersion === 1) {
@@ -69,11 +83,14 @@ export default function UpdateLessonPanel({ lesson }: { lesson: LmsLesson }) {
     }
     setBusy('open');
     try {
-      setSelected(await lmsService.getLessonRevision(lesson.id, nextVersion));
+      const row = await lmsService.getLessonRevision(targetLessonId, nextVersion);
+      if (lessonIdRef.current !== targetLessonId) return;
+      setSelected(row);
     } catch (err) {
+      if (lessonIdRef.current !== targetLessonId) return;
       setError(err instanceof Error ? err.message : 'Could not open that version.');
     } finally {
-      setBusy(null);
+      if (lessonIdRef.current === targetLessonId) setBusy(null);
     }
   }
 
