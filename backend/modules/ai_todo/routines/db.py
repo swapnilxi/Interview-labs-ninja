@@ -15,11 +15,11 @@ from modules.common.db import get_db_path
 
 DAILIES_NAME = "Dailies"
 
-_GROUP_COLUMNS = "id, user_id, name, kind, days, active_on, order_index, created_at, updated_at"
+_GROUP_COLUMNS = "id, user_id, name, kind, days, active_on, description, order_index, created_at, updated_at"
 _ITEM_COLUMNS = "id, user_id, group_id, title, priority, notes, done_on, order_index, created_at, updated_at"
 
 # Columns the update functions may write (the PATCH fields; order_index only on a move between groups).
-_GROUP_UPDATABLE = ("name", "days", "active_on")
+_GROUP_UPDATABLE = ("name", "days", "active_on", "description")
 _ITEM_UPDATABLE = ("title", "priority", "notes", "done_on", "group_id")
 
 
@@ -50,6 +50,7 @@ def _group_dict(row: sqlite3.Row) -> Dict[str, Any]:
         "id": row["id"],
         "name": row["name"],
         "kind": row["kind"],
+        "description": row["description"],
         "days": days_from_text(row["days"]),
         "active_on": row["active_on"],
         "order_index": row["order_index"],
@@ -138,13 +139,13 @@ def count_groups(user_id: int) -> int:
         conn.close()
 
 
-def create_group(user_id: int, name: str, days: Optional[List[int]] = None) -> Dict[str, Any]:
+def create_group(user_id: int, name: str, days: Optional[List[int]] = None, description: Optional[str] = None) -> Dict[str, Any]:
     conn = _connect()
     try:
         cursor = conn.execute(
-            "INSERT INTO routine_groups (user_id, name, kind, days, order_index) VALUES (?, ?, 'custom', ?, "
+            "INSERT INTO routine_groups (user_id, name, kind, days, description, order_index) VALUES (?, ?, 'custom', ?, ?, "
             "(SELECT COALESCE(MAX(order_index), 0) + 1 FROM routine_groups WHERE user_id = ?))",
-            (user_id, name, days_to_text(days), user_id),
+            (user_id, name, days_to_text(days), description, user_id),
         )
         conn.commit()
         row = conn.execute(f"SELECT {_GROUP_COLUMNS} FROM routine_groups WHERE id = ?", (cursor.lastrowid,)).fetchone()

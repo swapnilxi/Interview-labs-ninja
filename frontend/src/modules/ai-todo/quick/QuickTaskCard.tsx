@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import TaskContextButton from '../shared/TaskContextButton';
 import Icon from '@/components/ui/AppIcon';
 import Popover from '@/components/ui/Popover';
 import FlatIcon from '@/components/ui/FlatIcon';
@@ -208,6 +209,7 @@ export default function QuickTaskCard({
               </button>
             )}
 
+            <TaskContextButton context={{ type: 'quick_daily', task }} />
             {/* Source Badge */}
             {task.source !== 'manual' && (
               <span className="mt-0.5 flex-shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium capitalize text-muted-foreground">

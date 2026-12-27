@@ -63,17 +63,19 @@ DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class GroupCreate(BaseModel):
+    description: Optional[str] = None
     name: str
     days: Optional[List[int]] = None
 
 
 class GroupUpdate(BaseModel):
+    description: Optional[str] = None
     name: Optional[str] = None
     days: Optional[List[int]] = None
     active_on: Optional[str] = None
 
 
-GROUP_NULLABLE = frozenset({"days", "active_on"})
+GROUP_NULLABLE = frozenset({"days", "active_on", "description"})
 
 
 class ItemCreate(BaseModel):
@@ -191,7 +193,7 @@ async def create_group_endpoint(payload: GroupCreate, user_id: int = Depends(get
     days = _checked_days(payload.days)
     if count_groups(user_id) >= GROUPS_MAX:
         raise HTTPException(status_code=400, detail=f"You can have up to {GROUPS_MAX} routine groups.")
-    return create_group(user_id, name, days)
+    return create_group(user_id, name, days, _checked_notes(payload.description))
 
 
 @router.patch("/routines/groups/{group_id}")
@@ -200,6 +202,8 @@ async def update_group_endpoint(
 ) -> dict:
     group = _require_group(group_id, user_id)
     updates = patch_updates(payload, GROUP_NULLABLE)
+    if "description" in updates:
+        updates["description"] = _checked_notes(updates["description"])
     if "name" in updates:
         updates["name"] = _checked_name(updates["name"])
     if "days" in updates:

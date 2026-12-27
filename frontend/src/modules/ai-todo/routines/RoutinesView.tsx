@@ -237,7 +237,8 @@ export default function RoutinesView() {
       if (editor.mode === 'new') {
         const group = await routineService.createGroup(
           draft.name,
-          draft.days.length ? draft.days : null
+          draft.days.length ? draft.days : null,
+          draft.description
         );
         setGroups((list) => [...(list ?? []).filter((g) => g.id !== group.id), group]);
         toast.success(`${group.name} is ready. Add what you do on those days.`);
@@ -246,8 +247,8 @@ export default function RoutinesView() {
         const updated = await routineService.updateGroup(
           editor.group.id,
           isDailies
-            ? { name: draft.name }
-            : { name: draft.name, days: draft.days.length ? draft.days : null }
+            ? { name: draft.name, description: draft.description || null }
+            : { name: draft.name, days: draft.days.length ? draft.days : null, description: draft.description || null }
         );
         setGroups(
           (list) =>
@@ -275,13 +276,20 @@ export default function RoutinesView() {
       now={now}
       onEdit={() => {
         setEditorError(null);
-        setEditor({ mode: 'edit', group, initial: { name: group.name, days: group.days ?? [] } });
+        setEditor({ mode: 'edit', group, initial: { name: group.name, days: group.days ?? [], description: group.description ?? '' } });
       }}
       onSwitch={(on) => void setSwitchedOn(group, on)}
       onDelete={() => void removeGroup(group)}
       onAdd={(title) => addItem(group, title)}
       onToggle={(item, done) => void toggle(item, done)}
       onRename={(item, title) => void rename(item, title)}
+      onNotes={async (item, notes) => {
+        try {
+          const updated = await routineService.updateItem(item.id, { notes });
+          patchItem(item.id, () => updated);
+          return true;
+        } catch (err) { failed('save description', err); return false; }
+      }}
       onPriority={(item, p) => void setPriority(item, p)}
       onMoveToGroup={(item, target) => void moveToGroup(item, target)}
       onMoveOut={(item, to) => void moveOut(item, to)}
@@ -418,6 +426,7 @@ interface RoutineGroupCardProps {
   onToggle: (item: RoutineItem, done: boolean) => void;
   onRename: (item: RoutineItem, title: string) => void;
   onPriority: (item: RoutineItem, priority: TaskPriority) => void;
+  onNotes: (item: RoutineItem, notes: string | null) => Promise<boolean>;
   onMoveToGroup: (item: RoutineItem, group: RoutineGroup) => void;
   onMoveOut: (item: RoutineItem, to: 'task' | 'quick') => void;
   onDeleteItem: (item: RoutineItem) => void;
@@ -433,6 +442,7 @@ function RoutineGroupCard({
   onAdd,
   onToggle,
   onRename,
+  onNotes,
   onPriority,
   onMoveToGroup,
   onMoveOut,
@@ -509,7 +519,7 @@ function RoutineGroupCard({
         >
           <MenuItem
             icon="PencilSquareIcon"
-            label={isDailies ? 'Rename' : 'Edit name and days'}
+            label="Edit name and description"
             onClick={() => (setMenuOpen(false), onEdit())}
           />
           {canSwitch && (
@@ -530,6 +540,12 @@ function RoutineGroupCard({
         </Popover>
       </header>
 
+      <div className="px-3 pb-3">
+        {group.description && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{group.description}</p>}
+        <button type="button" onClick={onEdit} className="todo-btn todo-btn-quiet mt-1 text-xs">
+          <Icon name="PencilSquareIcon" size={14} /> {group.description ? 'Edit description' : 'Add description'}
+        </button>
+      </div>
       {group.items.length > 0 ? (
         <ul className="agenda-list">
           {group.items.map((item) => (
@@ -540,6 +556,7 @@ function RoutineGroupCard({
               groups={groups}
               onToggle={(d) => onToggle(item, d)}
               onRename={(title) => onRename(item, title)}
+              onNotes={(notes) => onNotes(item, notes)}
               onPriority={(p) => onPriority(item, p)}
               onMoveToGroup={(target) => onMoveToGroup(item, target)}
               onMoveOut={(to) => onMoveOut(item, to)}

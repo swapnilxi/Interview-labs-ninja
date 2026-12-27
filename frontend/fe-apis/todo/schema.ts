@@ -495,6 +495,8 @@ export function ensureTodoSchema(db: TodoDb): void {
     CREATE INDEX IF NOT EXISTS idx_routine_items_group_id ON routine_items(group_id);
   `);
 
+  addColumnIfMissing(db, 'routine_groups', columnsOf(db, 'routine_groups'), 'description', 'TEXT DEFAULT NULL');
+
   // Pinned tasks sit at the top of Today, highest priority first (2026-11-17).
   addColumnIfMissing(db, 'tasks', columnsOf(db, 'tasks'), 'pinned', 'INTEGER NOT NULL DEFAULT 0');
 }

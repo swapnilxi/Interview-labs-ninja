@@ -42,7 +42,7 @@ const ITEMS_MAX = 100;
 const PRIORITIES = ['p1', 'p2', 'p3', 'p4'];
 const DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
-const GROUP_NULLABLE: ReadonlySet<string> = new Set(['days', 'active_on']);
+const GROUP_NULLABLE: ReadonlySet<string> = new Set(['days', 'active_on', 'description']);
 const ITEM_NULLABLE: ReadonlySet<string> = new Set(['notes', 'done_on']);
 
 // ── Request bodies (the Pydantic models, lax mode; 422 like FastAPI) ─────────
@@ -97,10 +97,12 @@ async function readBody(ctx: TodoCtx, spec: Record<string, Field>): Promise<Row>
 }
 
 const GROUP_CREATE: Record<string, Field> = {
+  description: { kind: 'str', nullable: true },
   name: { kind: 'str', required: true },
   days: { kind: 'intList', nullable: true },
 };
 const GROUP_UPDATE: Record<string, Field> = {
+  description: { kind: 'str', nullable: true },
   name: { kind: 'str', nullable: true },
   days: { kind: 'intList', nullable: true },
   active_on: { kind: 'str', nullable: true },
@@ -208,7 +210,7 @@ export const routes: TodoRoute[] = [
       const days = checkedDays(body.days);
       if (countGroups(ctx.userId) >= GROUPS_MAX)
         throw new HttpError(400, `You can have up to ${GROUPS_MAX} routine groups.`);
-      return createGroup(ctx.userId, name, { days });
+      return createGroup(ctx.userId, name, { days, description: checkedNotes(body.description) });
     },
   },
 
@@ -220,6 +222,7 @@ export const routes: TodoRoute[] = [
       const body = await readBody(ctx, GROUP_UPDATE);
       const group = requireGroup(groupId, ctx.userId);
       const updates = patchUpdates(body, GROUP_NULLABLE);
+      if ('description' in updates) updates.description = checkedNotes(updates.description);
       if ('name' in updates) updates.name = checkedName(updates.name);
       if ('days' in updates) updates.days = checkedDays(updates.days);
       if ('active_on' in updates) updates.active_on = checkedDate(updates.active_on, 'active_on');

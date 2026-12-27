@@ -7,6 +7,7 @@
  */
 
 import { withTodoDb, parseJson, type Row } from '../_shared';
+import { daysFromText } from '../routines/db';
 
 const OPEN_TASKS_MAX = 60;
 const DONE_RECENT_MAX = 25;
@@ -26,7 +27,7 @@ export function daysBefore(today: string, days: number): string {
 const count = (row: Row | undefined): number => Number(row?.n ?? 0);
 
 /** Port of `workspace_context` (key order is part of the prompt, keep it). */
-export function workspaceContext(userId: number, today: string): Row {
+export function workspaceContext(userId: number, today: string, localHour = 12): Row {
   return withTodoDb((db) => {
     const openWhere = "user_id = ? AND status NOT IN ('done', 'not_done')";
     const openCount = count(db.get(`SELECT COUNT(*) AS n FROM tasks WHERE ${openWhere}`, userId));
@@ -50,7 +51,7 @@ export function workspaceContext(userId: number, today: string): Row {
 
     const openTasks = db
       .all(
-        `SELECT id, title, priority, due_date, status, parent_id FROM tasks
+        `SELECT id, title, priority, due_date, status, parent_id, context, intention, definition_of_done, time_estimate, remind_at FROM tasks
           WHERE ${openWhere}
           ORDER BY due_date IS NULL, due_date, priority, id
           LIMIT ?`,
@@ -64,6 +65,7 @@ export function workspaceContext(userId: number, today: string): Row {
         due_date: r.due_date,
         status: r.status,
         parent_id: r.parent_id,
+        context: r.context, intention: r.intention, definition_of_done: r.definition_of_done, time_estimate: r.time_estimate, remind_at: r.remind_at,
       }));
 
     const recentlyDone = db
@@ -80,7 +82,7 @@ export function workspaceContext(userId: number, today: string): Row {
 
     const quick = db
       .all(
-        `SELECT id, title, done, quadrant FROM quick_tasks
+        `SELECT id, title, done, quadrant, context, due_date, time_estimate FROM quick_tasks
           WHERE user_id = ? AND date = ?
           ORDER BY order_index, id
           LIMIT ?`,
@@ -88,7 +90,7 @@ export function workspaceContext(userId: number, today: string): Row {
         today,
         QUICK_MAX
       )
-      .map((r) => ({ id: r.id, title: r.title, done: !!r.done, quadrant: r.quadrant }));
+      .map((r) => ({ id: r.id, title: r.title, done: !!r.done, quadrant: r.quadrant, context: r.context, due_date: r.due_date, time_estimate: r.time_estimate }));
 
     const projects = db
       .all(
@@ -127,6 +129,19 @@ export function workspaceContext(userId: number, today: string): Row {
         due_date: r.due_date,
       }));
 
+    const groups = db.all('SELECT id, name, kind, days, active_on, description FROM routine_groups WHERE user_id = ? ORDER BY order_index, id', userId);
+    const itemCount = count(db.get('SELECT COUNT(*) AS n FROM routine_items WHERE user_id = ?', userId));
+    const items = db.all('SELECT id, group_id, title, priority, notes, done_on FROM routine_items WHERE user_id = ? ORDER BY group_id, order_index, id LIMIT 300', userId);
+    const weekday = new Date(today + 'T12:00:00Z').getUTCDay();
+    const routines = groups.map(g => {
+      const days = daysFromText(g.days);
+      const tickDay = g.kind === 'dailies' && localHour < 8 ? daysBefore(today, 1) : today;
+      return { id: g.id, name: g.name, kind: g.kind, description: g.description, days,
+        active_on: g.active_on, active_today: g.kind === 'dailies' || g.active_on === today || !!days?.includes(weekday),
+        tick_day: tickDay, items: items.filter(i => i.group_id === g.id).map(i => ({
+          id: i.id, title: i.title, priority: i.priority, description: i.notes, done_on: i.done_on, done_today: i.done_on === tickDay,
+        })) };
+    });
     return {
       today,
       counts: {
@@ -140,6 +155,9 @@ export function workspaceContext(userId: number, today: string): Row {
       quick_list_today: quick,
       projects,
       goals,
+      routines,
+      routine_items_total: itemCount,
+      routine_items_truncated: itemCount > items.length,
     };
   });
 }

@@ -563,6 +563,10 @@ def register(cursor) -> None:
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_routine_items_user_id ON routine_items(user_id);")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_routine_items_group_id ON routine_items(group_id);")
 
+    cursor.execute('PRAGMA table_info(routine_groups);')
+    if 'description' not in [row[1] for row in cursor.fetchall()]:
+        cursor.execute('ALTER TABLE routine_groups ADD COLUMN description TEXT DEFAULT NULL;')
+
     # Pinned tasks sit at the top of Today, highest priority first (2026-11-17).
     cursor.execute("PRAGMA table_info(tasks);")
     if "pinned" not in [row[1] for row in cursor.fetchall()]:

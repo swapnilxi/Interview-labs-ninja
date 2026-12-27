@@ -29,6 +29,7 @@ export interface RoutineItem {
 
 export interface RoutineGroup {
   id: number;
+  description?: string | null;
   name: string;
   /** 'dailies' = the group every user has, on every day; 'custom' = one the user made. */
   kind: 'dailies' | 'custom';
@@ -43,6 +44,7 @@ export interface RoutineGroup {
 }
 
 export interface RoutineGroupPatch {
+  description?: string | null;
   name?: string;
   days?: number[] | null;
   active_on?: string | null;
@@ -81,8 +83,8 @@ export const routineService = {
     return send<RoutineGroup[]>('/todo/routines');
   },
 
-  async createGroup(name: string, days: number[] | null): Promise<RoutineGroup> {
-    const group = await send<RoutineGroup>('/todo/routines/groups', json('POST', { name, days }));
+  async createGroup(name: string, days: number[] | null, description?: string): Promise<RoutineGroup> {
+    const group = await send<RoutineGroup>('/todo/routines/groups', json('POST', { name, days, description }));
     emit();
     return group;
   },

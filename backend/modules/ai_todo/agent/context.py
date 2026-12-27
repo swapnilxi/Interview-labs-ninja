@@ -18,6 +18,7 @@ from typing import Any, Dict, List
 from modules.common.db import get_db_path
 
 from ..schedules.rules import js_slice
+from ..routines.db import days_from_text
 
 OPEN_TASKS_MAX = 60
 DONE_RECENT_MAX = 25
@@ -34,7 +35,7 @@ def days_before(today: str, days: int) -> str:
     return (date.fromisoformat(today) - timedelta(days=days)).isoformat()
 
 
-def workspace_context(user_id: int, today: str) -> Dict[str, Any]:
+def workspace_context(user_id: int, today: str, local_hour: int = 12) -> Dict[str, Any]:
     """The snapshot as a dict (key order is part of the prompt, keep it)."""
     conn = sqlite3.connect(get_db_path())
     try:
@@ -58,7 +59,7 @@ def workspace_context(user_id: int, today: str) -> Dict[str, Any]:
 
         cur.execute(
             f"""
-            SELECT id, title, priority, due_date, status, parent_id FROM tasks
+            SELECT id, title, priority, due_date, status, parent_id, context, intention, definition_of_done, time_estimate, remind_at FROM tasks
              WHERE {open_where}
              ORDER BY due_date IS NULL, due_date, priority, id
              LIMIT ?
@@ -66,7 +67,7 @@ def workspace_context(user_id: int, today: str) -> Dict[str, Any]:
             (user_id, OPEN_TASKS_MAX),
         )
         open_tasks = [
-            {"id": r[0], "title": r[1], "priority": r[2], "due_date": r[3], "status": r[4], "parent_id": r[5]}
+            {"id": r[0], "title": r[1], "priority": r[2], "due_date": r[3], "status": r[4], "parent_id": r[5], "context": r[6], "intention": r[7], "definition_of_done": r[8], "time_estimate": r[9], "remind_at": r[10]}
             for r in cur.fetchall()
         ]
 
@@ -83,14 +84,14 @@ def workspace_context(user_id: int, today: str) -> Dict[str, Any]:
 
         cur.execute(
             """
-            SELECT id, title, done, quadrant FROM quick_tasks
+            SELECT id, title, done, quadrant, context, due_date, time_estimate FROM quick_tasks
              WHERE user_id = ? AND date = ?
              ORDER BY order_index, id
              LIMIT ?
             """,
             (user_id, today, QUICK_MAX),
         )
-        quick = [{"id": r[0], "title": r[1], "done": bool(r[2]), "quadrant": r[3]} for r in cur.fetchall()]
+        quick = [{"id": r[0], "title": r[1], "done": bool(r[2]), "quadrant": r[3], "context": r[4], "due_date": r[5], "time_estimate": r[6]} for r in cur.fetchall()]
 
         cur.execute(
             """
@@ -121,6 +122,25 @@ def workspace_context(user_id: int, today: str) -> Dict[str, Any]:
             {"id": r[0], "title": r[1], "level": r[2], "status": r[3], "due_date": r[4]} for r in cur.fetchall()
         ]
 
+        cur.execute("SELECT id, name, kind, days, active_on, description FROM routine_groups WHERE user_id = ? ORDER BY order_index, id", (user_id,))
+        groups = cur.fetchall()
+        cur.execute("SELECT COUNT(*) FROM routine_items WHERE user_id = ?", (user_id,))
+        item_count = cur.fetchone()[0]
+        cur.execute("SELECT id, group_id, title, priority, notes, done_on FROM routine_items WHERE user_id = ? ORDER BY group_id, order_index, id LIMIT 300", (user_id,))
+        items = cur.fetchall()
+        weekday = (date.fromisoformat(today).weekday() + 1) % 7
+        routines = []
+        for g in groups:
+            days = days_from_text(g[3])
+            tick_day = days_before(today, 1) if g[2] == "dailies" and local_hour < 8 else today
+            routines.append({
+                "id": g[0], "name": g[1], "kind": g[2], "description": g[5], "days": days,
+                "active_on": g[4], "active_today": g[2] == "dailies" or g[4] == today or weekday in (days or []),
+                "tick_day": tick_day, "items": [
+                    {"id": i[0], "title": i[2], "priority": i[3], "description": i[4], "done_on": i[5], "done_today": i[5] == tick_day}
+                    for i in items if i[1] == g[0]
+                ],
+            })
         return {
             "today": today,
             "counts": {
@@ -134,6 +154,9 @@ def workspace_context(user_id: int, today: str) -> Dict[str, Any]:
             "quick_list_today": quick,
             "projects": projects,
             "goals": goals,
+            "routines": routines,
+            "routine_items_total": item_count,
+            "routine_items_truncated": item_count > len(items),
         }
     finally:
         conn.close()

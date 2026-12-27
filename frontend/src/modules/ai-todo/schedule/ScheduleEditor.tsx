@@ -62,8 +62,8 @@ const CONTEXT_OPTIONS: { id: AgentContext; label: string; hint: string }[] = [
   { id: 'tasks', label: 'Open tasks', hint: 'Your open Smart To-Do tasks, soonest due first.' },
   {
     id: 'workspace',
-    label: 'Everything',
-    hint: 'Tasks, what you finished lately, today’s Quick list, projects and goals: for reports and reviews.',
+    label: 'Whole workspace',
+    hint: 'Tasks, Quick Daily, dailies, routine descriptions and completion, projects and goals.',
   },
 ];
 
@@ -85,7 +85,7 @@ export function blankEditor(kind: ScheduleKind = 'reminder'): EditorValue {
     title: '',
     kind,
     message: '',
-    agent_context: 'tasks',
+    agent_context: 'workspace',
     add_tasks: false,
     use_web: false,
     write_report: false,

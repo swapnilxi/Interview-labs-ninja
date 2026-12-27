@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import ParetoModal from '@/components/ui/ParetoModal';
 import Popover from '@/components/ui/Popover';
+import TaskContextButton from '../shared/TaskContextButton';
 import TaskDetailModal from './TaskDetailModal';
 import { STATUS_COLOR, STATUS_TEXT, PRIORITY_COLOR, PRIORITY_TEXT } from '../shared/semanticColors';
 import { projectService, type Project } from '@/lib/services/projectService';
@@ -660,6 +661,7 @@ export default function TaskNode({
                 {/* Phones: the subtask chevron sits here, next to the details toggle */}
                 {showChevron && !isCard && chevronButton('sm:hidden')}
 
+                {(detailsExpanded || isCard) && <TaskContextButton taskId={task.id} />}
                 {/* Details & actions toggle — reveals everything below without cluttering the default view */}
                 {!isCard && (
                   <button

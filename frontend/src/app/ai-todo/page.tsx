@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import Header from '@/components/common/Header';
 import Icon from '@/components/ui/AppIcon';
 import Modal from '@/components/ui/Modal';
@@ -53,7 +54,7 @@ function TodoPageInner() {
     }
   }, [captureParam, router, searchParams]);
   // lg and up: the Copilot is a column that can be collapsed. Below lg it is a drawer opened from the header button.
-  const [copilotOpen, setCopilotOpen] = useState(true);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [copilotSheetOpen, setCopilotSheetOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
   const copilotRef = useRef<HTMLElement>(null);
@@ -180,10 +181,13 @@ function TodoPageInner() {
                   <h1 className="font-heading text-[2rem] font-semibold leading-[1.1] tracking-[-0.026em] text-foreground sm:text-2xl sm:leading-tight">AI To-Do</h1>
                   {/* Phones: the large title carries the page; the tagline would wrap beside the buttons. */}
                   <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
-                    Say a task. It lands with its date and reminder.
+                    Your tasks, routines and plans in one workspace.
                   </p>
                 </div>
                 <div className="relative flex shrink-0 items-center gap-2 sm:mt-1">
+                  <Link href="/ai-todo/connect" className="todo-btn todo-btn-quiet h-9 shrink-0" title="AI access and connected assistants" aria-label="AI access and connected assistants">
+                    <Icon name="LinkIcon" size={16} /><span className="hidden sm:inline">AI access</span>
+                  </Link>
                   {/* Distraction inbox: a header control rather than a floating button, so nothing ever sits on top of a
                       task row. Alt/Option+D opens the same panel from anywhere on the page. */}
                   <button
