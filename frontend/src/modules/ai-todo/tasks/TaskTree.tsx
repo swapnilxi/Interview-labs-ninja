@@ -10,6 +10,7 @@ import Modal from '@/components/ui/Modal';
 import { isTopLayer, popLayer, pushLayer } from '@/lib/ui/layers';
 import {
   type Task,
+  STATUS_CONFIG, PRIORITY_CONFIG,
   type TodoStats,
   type ViewMode,
   buildDepthMap,
@@ -441,15 +442,38 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
 
   // The list as cards. Tree: a task with subtasks is a card of its own (it heads the card, its subtasks hang beneath it);
   // the tasks around it without subtasks share a card. List and Focus are flat: one card.
+  const [groupBy, setGroupBy] = useState('none');
+  const [sortBy, setSortBy] = useState('manual');
+  const [folded, setFolded] = useState<string[]>([]);
   const listGroups = useMemo(() => {
-    if (filters.view !== 'tree') return [{ key: 'flat', tasks: filters.view === 'list' ? listTasks : filteredTasks }];
+    const source = filters.view === 'list' ? listTasks : filteredTasks;
+    const ordered = [...source];
+    if (sortBy === 'due') ordered.sort((a,b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
+    if (sortBy === 'priority') ordered.sort((a,b) => a.priority.localeCompare(b.priority));
+    if (sortBy === 'updated') ordered.sort((a,b) => b.updated_at.localeCompare(a.updated_at));
+    if (groupBy !== 'none') {
+      const buckets = new Map<string, Task[]>();
+      for (const task of ordered) {
+        const due = getRelativeDueDate(task.due_date);
+        const label = groupBy === 'status' ? STATUS_CONFIG[task.status].label :
+          groupBy === 'priority' ? PRIORITY_CONFIG[task.priority].label :
+          task.status === 'done' ? 'Completed' : due?.isOverdue ? 'Overdue' :
+          due?.isDueToday ? 'Today' : task.due_date ? 'Upcoming' : 'No date';
+        if (!buckets.has(label)) buckets.set(label, []);
+        buckets.get(label)!.push(task);
+      }
+      const order = groupBy === 'due' ? ['Overdue','Today','Upcoming','No date','Completed'] :
+        groupBy === 'priority' ? Object.values(PRIORITY_CONFIG).map(v => v.label) : Object.values(STATUS_CONFIG).map(v => v.label);
+      return Array.from(buckets, ([key,tasks]) => ({key,tasks})).sort((a,b) => order.indexOf(a.key)-order.indexOf(b.key));
+    }
+    if (filters.view !== 'tree') return [{ key: 'flat', tasks: ordered }];
     const groups: { key: string; tasks: Task[] }[] = [];
     let loose: Task[] = [];
     const flush = () => {
       if (loose.length) groups.push({ key: `loose-${loose[0].id}`, tasks: loose });
       loose = [];
     };
-    for (const task of filteredTasks) {
+    for (const task of ordered) {
       if (task.children?.length) {
         flush();
         groups.push({ key: `tree-${task.id}`, tasks: [task] });
@@ -459,7 +483,7 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
     }
     flush();
     return groups;
-  }, [filters.view, listTasks, filteredTasks]);
+  }, [filters.view, listTasks, filteredTasks, groupBy, sortBy]);
 
   // ── Render ──────────────────────────────────────────────────────────────
 
@@ -669,7 +693,28 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
         )}
 
         {/* Search, filters & layout */}
-        <FilterBar filters={filters} onChange={setFilters} />
+        <div className="todo-surface space-y-3 rounded-2xl p-3">
+          <FilterBar filters={filters} onChange={setFilters} />
+          <div className="flex flex-wrap items-center gap-2 border-t mix-border-foreground/10 pt-2 text-xs text-muted-foreground">
+            <label className="flex min-h-[40px] items-center gap-1">Group by
+              <select className="todo-focus rounded-lg border-0 bg-muted py-2 pl-2 pr-7 text-xs text-foreground" value={groupBy}
+                onChange={e => { setGroupBy(e.target.value); setFolded([]); }}>
+                <option value="none">None</option><option value="status">Status</option>
+                <option value="priority">Priority</option><option value="due">Due date</option>
+              </select>
+            </label>
+            <label className="flex min-h-[40px] items-center gap-1">Sort
+              <select className="todo-focus rounded-lg border-0 bg-muted py-2 pl-2 pr-7 text-xs text-foreground" value={sortBy} onChange={e => setSortBy(e.target.value)}>
+                <option value="manual">Default</option><option value="due">Due first</option>
+                <option value="priority">Priority</option><option value="updated">Last updated</option>
+              </select>
+            </label>
+            {groupBy !== 'none' && <button type="button" className="todo-btn todo-btn-quiet ml-auto" onClick={() => setFolded(folded.length ? [] : listGroups.map(g => g.key))}>
+              {folded.length ? 'Expand all' : 'Collapse all'}
+            </button>}
+            {filters.view === 'tree' && (groupBy !== 'none' || sortBy !== 'manual') && <span className="w-full">Subtasks stay with their parent</span>}
+          </div>
+        </div>
 
         {/* Undo toast (feedback #1) */}
         {undoInfo && (
@@ -750,7 +795,13 @@ export default function TaskTree({ model, refreshSignal = 0, layout, onLayoutCha
           <div className="flex flex-col gap-3">
             {listGroups.map(group => (
               <div key={group.key} className="todo-group">
-                {group.tasks.map(task => (
+                {groupBy !== 'none' && <button type="button" className="todo-focus flex min-h-[44px] w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold hover:bg-muted"
+                  aria-expanded={!folded.includes(group.key)} onClick={() => setFolded(keys => keys.includes(group.key) ? keys.filter(k => k !== group.key) : [...keys, group.key])}>
+                  <Icon name={folded.includes(group.key) ? 'ChevronRightIcon' : 'ChevronDownIcon'} size={15} />
+                  {group.key}<span className="text-xs font-normal tabular-nums text-muted-foreground">{group.tasks.length}</span>
+                  <span className="ml-auto text-xs font-normal text-muted-foreground">{group.tasks.filter(t => t.status === 'done').length} done</span>
+                </button>}
+                {(groupBy === 'none' || !folded.includes(group.key)) && group.tasks.map(task => (
                   <TaskNode
                     key={task.id}
                     task={task}
