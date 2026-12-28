@@ -51,6 +51,7 @@ const nextConfig = {
       '../backend/data/lab_ninja.sqlite3',
       '../backend/modules/communication_lab/topics.json',
       '../backend/modules/finance_lab/topics.json',
+      '../backend/modules/business_lab/topics.json',
       '../backend/modules/python_lab/topics.json',
       '../backend/modules/genai_lab/topics.json',
     ],
@@ -59,6 +60,7 @@ const nextConfig = {
     // The topic labs also read their seed topics (fe-apis/labs seedTopicLabs).
     '/api/communication/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/communication_lab/topics.json'],
     '/api/finance/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/finance_lab/topics.json'],
+    '/api/business/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/business_lab/topics.json'],
     '/api/python/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/python_lab/topics.json'],
     '/api/genai/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/genai_lab/topics.json'],
     '/api/lab-sections/[[...path]]': ['../backend/data/lab_ninja.sqlite3'],
@@ -184,6 +186,7 @@ const nextConfig = {
       { source: '/system-design/:path+', destination: '/api/system-design/:path+' },
       { source: '/communication/:path+', destination: '/api/communication/:path+' },
       { source: '/finance/:path+', destination: '/api/finance/:path+' },
+      { source: '/business/:path+', destination: '/api/business/:path+' },
       { source: '/python/:path+', destination: '/api/python/:path+' },
       { source: '/genai/:path+', destination: '/api/genai/:path+' },
       { source: '/sessions/:path*', destination: '/api/sessions/:path*' },

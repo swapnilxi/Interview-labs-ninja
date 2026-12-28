@@ -812,6 +812,7 @@ const LAB_FOLDERS = {
   system_design: 'system-design-lab',
   communication: 'communication-lab',
   finance: 'finance-lab',
+  business: 'business-lab',
   python: 'python-lab',
   genai: 'genai-lab',
 };
@@ -819,7 +820,7 @@ const LAB_FOLDERS = {
 test('every lab has Guided Practice: a config, a page and the card on its topic pages', () => {
   const labs = require(path.join(B, 'labs.js'));
   assert.deepStrictEqual([...labs.GUIDED_LABS], Object.keys(LAB_FOLDERS));
-  assert.strictEqual(new Set(labs.GUIDED_LABS).size, 7);
+  assert.strictEqual(new Set(labs.GUIDED_LABS).size, 8);
   for (const lab of labs.GUIDED_LABS) {
     const c = labs.labConfig(lab);
     assert.strictEqual(c.lab, lab, lab);

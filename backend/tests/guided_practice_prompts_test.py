@@ -35,7 +35,7 @@ PROMPTS_TS = ROOT.parent / "frontend" / "fe-apis" / "guidedPractice" / "prompts.
 
 rng = random.Random(20261118)
 
-ADDED_LABS = ["system_design", "communication", "finance", "python", "genai"]
+ADDED_LABS = ["system_design", "communication", "finance", "business", "python", "genai"]
 
 # ── string pools ─────────────────────────────────────────────────────────────
 WS_EDGES = [

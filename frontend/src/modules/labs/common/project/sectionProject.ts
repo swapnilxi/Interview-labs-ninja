@@ -10,6 +10,7 @@ export const LAB_DISPLAY_NAMES: Record<LabName, string> = {
   system_design: 'System Design Lab',
   communication: 'Communication Lab',
   finance: 'Finance Lab',
+  business: 'Business Lab',
   python: 'Python Lab',
   genai: 'GenAI & AI Lab',
   leadership: 'Leadership Lab',

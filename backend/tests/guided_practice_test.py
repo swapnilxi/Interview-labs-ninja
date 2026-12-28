@@ -688,7 +688,7 @@ ai_answer["value"] = "  keeps its whitespace \n"
 check("the answer is returned as written, not trimmed", post("curriculum", good).json()["text"] == "  keeps its whitespace \n")
 
 # ── prompts: the labs and a lab without a profile ────────────────────────────
-check("the labs are every lab, each with a profile", GUIDED_LABS == ("dsa", "cv", "system_design", "communication", "finance", "python", "genai") and set(PROFILES) == set(GUIDED_LABS))
+check("the labs are every lab, each with a profile", GUIDED_LABS == ("dsa", "cv", "system_design", "communication", "finance", "business", "python", "genai") and set(PROFILES) == set(GUIDED_LABS))
 dsa_prompt = build_curriculum_prompt(PromptCtx(topic_name="T"), 5, "")
 check("a lab with no profile reads as dsa in the prompt builders (the handlers refuse it before that)", all(build_curriculum_prompt(PromptCtx(topic_name="T", lab=lab), 5, "") == dsa_prompt for lab in ("system-design", "", "DSA", None, 5)))
 check("... and cv does not", build_curriculum_prompt(PromptCtx(topic_name="T", lab="cv"), 5, "") != dsa_prompt)

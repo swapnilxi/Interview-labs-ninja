@@ -41,6 +41,7 @@ LABS = {
     # route prefix -> (lab_sections key, table, seed file)
     "communication": ("communication", "communication_topics", ROOT / "modules" / "communication_lab" / "topics.json"),
     "finance": ("finance", "finance_topics", ROOT / "modules" / "finance_lab" / "topics.json"),
+    "business": ("business", "business_topics", ROOT / "modules" / "business_lab" / "topics.json"),
     "python": ("python", "python_topics", ROOT / "modules" / "python_lab" / "topics.json"),
     "genai": ("genai", "genai_topics", ROOT / "modules" / "genai_lab" / "topics.json"),
 }

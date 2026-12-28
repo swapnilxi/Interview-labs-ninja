@@ -76,6 +76,9 @@ export const LAB_MANAGEMENT: Record<LabName, LabManagementConfig> = {
     groupNoun: CATEGORY,
     shell: { dataLab: 'finance' },
   }),
+  business: entry('business', 'Business Lab', 'BriefcaseIcon', '/business-lab', '/business', {
+    groupNoun: CATEGORY, shell: { dataLab: 'business' },
+  }),
   python: entry('python', 'Python Lab', 'CommandLineIcon', '/python-lab', '/python', {
     groupNoun: CATEGORY,
     shell: { dataLab: 'python' },

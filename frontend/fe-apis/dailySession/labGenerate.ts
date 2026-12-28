@@ -19,6 +19,7 @@ const LAB_DOMAINS: Record<string, string> = {
   'system-design': 'System Design',
   communication: 'Business Communication & Leadership',
   finance: 'Finance & AI in Finance',
+  business: 'Business & E-commerce Growth',
   python: 'Python',
   genai: 'Generative AI and AI Systems',
 };
@@ -29,6 +30,7 @@ const QUESTION_STYLES: Record<string, [string, string[]]> = {
     'senior hiring manager',
     ['conceptual', 'scenario', 'behavioral', 'role-play', 'practical'],
   ],
+  business: ['business growth coach', ['conceptual', 'calculation', 'practical', 'scenario']],
   finance: [
     'senior finance interviewer',
     ['conceptual', 'calculation', 'practical', 'ai application'],

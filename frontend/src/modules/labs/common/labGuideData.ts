@@ -1,4 +1,4 @@
-export type LabGuideKey = 'dsa' | 'cv' | 'system_design' | 'communication' | 'finance' | 'python' | 'genai' | 'labs_project';
+export type LabGuideKey = 'dsa' | 'cv' | 'system_design' | 'communication' | 'finance' | 'business' | 'python' | 'genai' | 'labs_project';
 
 export interface GuideStep {
   number: number;
@@ -389,6 +389,13 @@ export const LAB_GUIDES: Record<LabGuideKey, LabGuideItem> = {
       { question: 'Is this only for non-native English speakers?', answer: 'No. The Business English track helps non-native speakers most, while the Effective Communication and Leadership tracks are useful for everyone.' },
       { question: 'Can I practise a real conversation I have coming up?', answer: 'Yes. Open the closest lesson, use the pen on Practice Scenarios and describe your situation; the scenarios are rewritten around it.' },
     ],
+  },
+  business: {
+    key: 'business', name: 'Business Lab', shortName: 'Business', tagline: 'Grow a business through measurable experiments.', icon: 'BriefcaseIcon', accentVar: 'var(--lab-business, #0f766e)', accentBg: 'rgba(15,118,110,0.12)',
+    overview: 'Learn strategy, e-commerce growth, finance and analytics by applying lessons to a selected project.',
+    quickSteps: [{ number: 1, title: 'Select a project', summary: 'Choose LCB Growth Lab or another existing project.', icon: 'FolderIcon', details: ['Generate a lesson with project context.','Save useful sections to the project.'] }],
+    sectionsExplained: [{ name: 'Practical implementation', icon: 'ClipboardDocumentListIcon', purpose: 'Small steps and measurable deliverables.', proTip: 'Keep a concise project handoff.' }],
+    powerTips: ['Use the selected project when generating sections or a quiz.'], faqs: [{ question: 'Can I use another business?', answer: 'Yes. Select any active project or choose no project.' }],
   },
   finance: {
     key: 'finance',

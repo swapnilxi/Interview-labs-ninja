@@ -1,0 +1,244 @@
+[
+  {
+    "id": "business-scope",
+    "name": "Day 0 — Project scope & growth strategy",
+    "brief": "Define the target customer, value proposition, data contract and measurable outcome.",
+    "category": "Business Foundations",
+    "difficulty": "Easy",
+    "prerequisites": [
+      "Basic percentages"
+    ],
+    "subtopics": [
+      {
+        "id": "business-scope-1",
+        "name": "Project brief and assumptions",
+        "brief": "Apply project brief and assumptions to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-scope-2",
+        "name": "Data contract and baseline",
+        "brief": "Apply data contract and baseline to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-customer",
+    "name": "Day 1 — Customer discovery & segmentation",
+    "brief": "Map customer jobs, buying triggers and target segments.",
+    "category": "Business Foundations",
+    "difficulty": "Easy",
+    "prerequisites": [
+      "Day 0 — Project scope & growth strategy"
+    ],
+    "subtopics": [
+      {
+        "id": "business-customer-1",
+        "name": "Customer research",
+        "brief": "Apply customer research to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-customer-2",
+        "name": "Segmentation and positioning",
+        "brief": "Apply segmentation and positioning to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-market",
+    "name": "Day 2 — Market, competition & positioning",
+    "brief": "Compare alternatives and choose a defensible positioning.",
+    "category": "Business Foundations",
+    "difficulty": "Easy",
+    "prerequisites": [
+      "Day 1 — Customer discovery & segmentation"
+    ],
+    "subtopics": [
+      {
+        "id": "business-market-1",
+        "name": "Competitor matrix",
+        "brief": "Apply competitor matrix to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-market-2",
+        "name": "Value proposition",
+        "brief": "Apply value proposition to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-funnel",
+    "name": "Day 3 — E-commerce funnel & conversion",
+    "brief": "Measure discovery through purchase and find the bottleneck.",
+    "category": "E-commerce Growth",
+    "difficulty": "Easy",
+    "prerequisites": [
+      "Day 2 — Market, competition & positioning"
+    ],
+    "subtopics": [
+      {
+        "id": "business-funnel-1",
+        "name": "Funnel instrumentation",
+        "brief": "Apply funnel instrumentation to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-funnel-2",
+        "name": "Conversion rate and AOV",
+        "brief": "Apply conversion rate and aov to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-unit-economics",
+    "name": "Day 4 — Unit economics & profitability",
+    "brief": "Model gross margins and contribution per order, including costs and returns.",
+    "category": "Business Finance",
+    "difficulty": "Medium",
+    "prerequisites": [
+      "Day 3 — E-commerce funnel & conversion"
+    ],
+    "subtopics": [
+      {
+        "id": "business-unit-economics-1",
+        "name": "Contribution margin",
+        "brief": "Apply contribution margin to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-unit-economics-2",
+        "name": "Break-even and pricing",
+        "brief": "Apply break-even and pricing to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-acquisition",
+    "name": "Day 5 — Acquisition & marketing channels",
+    "brief": "Compare channels, CAC and attribution limitations.",
+    "category": "E-commerce Growth",
+    "difficulty": "Medium",
+    "prerequisites": [
+      "Day 4 — Unit economics & profitability"
+    ],
+    "subtopics": [
+      {
+        "id": "business-acquisition-1",
+        "name": "Paid and organic acquisition",
+        "brief": "Apply paid and organic acquisition to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-acquisition-2",
+        "name": "CAC and ROAS",
+        "brief": "Apply cac and roas to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-retention",
+    "name": "Day 6 — Retention, cohorts & LTV",
+    "brief": "Track repeat purchase and retention without confusing correlation with causation.",
+    "category": "E-commerce Growth",
+    "difficulty": "Medium",
+    "prerequisites": [
+      "Day 5 — Acquisition & marketing channels"
+    ],
+    "subtopics": [
+      {
+        "id": "business-retention-1",
+        "name": "Cohort analysis",
+        "brief": "Apply cohort analysis to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-retention-2",
+        "name": "LTV and repeat purchase",
+        "brief": "Apply ltv and repeat purchase to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-merchandising",
+    "name": "Day 7 — Pricing, merchandising & promotions",
+    "brief": "Design a profitable pricing and product-page experiment.",
+    "category": "Business Finance",
+    "difficulty": "Medium",
+    "prerequisites": [
+      "Day 6 — Retention, cohorts & LTV"
+    ],
+    "subtopics": [
+      {
+        "id": "business-merchandising-1",
+        "name": "SKU economics",
+        "brief": "Apply sku economics to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-merchandising-2",
+        "name": "Promotion guardrails",
+        "brief": "Apply promotion guardrails to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-experiments",
+    "name": "Day 8 — Growth experiments & A/B tests",
+    "brief": "Prioritize and measure an experiment, with a decision rule and guardrail.",
+    "category": "Growth Analytics",
+    "difficulty": "Medium",
+    "prerequisites": [
+      "Day 7 — Pricing, merchandising & promotions"
+    ],
+    "subtopics": [
+      {
+        "id": "business-experiments-1",
+        "name": "Experiment design",
+        "brief": "Apply experiment design to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-experiments-2",
+        "name": "Statistical interpretation",
+        "brief": "Apply statistical interpretation to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-forecast",
+    "name": "Day 9 — Demand forecasting & inventory",
+    "brief": "Compare a naive forecast to a data-driven forecast and assess inventory risk.",
+    "category": "Growth Analytics",
+    "difficulty": "Medium",
+    "prerequisites": [
+      "Day 8 — Growth experiments & A/B tests"
+    ],
+    "subtopics": [
+      {
+        "id": "business-forecast-1",
+        "name": "Baseline and holdout",
+        "brief": "Apply baseline and holdout to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-forecast-2",
+        "name": "Forecast error and stockouts",
+        "brief": "Apply forecast error and stockouts to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  },
+  {
+    "id": "business-dashboard",
+    "name": "Day 10 — Growth dashboard & next bets",
+    "brief": "Turn metrics into a weekly decision cadence and a concise next-step backlog.",
+    "category": "Growth Analytics",
+    "difficulty": "Medium",
+    "prerequisites": [
+      "Day 9 — Demand forecasting & inventory"
+    ],
+    "subtopics": [
+      {
+        "id": "business-dashboard-1",
+        "name": "KPI tree",
+        "brief": "Apply kpi tree to the selected project with clear metrics and a practical deliverable."
+      },
+      {
+        "id": "business-dashboard-2",
+        "name": "Weekly growth review",
+        "brief": "Apply weekly growth review to the selected project with clear metrics and a practical deliverable."
+      }
+    ]
+  }
+]

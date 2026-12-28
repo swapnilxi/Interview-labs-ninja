@@ -3,6 +3,7 @@ import type { LabName } from '@/lib/services/labSectionsService';
 import { COMMUNICATION_SECTION_DEFS } from '@/modules/labs/communication-lab/labConfig';
 import { CV_SECTION_DEFS } from '@/modules/labs/cv-lab/sectionDefs';
 import { FINANCE_SECTION_DEFS } from '@/modules/labs/finance-lab/labConfig';
+import { BUSINESS_SECTION_DEFS } from '@/modules/labs/business-lab/labConfig';
 import { GENAI_SECTION_DEFS } from '@/modules/labs/genai-lab/labConfig';
 import { PYTHON_SECTION_DEFS } from '@/modules/labs/python-lab/labConfig';
 import { SYSTEM_DESIGN_SECTION_DEFS } from '@/modules/labs/system-design-lab/sectionDefs';
@@ -163,6 +164,12 @@ export const LABS_CONFIG: Record<LabName, LabMeta> = {
       { label: 'Finance Interview Prep', text: 'Tie the content to entry-level finance and fintech interview questions.' },
     ],
   },
+  business: {
+    key: 'business', name: 'Business Lab', shortName: 'Business', icon: 'BriefcaseIcon',
+    description: 'Business strategy and ecommerce growth through applied projects.', identity: 'var(--lab-business)',
+    sampleTopic: { name: 'E-commerce funnel', brief: 'Measure conversion and locate bottlenecks.', subtopic: 'Conversion rate' },
+    defaultPromptAddons: [{ label: 'Project first', text: 'Ground the lesson in the selected project and end with a measurable deliverable.' }, { label: 'Indian context', text: 'Use INR and realistic local ecommerce examples; label assumptions.' }],
+  },
   python: {
     key: 'python',
     name: 'Python Lab',
@@ -219,6 +226,7 @@ export function getSectionDefsForLab(lab: LabName): readonly SectionDef[] {
     case 'system_design': return SYSTEM_DESIGN_SECTION_DEFS;
     case 'communication': return COMMUNICATION_SECTION_DEFS;
     case 'finance': return FINANCE_SECTION_DEFS;
+    case 'business': return BUSINESS_SECTION_DEFS;
     case 'python': return PYTHON_SECTION_DEFS;
     case 'genai': return GENAI_SECTION_DEFS;
     case 'leadership': return COMMUNICATION_SECTION_DEFS;

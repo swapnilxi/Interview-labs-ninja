@@ -103,6 +103,7 @@ export default function LabGuideModal({
     { key: 'system_design', label: 'System Design', icon: 'ServerStackIcon' },
     { key: 'communication', label: 'Communication', icon: 'ChatBubbleOvalLeftEllipsisIcon' },
     { key: 'finance', label: 'Finance', icon: 'BanknotesIcon' },
+    { key: 'business', label: 'Business', icon: 'BriefcaseIcon' },
     { key: 'python', label: 'Python', icon: 'CommandLineIcon' },
     { key: 'genai', label: 'GenAI & AI', icon: 'SparklesIcon' },
     { key: 'labs_project', label: 'Labs Project', icon: 'FolderOpenIcon' },

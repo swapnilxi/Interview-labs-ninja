@@ -98,6 +98,10 @@ export const LAB_CATALOG: readonly LabCatalogEntry[] = [
     noun: 'lessons',
   },
   {
+    key: 'business', group: 'learning', path: '/business-lab', label: 'Business Lab', icon: 'BriefcaseIcon',
+    hint: 'Business strategy & e-commerce growth', description: 'Apply growth experiments, unit economics and analytics to real projects.', noun: 'lessons',
+  },
+  {
     key: 'python',
     group: 'learning',
     path: '/python-lab',

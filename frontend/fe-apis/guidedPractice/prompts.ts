@@ -22,6 +22,7 @@ export const GUIDED_LABS = [
   'system_design',
   'communication',
   'finance',
+  'business',
   'python',
   'genai',
 ] as const;
@@ -247,6 +248,43 @@ const PROFILES: Record<GuidedLab, LabProfile> = {
     starAction: `the approach step by step; the formula or method and what each symbol means; a worked calculation with small round numbers; Python 3 code in fenced ${FENCE}python blocks where code helps; why it works; alternatives and trade-offs where relevant.`,
     starResult:
       'the outcome with its units and rounding; how to sanity-check it; the main risk or limitation; edge cases.',
+  },
+  business: {
+    instructor: 'business coach',
+    kind: 'business skill',
+    thing: 'skill',
+    goal: 'making evidence-based business and e-commerce decisions',
+    steps:
+      'understand the concept, define and calculate the metric, compare options, design an experiment, then evaluate risks and decision rules',
+    finalTask:
+      'a realistic closing business case with a measurable growth objective and margin guardrail',
+    bossRelation:
+      'This is the final boss: a realistic closing scenario that uses the whole skill. Only here may the model answer show the complete response.',
+    mainThing: 'closing scenario',
+    exerciseData:
+      'Business questions are answered in words, not code. Write an exercise only when plain Python really fits (for example calculating conversion, contribution margin or CAC), standard library only, and say in the prompt how a value is laid out.',
+    subjectLabel: 'Lesson',
+    categoryLabel: 'Area',
+    summaryLabel: 'Lesson summary',
+    difficultyLabel: 'Lesson difficulty',
+    practice:
+      'practises by explaining, planning experiments, calculating metrics and evaluating business cases for most of the questions, not by writing code',
+    kinds:
+      'concept (explain an idea), implementation (design an experiment or metric), algorithm (calculate a business metric step by step), scenario (make a realistic growth decision).',
+    labNote:
+      'This is a business and ecommerce growth lab. Teach decision-making, unit economics and experimentation with explicitly hypothetical numbers, clear assumptions and simple explanations.',
+    exerciseNote:
+      'Set "exercise" to false for almost every question; use true only when a tiny plain-Python check of text or numbers genuinely fits.',
+    mentor: 'warm, practical business coach',
+    exerciseTask:
+      'ONE short practice task on this concept (not the closing scenario): a realistic business situation, decision goal, data and what to calculate or propose. Tell them they can paste their attempt here and you will review it.',
+    starWriter: 'a senior business coach',
+    starFor: 'adapted for business questions',
+    starKinds:
+      '- concept: use STAR as a structured explanation. Situation is where the skill matters, Task is what must be understood, Action is how it works step by step, Result is what it gives you.\n- implementation: show the actual wording (the email, message or script) and why each choice works.\n- algorithm: explain the steps of the framework in order, applied to a worked example.\n- scenario: use the traditional Situation, Task, Action and Result with a clearly hypothetical workplace example.',
+    starAction: `the approach step by step, with the actual words to use (phrases, a short script or a rewritten message in fenced ${FENCE}text blocks), why they work and what to avoid, and a more formal and a more casual alternative where relevant.`,
+    starResult:
+      'the outcome for the listener or reader; how to tell the message landed; the follow-up to expect.',
   },
   python: {
     instructor: 'Python instructor',

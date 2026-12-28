@@ -1335,6 +1335,7 @@ _LAB_DOMAINS = {
     "system-design": "System Design",
     "communication": "Business Communication & Leadership",
     "finance": "Finance & AI in Finance",
+    "business": "Business & E-commerce Growth",
     "python": "Python",
     "genai": "Generative AI and AI Systems",
 }
@@ -1344,6 +1345,7 @@ _LAB_DOMAINS = {
 _QUESTION_STYLES = {
     "communication": ("senior hiring manager", ["conceptual", "scenario", "behavioral", "role-play", "practical"]),
     "finance": ("senior finance interviewer", ["conceptual", "calculation", "practical", "ai application"]),
+    "business": ("business growth coach", ["conceptual", "calculation", "practical", "scenario"]),
     "genai": ("senior AI engineering interviewer", ["conceptual", "implementation", "system design", "evaluation", "debugging"]),
 }
 _DEFAULT_QUESTION_STYLE = ("senior technical interviewer", ["conceptual", "implementation", "system design", "debugging", "practical"])

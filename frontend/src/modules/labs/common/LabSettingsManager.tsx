@@ -224,6 +224,7 @@ export default function LabSettingsManager({
               'cv',
               'communication',
               'finance',
+              'business',
               'python',
               'genai',
             ] as LabName[]
