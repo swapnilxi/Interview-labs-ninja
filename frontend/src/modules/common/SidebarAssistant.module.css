@@ -233,7 +233,7 @@
   padding-bottom: 0.5rem;
 }
 
- .callOnly {
+.callOnly {
   height: min(43rem, 100%);
   min-height: 0;
   flex: 1 1 auto;
