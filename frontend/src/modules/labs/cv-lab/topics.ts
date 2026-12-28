@@ -1,4 +1,5 @@
 import type { CVTopic } from './types';
+import { AGRIVISION_TOPICS } from './agrivisionTopics';
 
 export const TOPICS: CVTopic[] = [
   {
@@ -457,5 +458,6 @@ export const TOPICS: CVTopic[] = [
       { id: "cv-proj-filter", name: "Build an AR Filter (Face Mesh + Overlay) [Medium]", brief: "MediaPipe keypoint tracking + image mapping." },
       { id: "cv-proj-scanner", name: "Build a Document Scanner App [Easy-Medium]", brief: "Contour perspective transformation + binarization." }
     ]
-  }
+  },
+  ...AGRIVISION_TOPICS
 ];

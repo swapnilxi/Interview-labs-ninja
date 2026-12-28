@@ -1,12 +1,15 @@
 from __future__ import annotations
 import json
 import sqlite3
+from pathlib import Path
 
 
 def seed_cv_topics(cursor: sqlite3.Cursor) -> None:
-    """Seed the 35 predefined CV topics into the database if empty."""
+    """Preserve legacy seeding; insert missing AgriVision topics on every startup."""
+    extra_topics = json.loads(Path(__file__).with_name("topics.json").read_text(encoding="utf-8"))
     cursor.execute("SELECT COUNT(*) FROM cv_topics WHERE is_custom = 0")
     if cursor.fetchone()[0] > 0:
+        _insert_topics(cursor, extra_topics)
         return
 
     seed_data = [
@@ -469,6 +472,10 @@ def seed_cv_topics(cursor: sqlite3.Cursor) -> None:
         }
     ]
 
+    _insert_topics(cursor, seed_data + extra_topics)
+
+
+def _insert_topics(cursor: sqlite3.Cursor, seed_data: list[dict]) -> None:
     for topic in seed_data:
         cursor.execute(
             """

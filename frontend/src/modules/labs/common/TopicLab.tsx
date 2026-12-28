@@ -54,7 +54,7 @@ import {
   LabSidebarHeader,
 } from '@/modules/labs/common/LabSidebarParts';
 import { DifficultyTag, difficultyDotClass } from '@/modules/labs/common/LabTags';
-import MarkdownLite from '@/modules/labs/common/MarkdownLite';
+import ResourceContent from '@/modules/labs/common/ResourceContent';
 import SectionPromptModal from '@/modules/labs/common/SectionPromptModal';
 import {
   LAB_CHIP,
@@ -1091,26 +1091,7 @@ export default function TopicLab<T extends TopicLabTopic>({
                 }
               />
 
-              {/* ── Video-based content (from the YouTube generator) ── */}
-              {currentSubtopic?.content && (
-                <div className="lab-card p-4">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <p className="lab-caption">Video-based Lab</p>
-                    {currentSubtopic.sourceUrl && (
-                      <a
-                        href={currentSubtopic.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="todo-focus flex items-center gap-1 rounded text-xs font-medium lab-ink hover:underline"
-                      >
-                        <Icon name="PlayCircleIcon" size={14} />
-                        Watch source video
-                      </a>
-                    )}
-                  </div>
-                  <MarkdownLite content={currentSubtopic.content} />
-                </div>
-              )}
+              <ResourceContent content={currentSubtopic?.content} sourceUrl={currentSubtopic?.sourceUrl} />
 
               <TopicStudyMaterial
                 key={JSON.stringify([lab, currentTopic.id, currentSubtopic?.id])}
