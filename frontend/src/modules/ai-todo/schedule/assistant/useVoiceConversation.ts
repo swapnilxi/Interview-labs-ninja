@@ -28,6 +28,8 @@ interface Options {
   player?: Speaker;
   /** 0–1 microphone level while listening (called often: keep it cheap). */
   onLevel?: (level: number) => void;
+  /** Prefer browser speech recognition over a server transcription round trip. */
+  preferBrowser?: boolean;
 }
 
 export function useVoiceConversation({
@@ -36,6 +38,7 @@ export function useVoiceConversation({
   provider,
   player = speaker,
   onLevel,
+  preferBrowser = false,
 }: Options) {
   const [phase, setPhase] = useState<VoicePhase>('off');
   const [caption, setCaption] = useState('');
@@ -69,6 +72,7 @@ export function useVoiceConversation({
     try {
       const l = listenOnce({
         provider,
+        preferBrowser,
         onTranscribing: () => {
           if (current()) go('transcribing');
         },
