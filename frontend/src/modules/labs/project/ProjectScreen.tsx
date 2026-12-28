@@ -7,6 +7,7 @@ import BackButton from '@/components/ui/BackButton';
 import { type LabProject } from '@/lib/services/labProjectsService';
 import ProjectContextEditor from '@/modules/labs/project/ProjectContextEditor';
 import ProjectSections from '@/modules/labs/project/ProjectSections';
+import { AGRIVISION_TOPICS } from '@/modules/labs/cv-lab/agrivisionTopics';
 import {
   deleteWithConfirm,
   setArchived,
@@ -123,6 +124,21 @@ export default function ProjectScreen({
           </button>
         </div>
       </header>
+
+      {project.context.includes('CV Lab curriculum: AgriVision AI') && (
+        <section className="lab-edge mb-5 rounded-2xl border bg-card p-4" aria-label="AgriVision CV Lab curriculum">
+          <h3 className="text-sm font-semibold text-foreground">AgriVision curriculum</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Use this project in labs to generate project-specific implementation lessons and save them here.</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {AGRIVISION_TOPICS.map((topic) => (
+              <Link key={topic.id} href={`/cv-lab?topic=${encodeURIComponent(topic.id)}`}
+                className="todo-focus rounded-lg border px-3 py-2 text-sm font-medium hover:underline">
+                {topic.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div
         role="tablist"

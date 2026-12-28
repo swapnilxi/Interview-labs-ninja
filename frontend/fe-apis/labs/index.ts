@@ -14,8 +14,8 @@
  * Python's json.dumps formatting so both backends can share one SQLite file. A change to those Python files must be
  * mirrored here (CLAUDE.md, "Dual deployment modes").
  *
- * Seed data: the DSA/CV/System Design topics are not ported (FastAPI's init_db seeds them; the git-tracked database
- * already holds them). The Communication, Finance, Python and GenAI labs seed from the same backend/modules/<lab>_lab/topics.json
+ * Seed data: the legacy DSA/CV/System Design topics are not ported (FastAPI's init_db seeds them; the git-tracked database
+ * already holds them). The new CV topics and Communication, Finance, Python and GenAI labs seed from the same backend/modules/<lab>_lab/topics.json
  * files FastAPI reads (seedTopicLabs below, once per process, INSERT OR IGNORE like topic_lab.seed_topics), so they work
  * even on a database FastAPI never started on. Each route's next.config.mjs outputFileTracingIncludes ships its file.
  */
@@ -45,7 +45,7 @@ interface LabConfig {
 
 export const LABS: Record<LabKey, LabConfig> = {
   dsa: { table: 'dsa_topics', sectionLab: 'dsa', shape: 'prerequisites', order: 'id', lenientJson: false },
-  cv: { table: 'cv_topics', sectionLab: 'cv', shape: 'prerequisites', order: 'rowid', lenientJson: true },
+  cv: { table: 'cv_topics', sectionLab: 'cv', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'cv_lab' },
   'system-design': { table: 'system_design_topics', sectionLab: 'system_design', shape: 'system-design', order: 'rowid', lenientJson: true },
   communication: { table: 'communication_topics', sectionLab: 'communication', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'communication_lab' },
   finance: { table: 'finance_topics', sectionLab: 'finance', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'finance_lab' },

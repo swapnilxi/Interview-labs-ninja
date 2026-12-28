@@ -12,7 +12,7 @@ import { LAB_REVEAL, LabInlineAdd, LabRecentList, LabSidebarHeader } from '@/mod
 import OnDemandSection from '@/modules/labs/common/OnDemandSection';
 import QuizCarousel from '@/modules/labs/common/QuizCarousel';
 import GenerateQuestionsPanel, { GeneratedSubtopic } from '@/modules/labs/common/GenerateQuestionsPanel';
-import MarkdownLite from '@/modules/labs/common/MarkdownLite';
+import ResourceContent from '@/modules/labs/common/ResourceContent';
 import { useLabSections, type SectionState } from '@/modules/labs/common/useLabSections';
 import { useLabQuiz } from '@/modules/labs/common/useLabQuiz';
 import { useWeekPlan } from './useWeekPlan';
@@ -1227,26 +1227,7 @@ function TopicDetail({
         }
       />
 
-      {/* ── Video-based lab content (from YouTube generator) ── */}
-      {mode === 'guided' && subtopic?.content && (
-        <div className="lab-card p-4 sm:p-[1.25rem]">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="dsa-caption text-muted-foreground">Video-based lab</p>
-            {subtopic.sourceUrl && (
-              <a
-                href={subtopic.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="todo-focus flex items-center gap-1 rounded text-xs font-medium lab-ink hover:underline"
-              >
-                <Icon name="PlayCircleIcon" size={14} />
-                Watch source video
-              </a>
-            )}
-          </div>
-          <MarkdownLite content={subtopic.content} />
-        </div>
-      )}
+      {mode === 'guided' && <ResourceContent content={subtopic?.content} sourceUrl={subtopic?.sourceUrl} />}
 
       {mode !== 'guided' ? (
         <ProblemPractice
