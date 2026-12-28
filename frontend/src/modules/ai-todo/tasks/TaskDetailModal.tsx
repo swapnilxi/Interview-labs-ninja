@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import FlatIcon from '@/components/ui/FlatIcon';
+import TaskContextButton from '../shared/TaskContextButton';
 import Modal from '@/components/ui/Modal';
 import { toast } from '@/lib/ui/toast';
 import { SaveIndicator, useSaveStatus } from '../shared/useSaveStatus';
@@ -267,6 +268,7 @@ export default function TaskDetailModal({
 
         <div className="ml-3 flex shrink-0 items-center gap-2">
           <SaveIndicator state={saveStatus.state} canRetry={saveStatus.canRetry} onRetry={saveStatus.retry} />
+          {taskId !== null && <TaskContextButton taskId={taskId} />}
           <button
             type="button"
             onClick={handleClose}

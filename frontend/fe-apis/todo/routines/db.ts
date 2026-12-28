@@ -11,12 +11,12 @@ import { withTodoDb, type Row } from '../_shared';
 export const DAILIES_NAME = 'Dailies';
 
 const GROUP_COLUMNS =
-  'id, user_id, name, kind, days, active_on, order_index, created_at, updated_at';
+  'id, user_id, name, kind, days, active_on, description, order_index, created_at, updated_at';
 const ITEM_COLUMNS =
   'id, user_id, group_id, title, priority, notes, done_on, order_index, created_at, updated_at';
 
 // Columns the update functions may write (the PATCH fields; order_index only on a move between groups).
-const GROUP_UPDATABLE = new Set(['name', 'days', 'active_on']);
+const GROUP_UPDATABLE = new Set(['name', 'days', 'active_on', 'description']);
 const ITEM_UPDATABLE = new Set(['title', 'priority', 'notes', 'done_on', 'group_id']);
 
 /** Port of `days_from_text`: '1,2,3,4,5' -> [1, 2, 3, 4, 5]; NULL/empty/garbage -> null. */
@@ -42,6 +42,7 @@ function groupDict(row: Row): Row {
     id: row.id,
     name: row.name,
     kind: row.kind,
+    description: row.description ?? null,
     days: daysFromText(row.days),
     active_on: row.active_on ?? null,
     order_index: row.order_index,
@@ -128,15 +129,16 @@ export function countGroups(userId: number): number {
 export function createGroup(
   userId: number,
   name: string,
-  opts: { days?: number[] | null } = {}
+  opts: { days?: number[] | null; description?: string | null } = {}
 ): Row {
   return withTodoDb((db) => {
     const { lastInsertRowid } = db.run(
-      "INSERT INTO routine_groups (user_id, name, kind, days, order_index) VALUES (?, ?, 'custom', ?, " +
+      "INSERT INTO routine_groups (user_id, name, kind, days, description, order_index) VALUES (?, ?, 'custom', ?, ?, " +
         '(SELECT COALESCE(MAX(order_index), 0) + 1 FROM routine_groups WHERE user_id = ?))',
       userId,
       name,
       daysToText(opts.days ?? null),
+      opts.description ?? null,
       userId
     );
     const group = groupDict(

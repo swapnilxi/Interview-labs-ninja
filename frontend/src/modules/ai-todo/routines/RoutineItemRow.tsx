@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import TaskContextButton from '../shared/TaskContextButton';
 import Icon from '@/components/ui/AppIcon';
 import Popover from '@/components/ui/Popover';
 import type { TaskPriority } from '@/lib/services/todoService';
@@ -14,6 +15,7 @@ interface RoutineItemRowProps {
   onToggle: (done: boolean) => void;
   /** Left out on Today, where a row only ticks; the Routines tab passes the rest. */
   groups?: RoutineGroup[];
+  onNotes?: (notes: string | null) => Promise<boolean>;
   onRename?: (title: string) => void;
   onPriority?: (priority: TaskPriority) => void;
   onMoveToGroup?: (group: RoutineGroup) => void;
@@ -31,6 +33,7 @@ export default function RoutineItemRow({
   onToggle,
   groups,
   onRename,
+  onNotes,
   onPriority,
   onMoveToGroup,
   onMoveOut,
@@ -39,10 +42,13 @@ export default function RoutineItemRow({
 }: RoutineItemRowProps) {
   const prio = PRIORITY_META[item.priority] ?? PRIORITY_META.p3;
   const [menu, setMenu] = useState<'closed' | 'main' | 'priority' | 'move'>('closed');
+  const [noteEditing, setNoteEditing] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(item.notes ?? '');
+  const [noteSaving, setNoteSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.title);
   const menuRef = useRef<HTMLButtonElement>(null);
-  const hasMenu = !!(onRename || onPriority || onMoveToGroup || onMoveOut || onDelete);
+  const hasMenu = !!(onNotes || onRename || onPriority || onMoveToGroup || onMoveOut || onDelete);
   const close = () => setMenu('closed');
 
   const commit = () => {
@@ -103,6 +109,19 @@ export default function RoutineItemRow({
         ) : (
           <p className="agenda-task-title">{item.title}</p>
         )}
+        {!noteEditing && item.notes && <p className="whitespace-pre-wrap text-xs text-muted-foreground">{item.notes}</p>}
+        {noteEditing && <div className="mt-2 space-y-2">
+          <textarea aria-label="Routine item description" className="todo-input px-3 py-2 text-sm" rows={3} maxLength={2000}
+            value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} />
+          <div className="flex gap-2">
+            <button type="button" disabled={noteSaving} className="todo-btn todo-btn-primary" onClick={async () => {
+              setNoteSaving(true);
+              try { if (await onNotes?.(noteDraft.trim() || null)) setNoteEditing(false); }
+              finally { setNoteSaving(false); }
+            }}>{noteSaving ? 'Saving…' : 'Save'}</button>
+            <button type="button" disabled={noteSaving} className="todo-btn todo-btn-quiet" onClick={() => setNoteEditing(false)}>Cancel</button>
+          </div>
+        </div>}
         {(hint || item.priority !== 'p3') && !editing && (
           <div className="agenda-meta">
             {hint && <span className="agenda-parent">{hint}</span>}
@@ -116,6 +135,7 @@ export default function RoutineItemRow({
         )}
       </div>
 
+      {hasMenu && <TaskContextButton context={{ type: 'routine_item', item, group: groups?.filter(g => g.id === item.group_id).map(({ items, ...group }) => group)[0], done_today: done }} />}
       {hasMenu && (
         <>
           <button
@@ -168,6 +188,8 @@ export default function RoutineItemRow({
                     onClick={() => (close(), setDraft(item.title), setEditing(true))}
                   />
                 )}
+                {onNotes && <MenuItem icon="PencilSquareIcon" label="Edit description"
+                    onClick={() => (close(), setNoteDraft(item.notes ?? ''), setNoteEditing(true))} />}
                 {onPriority && (
                   <MenuItem
                     icon="FlagIcon"

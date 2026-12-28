@@ -37,6 +37,7 @@ const nextConfig = {
     // fe-apis/lms/classFolders.ts.
     '/api/lms/**': ['./src/modules/ai-lms/classes/**/*', '../backend/modules/ai_lms/templates/**/*'],
     // To-Do suite (fe-apis/todo): seeds /tmp/lab_ninja.sqlite3 on a cold start like the routes above.
+    '/api/labs-context/[...path]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/todo/[...path]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/pareto/[...path]': ['../backend/data/lab_ninja.sqlite3'],
     // Every other route that opens the database (fe-apis): without its own entry a Vercel function ships without the
@@ -156,6 +157,9 @@ const nextConfig = {
   },
   async rewrites() {
     return [
+      { source: '/.well-known/oauth-protected-resource/api/labs-context/mcp', destination: '/api/labs-context/resource-metadata' },
+      { source: '/.well-known/oauth-protected-resource', destination: '/api/labs-context/resource-metadata' },
+      { source: '/.well-known/oauth-authorization-server', destination: '/api/labs-context/server-metadata' },
       { source: '/leadership-data', destination: '/api/leadership-data' },
       { source: '/health', destination: '/api/health' },
       { source: '/auth/:path*', destination: '/api/auth/:path*' },

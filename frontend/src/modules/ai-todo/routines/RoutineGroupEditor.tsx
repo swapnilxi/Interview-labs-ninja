@@ -7,6 +7,7 @@ import { DAY_LETTERS, DAY_NAMES, WEEKDAYS, WEEKEND } from './routineDays';
 export interface GroupDraft {
   name: string;
   days: number[];
+  description?: string;
 }
 
 interface RoutineGroupEditorProps {
@@ -43,6 +44,7 @@ export default function RoutineGroupEditor({
   onCancel,
 }: RoutineGroupEditorProps) {
   const [name, setName] = useState(initial.name);
+  const [description, setDescription] = useState(initial.description ?? '');
   const [days, setDays] = useState<number[]>(initial.days);
 
   const toggle = (day: number) =>
@@ -59,7 +61,7 @@ export default function RoutineGroupEditor({
       onSubmit={(e) => {
         e.preventDefault();
         if (!name.trim() || saving) return;
-        onSave({ name: name.trim(), days });
+        onSave({ name: name.trim(), days, description: description.trim() });
       }}
     >
       <div className="flex items-start justify-between gap-3">
@@ -88,6 +90,12 @@ export default function RoutineGroupEditor({
         className="todo-input h-11 px-3 text-[15px]"
         enterKeyHint="done"
       />
+
+      <label htmlFor="rt-group-description" className="rt-label">Description for AI</label>
+      <textarea id="rt-group-description" value={description} onChange={(e) => setDescription(e.target.value)}
+        rows={3} maxLength={2000} className="todo-input px-3 py-2 text-sm"
+        placeholder="Purpose, timing, constraints and what a successful routine looks like" />
+      <p className="text-xs text-muted-foreground">Used by your Scheduler and connected AI assistants when you allow workspace access.</p>
 
       {isDailies ? (
         <p className="mt-3 text-[13px] text-muted-foreground">

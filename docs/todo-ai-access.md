@@ -1,0 +1,18 @@
+# To-do AI access (ChatGPT web/app and compatible MCP clients)
+
+The hosted Next.js deployment exposes an OAuth-authorized Streamable HTTP MCP server:
+
+- Production URL: `https://labs-ninja.vercel.app/api/labs-context/mcp`
+- Configure a different origin with `LABNINJA_MCP_ORIGIN` (HTTPS, no trailing path).
+- Requires the existing strong `LABNINJA_JWT_SECRET` (at least 32 characters, not the development default); preserve the existing secret so active app sessions are not inadvertently invalidated. The durable Vercel workspace snapshot must be configured and reachable.
+- OAuth uses Dynamic Client Registration, authorization code + S256 PKCE, issuer/resource binding, approved-account checks and opaque hashed access/refresh tokens. Access tokens expire in one hour; refresh tokens rotate and expire after 90 days of inactivity. Connections revoke from To-do > AI access. No unauthenticated to-do data is exposed.
+- ChatGPT's documented stable and callback-specific HTTPS redirects are allowed; to support a different trusted MCP client's OAuth redirect, set `LABNINJA_MCP_REDIRECTS` to a comma-separated list of exact HTTPS callback URLs. Do not use arbitrary redirect origins.
+- This is a private custom MCP integration; no public plugin submission or OpenAI API key is needed. ChatGPT availability depends on account and workspace controls. See https://developers.openai.com/plugins/build/auth and https://developers.openai.com/api/docs/guides/custom-mcp-server. In ChatGPT web, open Plugins > Add custom MCP server, paste the URL, choose OAuth, then connect, sign in to Labs Ninja and approve. Phone availability depends on the ChatGPT client.
+- Read tools: `get_workspace_overview` (requires a timezone), `list_workspace_records` (section plus cursor pagination), and `get_task_context` (task ID). All queries are account scoped. Attachments and credentials are never exposed. The summary is bounded (300 routine items; use pagination for the complete list). This integration does not automatically inject context into every conversation; the assistant must use the connected tools.
+- Only the Next.js hosted integration exposes remote OAuth/MCP; routine CRUD and internal assistant context are mirrored in FastAPI. The local FastAPI development mode can still use Share task context without OAuth.
+- To review an existing scheduled AI job, edit it in Scheduler and set Reads > Whole workspace. New AI jobs default to Whole workspace where appropriate. Existing explicit Open tasks or Nothing selections remain unchanged. The workspace snapshot includes both Dailies and custom routines, descriptions, weekdays, activation, completion (Dailies reset at 8 a.m. local; custom routines at midnight), task details, projects, goals and schedule summary. No schedule runs are created by this change.
+- Share task context is a clipboard export, not an external send. Smart task details include descendants, parent context, task fields and notes (first 40 task-note collections; larger exports are marked); attachment contents are not included. Quick Daily and routine items have their own export.
+
+## Verification
+
+Run `cd frontend && node --experimental-strip-types --test scripts/todo-connector.test.mjs` (Node 22.15+). This uses an in-memory SQLite fixture, not any deployed data. Before enabling in production, run the full type-check/build and verify on a preview with a disposable account; test ChatGPT OAuth discovery, sign in and consent, two account isolation, revocation, mobile navigation, routine edits and an existing scheduled workspace job. Never use production credentials or real personal tasks for automated tests.
