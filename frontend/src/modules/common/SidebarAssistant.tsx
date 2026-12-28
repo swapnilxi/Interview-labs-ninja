@@ -67,7 +67,6 @@ export default function SidebarAssistant({
   const [speaker] = useState(() => new Speaker());
   const assistant = useAssistant('sidebar', open);
   const { timeline, busy, send } = assistant;
-  const portrait = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const convo = useVoiceConversation({
@@ -77,7 +76,6 @@ export default function SidebarAssistant({
     provider: undefined,
     preferBrowser: true,
     player: speaker,
-    onLevel: (level) => portrait.current?.style.setProperty('--mic-level', level.toFixed(3)),
   });
   const endVoice = convo.close;
 
@@ -272,7 +270,7 @@ export default function SidebarAssistant({
 
       {inCall && (
         <section className={styles.call} aria-label="Hammy call" data-phase={phase}>
-          <div ref={portrait} className={styles.portrait} aria-hidden="true">
+          <div className={styles.portrait} aria-hidden="true">
             <HammyAvatar size={112} />
           </div>
           <p className={styles.status} role="status">
