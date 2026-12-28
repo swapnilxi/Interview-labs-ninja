@@ -60,6 +60,7 @@ from modules.cv_lab.router import router as cv_router
 from modules.system_design_lab.router import router as sd_router
 from modules.communication_lab.router import router as communication_router
 from modules.finance_lab.router import router as finance_router
+from modules.business_lab.router import router as business_router
 from modules.python_lab.router import router as python_router
 from modules.genai_lab.router import router as genai_router
 
@@ -205,6 +206,7 @@ app.include_router(cv_router)
 app.include_router(sd_router)
 app.include_router(communication_router)
 app.include_router(finance_router)
+app.include_router(business_router)
 app.include_router(python_router)
 app.include_router(genai_router)
 app.include_router(linkedin_templates_router)

@@ -14,6 +14,7 @@ const DOMAINS: Record<string, string> = {
   system_design: 'System Design interview',
   communication: 'Business Communication & Leadership',
   finance: 'Finance & AI-in-Finance',
+  business: 'Business & E-commerce Growth',
   python: 'Python programming',
   genai: 'Generative AI & AI engineering',
 };
@@ -50,6 +51,11 @@ const PROFILES: Record<string, QuizProfile> = {
       'Mix the kinds: scenario judgement ("which reply works best here?"), spot-the-mistake, business English ' +
       'word choice and grammar, framework recognition, and short what-happens-next questions.',
     closing: 'Test judgement that matters in real conversations at work, not trivia.',
+  },
+  business: {
+    category: 'Area', related: 'Related lessons',
+    focus: 'Write {count} applied business questions on this topic: funnel metrics, customer choices, unit economics, experiment design and trade-offs. Use small hypothetical numbers and clear assumptions.',
+    closing: 'Test decisions, not trivia.',
   },
   finance: {
     category: 'Area',

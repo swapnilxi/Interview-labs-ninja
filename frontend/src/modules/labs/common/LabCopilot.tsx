@@ -15,7 +15,7 @@ interface Message {
 interface LabCopilotProps {
   context: string;
   journeyContext?: { pattern: string; stage: string; evidence?: string };
-  labType?: 'dsa' | 'cv' | 'system-design' | 'communication' | 'finance' | 'python' | 'genai';
+  labType?: 'dsa' | 'cv' | 'system-design' | 'communication' | 'finance' | 'business' | 'python' | 'genai';
   onCollapse?: () => void;
   /** Accessible name and tooltip of the collapse button: "Collapse" in the side column, "Close" when the copilot is a phone sheet. */
   collapseLabel?: string;
@@ -27,6 +27,7 @@ const LAB_KEY: Record<NonNullable<LabCopilotProps['labType']>, LabName> = {
   'system-design': 'system_design',
   communication: 'communication',
   finance: 'finance',
+  business: 'business',
   python: 'python',
   genai: 'genai',
 };

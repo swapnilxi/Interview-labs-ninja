@@ -108,6 +108,7 @@
     /* Communication / Finance / Python / GenAI: identity hues too (hero glow + icon tile only), never on controls. */
     --lab-communication: #b03a7a;
     --lab-finance: #2563a8;
+    --lab-business: #0f766e;
     --lab-python: #6d4fc2;
     --lab-genai: #c4472a;
     /* Companion hues of a lab's identity, for the hero (wash, icon tile, stat colours, progress fill, rim): the identity is the first,
@@ -231,6 +232,7 @@
     --lab-system: #f6b654;
     --lab-communication: #f08cc0;
     --lab-finance: #86b7f5;
+    --lab-business: #66d0bd;
     --lab-python: #b9a2f2;
     --lab-genai: #f28b6b;
     --card-bar-idle: 0.45;
@@ -649,6 +651,11 @@
 
   .lab-shell[data-lab='finance'] {
     --lab-identity: var(--lab-finance);
+    --lab-identity-2: var(--lab-cv);
+    --lab-identity-3: var(--lab-python);
+  }
+  .lab-shell[data-lab='business'] {
+    --lab-identity: var(--lab-business);
     --lab-identity-2: var(--lab-cv);
     --lab-identity-3: var(--lab-python);
   }

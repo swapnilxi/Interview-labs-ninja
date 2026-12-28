@@ -28,7 +28,7 @@ import { compileRoutes, dispatch, type TodoRoute } from '../todo/router';
 import { HttpError, withTodoDb, type Row, type TodoDb } from '../todo/_shared';
 import { pyJsonDumps } from '../todo/py';
 
-export type LabKey = 'dsa' | 'cv' | 'system-design' | 'communication' | 'finance' | 'python' | 'genai';
+export type LabKey = 'dsa' | 'cv' | 'system-design' | 'communication' | 'finance' | 'business' | 'python' | 'genai';
 
 interface LabConfig {
   table: string;
@@ -49,6 +49,7 @@ export const LABS: Record<LabKey, LabConfig> = {
   'system-design': { table: 'system_design_topics', sectionLab: 'system_design', shape: 'system-design', order: 'rowid', lenientJson: true },
   communication: { table: 'communication_topics', sectionLab: 'communication', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'communication_lab' },
   finance: { table: 'finance_topics', sectionLab: 'finance', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'finance_lab' },
+  business: { table: 'business_topics', sectionLab: 'business', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'business_lab' },
   python: { table: 'python_topics', sectionLab: 'python', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'python_lab' },
   genai: { table: 'genai_topics', sectionLab: 'genai', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'genai_lab' },
 };
@@ -78,8 +79,8 @@ export function ensureLabSchema(db: TodoDb) {
   // A failed snapshot commit can roll back schema work on the same worker.
   if (schemaReady && db.all<{ name: string }>('PRAGMA table_info(dsa_topics)')
     .some((column) => column.name === 'owner_id') &&
-    db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dsa_topic_overrides'")) return;
-  for (const table of ['dsa_topics', 'cv_topics', 'communication_topics', 'finance_topics', 'python_topics', 'genai_topics']) {
+    db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dsa_topic_overrides'") && db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'business_topic_overrides'")) return;
+  for (const table of ['dsa_topics', 'cv_topics', 'communication_topics', 'finance_topics', 'business_topics', 'python_topics', 'genai_topics']) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS ${table} (
         id TEXT PRIMARY KEY,
@@ -456,6 +457,7 @@ const COMPILED: Record<LabKey, ReturnType<typeof compileRoutes>> = {
   'system-design': compileRoutes(routesFor('system-design')),
   communication: compileRoutes(routesFor('communication')),
   finance: compileRoutes(routesFor('finance')),
+  business: compileRoutes(routesFor('business')),
   python: compileRoutes(routesFor('python')),
   genai: compileRoutes(routesFor('genai')),
 };
@@ -475,6 +477,7 @@ const writers: Record<LabKey, (req: Request, segments: string[]) => Promise<Resp
   'system-design': withNeonSync(dispatchLab('system-design')),
   communication: withNeonSync(dispatchLab('communication')),
   finance: withNeonSync(dispatchLab('finance')),
+  business: withNeonSync(dispatchLab('business')),
   python: withNeonSync(dispatchLab('python')),
   genai: withNeonSync(dispatchLab('genai')),
 };

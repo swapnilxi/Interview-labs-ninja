@@ -36,7 +36,7 @@ import {
   type PromptProject,
 } from '../labProjects/knowledge';
 
-const LAB_NAMES = ['dsa', 'cv', 'system_design', 'communication', 'finance', 'python', 'genai', 'leadership'] as const;
+const LAB_NAMES = ['dsa', 'cv', 'system_design', 'communication', 'finance', 'business', 'python', 'genai', 'leadership'] as const;
 const SECTION_MODES = ['generate', 'update', 'regenerate'] as const;
 
 const DOMAINS: Record<string, string> = {
@@ -45,6 +45,7 @@ const DOMAINS: Record<string, string> = {
   system_design: 'System Design',
   communication: 'Business Communication',
   finance: 'Finance',
+  business: 'Business Strategy & E-commerce Growth',
   python: 'Python',
   genai: 'Generative AI and AI engineering',
   leadership: 'Engineering Leadership & Management',
@@ -56,6 +57,7 @@ const DEFAULT_AUDIENCE = 'someone preparing for technical interviews';
 const AUDIENCE: Record<string, string> = {
   communication: 'a professional improving their business English, communication and leadership skills',
   finance: 'a beginner learning finance step by step, from the basics up to using AI in finance',
+  business: 'a founder learning business strategy, ecommerce growth and practical analytics',
   python: 'a learner going from Python basics to writing professional Python for software, data and AI work',
   genai: 'a learner going from AI and machine learning fundamentals to building, evaluating and shipping generative AI applications',
   leadership: 'an engineer transitioning into engineering management and technical leadership',
@@ -64,6 +66,7 @@ const DEFAULT_COPILOT_GOAL = 'helping someone prepare for technical interviews';
 const COPILOT_GOAL: Record<string, string> = {
   communication: 'helping a professional improve their business English, communication and leadership',
   finance: 'helping a beginner learn finance and how AI is used in it',
+  business: 'helping a learner apply business strategy and ecommerce growth to a real project',
   python: 'helping someone learn Python, from the basics to professional, data and AI work',
   genai: 'helping someone learn AI and generative AI, from the fundamentals to building and shipping LLM applications',
   leadership: 'helping an aspiring engineering manager apply leadership frameworks, coaching, and team strategy',

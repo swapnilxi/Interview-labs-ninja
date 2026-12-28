@@ -51,6 +51,7 @@ const LAB_TINTS: Record<string, Tint> = {
   '/communication-lab': 'green',
   '/leadership-lab': 'teal',
   '/finance-lab': 'orange',
+  '/business-lab': 'teal',
   '/python-lab': 'purple',
   '/genai-lab': 'red',
   '/labs-project': 'cyan',

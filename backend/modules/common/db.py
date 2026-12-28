@@ -235,6 +235,7 @@ def init_db() -> None:
         from modules.cv_lab.schema import register as cv_register
         from modules.communication_lab.schema import register as communication_register
         from modules.finance_lab.schema import register as finance_register
+        from modules.business_lab.schema import register as business_register
         from modules.python_lab.schema import register as python_register
         from modules.genai_lab.schema import register as genai_register
         from modules.dsa_lab.schema import register as dsa_register
@@ -251,6 +252,7 @@ def init_db() -> None:
         cv_register(cursor)
         communication_register(cursor)
         finance_register(cursor)
+        business_register(cursor)
         python_register(cursor)
         genai_register(cursor)
         dsa_register(cursor)
@@ -283,6 +285,7 @@ def init_db() -> None:
             ("dsa", "dsa_topics"),
             ("communication", "communication_topics"),
             ("finance", "finance_topics"),
+            ("business", "business_topics"),
             ("python", "python_topics"),
             ("genai", "genai_topics"),
         ]:

@@ -3,6 +3,7 @@ import type { TopicLabConfig, TopicLabName } from '@/modules/labs/common/topicLa
 import { COMMUNICATION_LAB } from '@/modules/labs/communication-lab/labConfig';
 import { CV_LAB } from '@/modules/labs/cv-lab/labConfig';
 import { FINANCE_LAB } from '@/modules/labs/finance-lab/labConfig';
+import { BUSINESS_LAB } from '@/modules/labs/business-lab/labConfig';
 import { GENAI_LAB } from '@/modules/labs/genai-lab/labConfig';
 import { PYTHON_LAB } from '@/modules/labs/python-lab/labConfig';
 import { SYSTEM_DESIGN_LAB } from '@/modules/labs/system-design-lab/labConfig';
@@ -28,6 +29,7 @@ export const LAB_MODULE_CONFIGS: readonly AnyTopicLabConfig[] = [
   SYSTEM_DESIGN_LAB,
   COMMUNICATION_LAB,
   FINANCE_LAB,
+  BUSINESS_LAB,
   PYTHON_LAB,
   GENAI_LAB,
 ];
@@ -41,6 +43,7 @@ const LAB_ACCENT: Record<TopicLabName, string> = {
   system_design: '#b45f0e',
   communication: '#b03a7a',
   finance: '#2563a8',
+  business: '#0f766e',
   python: '#6d4fc2',
   genai: '#c4472a',
 };

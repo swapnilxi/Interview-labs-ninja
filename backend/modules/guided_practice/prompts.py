@@ -19,7 +19,7 @@ from typing import Dict, List, Literal, Optional, Tuple, get_args
 
 FENCE = "```"
 
-GuidedLab = Literal["dsa", "cv", "system_design", "communication", "finance", "python", "genai"]
+GuidedLab = Literal["dsa", "cv", "system_design", "communication", "finance", "business", "python", "genai"]
 GUIDED_LABS: Tuple[str, ...] = get_args(GuidedLab)
 
 
@@ -183,6 +183,32 @@ PROFILES: Dict[str, LabProfile] = {
         star_kinds="- concept: use STAR as a structured explanation. Situation is where the concept matters, Task is what must be understood, Action is how it works step by step, Result is what it gives you.\n- implementation: focus on the calculation and its code.\n- algorithm: explain the reasoning and a step-by-step worked calculation.\n- scenario: use the traditional Situation, Task, Action and Result with a clearly hypothetical case and made-up numbers.",
         star_action=f"the approach step by step; the formula or method and what each symbol means; a worked calculation with small round numbers; Python 3 code in fenced {FENCE}python blocks where code helps; why it works; alternatives and trade-offs where relevant.",
         star_result="the outcome with its units and rounding; how to sanity-check it; the main risk or limitation; edge cases.",
+    ),
+    "business": LabProfile(
+        instructor="business coach",
+        kind="business skill",
+        thing="skill",
+        goal="making evidence-based business and e-commerce decisions",
+        steps="understand the concept, define and calculate the metric, compare options, design an experiment, then evaluate risks and decision rules",
+        final_task="a realistic closing business case with a measurable growth objective and margin guardrail",
+        boss_relation="This is the final boss: a realistic closing scenario that uses the whole skill. Only here may the model answer show the complete response.",
+        main_thing="closing scenario",
+        exercise_data="Business questions are answered in words, not code. Write an exercise only when plain Python really fits (for example calculating conversion, contribution margin or CAC), standard library only, and say in the prompt how a value is laid out.",
+        subject_label="Lesson",
+        category_label="Area",
+        summary_label="Lesson summary",
+        difficulty_label="Lesson difficulty",
+        practice="practises by explaining, planning experiments, calculating metrics and evaluating business cases for most of the questions, not by writing code",
+        kinds="concept (explain an idea), implementation (design an experiment or metric), algorithm (calculate a business metric step by step), scenario (make a realistic growth decision).",
+        lab_note="This is a business and ecommerce growth lab. Teach decision-making, unit economics and experimentation with explicitly hypothetical numbers, clear assumptions and simple explanations.",
+        exercise_note="Set \"exercise\" to false for almost every question; use true only when a tiny plain-Python check of text or numbers genuinely fits.",
+        mentor="warm, practical business coach",
+        exercise_task="ONE short practice task on this concept (not the closing scenario): a realistic business situation, decision goal, data and what to calculate or propose. Tell them they can paste their attempt here and you will review it.",
+        star_writer="a senior business coach",
+        star_for="adapted for business questions",
+        star_kinds="- concept: use STAR as a structured explanation. Situation is where the skill matters, Task is what must be understood, Action is how it works step by step, Result is what it gives you.\n- implementation: show the actual wording (the email, message or script) and why each choice works.\n- algorithm: explain the steps of the framework in order, applied to a worked example.\n- scenario: use the traditional Situation, Task, Action and Result with a clearly hypothetical workplace example.",
+        star_action=f"the approach step by step, with the actual words to use (phrases, a short script or a rewritten message in fenced {FENCE}text blocks), why they work and what to avoid, and a more formal and a more casual alternative where relevant.",
+        star_result="the outcome for the listener or reader; how to tell the message landed; the follow-up to expect.",
     ),
     "python": LabProfile(
         instructor="Python instructor",

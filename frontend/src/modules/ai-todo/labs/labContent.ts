@@ -36,6 +36,7 @@ const API_PREFIX: Record<LabName, string> = {
   system_design: '/system-design',
   communication: '/communication',
   finance: '/finance',
+  business: '/business',
   python: '/python',
   genai: '/genai',
   leadership: '/leadership-lab',

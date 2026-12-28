@@ -11,7 +11,7 @@ import type { QuestionKind } from './types';
  */
 
 export type GuidedLab =
-  'dsa' | 'cv' | 'system_design' | 'communication' | 'finance' | 'python' | 'genai';
+  'dsa' | 'cv' | 'system_design' | 'communication' | 'finance' | 'business' | 'python' | 'genai';
 
 export const GUIDED_LABS: readonly GuidedLab[] = [
   'dsa',
@@ -19,6 +19,7 @@ export const GUIDED_LABS: readonly GuidedLab[] = [
   'system_design',
   'communication',
   'finance',
+  'business',
   'python',
   'genai',
 ];
@@ -183,6 +184,33 @@ export const LAB_CONFIGS: Record<GuidedLab, GuidedLabConfig> = {
     kindNotes: {
       implementation: 'a calculation walkthrough',
       algorithm: 'a worked calculation',
+    },
+  },
+  business: {
+    lab: 'business',
+    labName: 'Business Lab',
+    labPath: '/business-lab',
+    pagePath: '/business-lab/guided-practice',
+    topicsApi: '/business/topics',
+    noun: 'lesson',
+    intro:
+      'Five phases take you from why the skill matters to using it in a realistic e-commerce decision, then a final boss: a closing scenario that uses the whole skill. Every question has a lesson, practice you answer in your own words, hints and an AI coach.',
+    boss: (name) => ({
+      title: `Put ${name} to work in a realistic scenario`,
+      story: 'Everything you practised comes together in one closing scenario.',
+      objective: `Use ${name} in a realistic situation and explain your choices.`,
+    }),
+    cardLine:
+      'Work through this lesson phase by phase, with a coach, practice in your own words, and XP.',
+    bossLine: 'A realistic scenario that uses the whole skill',
+    exerciseLabel: 'practice task',
+    focusExample: 'I want to improve conversion without hurting margin',
+    progressLine: 'XP, levels and achievements',
+    bossExercise: false,
+    codeImplementation: false,
+    kindNotes: {
+      implementation: 'a worked draft',
+      algorithm: 'a step-by-step framework',
     },
   },
   python: {
