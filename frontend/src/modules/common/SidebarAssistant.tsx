@@ -63,6 +63,7 @@ export default function SidebarAssistant({
   const [draft, setDraft] = useState('');
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState('');
+  const [taskDraft, setTaskDraft] = useState('');
   const [speaker] = useState(() => new Speaker());
   const assistant = useAssistant('sidebar', open);
   const { timeline, busy, send } = assistant;
@@ -72,7 +73,8 @@ export default function SidebarAssistant({
   const convo = useVoiceConversation({
     send,
     settings: DEFAULT_VOICE,
-    provider: 'deepgram',
+    // Prefer the browser's live speech recognizer; use server transcription only as a fallback.
+    provider: undefined,
     player: speaker,
     onLevel: (level) => portrait.current?.style.setProperty('--mic-level', level.toFixed(3)),
   });
@@ -179,6 +181,18 @@ export default function SidebarAssistant({
     setDraft('');
   };
 
+  const submitCallTask = (event?: FormEvent) => {
+    event?.preventDefault();
+    const title = taskDraft.trim();
+    if (!title || busy) return;
+    setTaskDraft('');
+    // Pause capture while the task is saved, then resume the same call.
+    convo.pause();
+    void send(`Add a task: ${title}`).finally(() => {
+      if (open && mode === 'call') convo.tap();
+    });
+  };
+
   const readAloud = (id: string, text: string) => {
     if (speakingId === id) {
       speaker.stop();
@@ -195,7 +209,7 @@ export default function SidebarAssistant({
       .finally(() => setSpeakingId((current) => (current === id ? null : current)));
   };
 
-  const phase = busy && convo.phase === 'off' ? 'thinking' : convo.phase;
+  const phase = busy && (convo.phase === 'off' || convo.phase === 'paused') ? 'thinking' : convo.phase;
   const status = phase === 'off' ? CALL_STATE.paused : CALL_STATE[phase];
   const caption = phase === 'listening' ? convo.caption : phase === 'error' ? convo.error : '';
   const inCall = mode === 'call';
@@ -290,6 +304,22 @@ export default function SidebarAssistant({
               <Icon name="PhoneXMarkIcon" size={18} /> End call
             </button>
           </div>
+          <form className={styles.callTask} onSubmit={submitCallTask}>
+            <label className="sr-only" htmlFor="hammy-call-task">Add a task during the call</label>
+            <input
+              id="hammy-call-task"
+              type="text"
+              value={taskDraft}
+              maxLength={240}
+              placeholder="Add a task…"
+              onChange={(event) => setTaskDraft(event.target.value)}
+              disabled={busy}
+            />
+            <button type="submit" disabled={!taskDraft.trim() || busy}>
+              <Icon name="PlusIcon" size={17} />
+              Add task
+            </button>
+          </form>
         </section>
       )}
       <div ref={scroll} className={styles.body}>
