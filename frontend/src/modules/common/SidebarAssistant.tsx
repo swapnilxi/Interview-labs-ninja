@@ -75,6 +75,7 @@ export default function SidebarAssistant({
     settings: DEFAULT_VOICE,
     // Prefer the browser's live speech recognizer; use server transcription only as a fallback.
     provider: undefined,
+    preferBrowser: true,
     player: speaker,
     onLevel: (level) => portrait.current?.style.setProperty('--mic-level', level.toFixed(3)),
   });
