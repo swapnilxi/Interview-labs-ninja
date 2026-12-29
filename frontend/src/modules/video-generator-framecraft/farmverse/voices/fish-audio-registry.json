@@ -1,0 +1,144 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "LCB_FARMVERSE_FISH_AUDIO",
+  "brand": "LCB Fertilizers",
+  "universe": "LCB FarmVerse",
+  "provider": "fish_audio",
+  "default_language": "hi",
+  "api": {
+    "endpoint": "https://api.fish.audio/v1/tts",
+    "method": "POST",
+    "api_key_env": "FISH_API_KEY",
+    "default_model": "s3-pro",
+    "allowed_models": [
+      "s3-pro",
+      "s3-pro-free",
+      "s2.1-pro",
+      "drama-3",
+      "s2-pro"
+    ],
+    "model_location": "header",
+    "voice_field": "reference_id",
+    "emotion_syntax": "square_brackets",
+    "request_defaults": {
+      "format": "wav",
+      "sample_rate": 44100,
+      "language": "hi"
+    },
+    "project_sample_rate_hz": 48000,
+    "free_model_prosody": {
+      "speed": 1,
+      "volume": 0
+    },
+    "live_validation": "pending"
+  },
+  "voice_identity_lock": true,
+  "voices": [
+    {
+      "profile_id": "LCB_CHAR_01",
+      "name": "Mohit",
+      "role": "Main protagonist",
+      "provider": "fish_audio",
+      "reference_id": "83fe5c653203482cb7f0d1e8ffa9bc85",
+      "source_url": "https://fish.audio/m/83fe5c653203482cb7f0d1e8ffa9bc85",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_CHAR_02",
+      "name": "Aadya",
+      "role": "Main protagonist and science enthusiast",
+      "provider": "fish_audio",
+      "reference_id": "71f24685c52b4bbda5affcf605583705",
+      "source_url": "https://fish.audio/m/71f24685c52b4bbda5affcf605583705",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_CHAR_03",
+      "name": "Kabir",
+      "role": "Mohit's friend",
+      "provider": "fish_audio",
+      "reference_id": "3d52406292b84428aa2eced939d378fa",
+      "source_url": "https://fish.audio/m/3d52406292b84428aa2eced939d378fa",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_CHAR_04",
+      "name": "Meera",
+      "role": "Aadya's friend",
+      "provider": "fish_audio",
+      "reference_id": "4c00e9ff458246c1855535d9fc637d04",
+      "source_url": "https://fish.audio/m/4c00e9ff458246c1855535d9fc637d04",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_CHAR_05",
+      "name": "Kisan Chacha",
+      "role": "Mohit's father and experienced farmer",
+      "provider": "fish_audio",
+      "voice_name": "Neel",
+      "reference_id": "6209a5682085409fa935f901f0bce950",
+      "source_url": "https://fish.audio/m/6209a5682085409fa935f901f0bce950",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_CHAR_06",
+      "name": "Raghu Chacha",
+      "role": "Kisan Chacha's friend and fellow farmer",
+      "provider": "fish_audio",
+      "reference_id": "403064a79bdc461a9559b4b556e90421",
+      "source_url": "https://fish.audio/m/403064a79bdc461a9559b4b556e90421",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_NARRATOR_MALE_01",
+      "name": "Male Narrator",
+      "role": "Crisp cinematic Hindi narration",
+      "provider": "fish_audio",
+      "reference_id": "015e4f0be89c4c7b834ac30876597fc0",
+      "source_url": "https://fish.audio/m/015e4f0be89c4c7b834ac30876597fc0",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_NARRATOR_FEMALE_01",
+      "name": "Female Narrator",
+      "role": "Premium expressive Hindi narration",
+      "provider": "fish_audio",
+      "reference_id": "8a64b9b15ae84937b2a67126ec41fe15",
+      "source_url": "https://fish.audio/m/8a64b9b15ae84937b2a67126ec41fe15",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    },
+    {
+      "profile_id": "LCB_INNER_THOUGHT_01",
+      "name": "Inner Thoughts",
+      "role": "Reflective and introspective",
+      "provider": "fish_audio",
+      "reference_id": "d4a57ecb9b1947499afbdf0383b07969",
+      "source_url": "https://fish.audio/m/d4a57ecb9b1947499afbdf0383b07969",
+      "requires_manual_selection": true,
+      "voice_lock": true
+    }
+  ],
+  "generation_policy": {
+    "allow_voice_substitution": false,
+    "generate_dialogue_independently": true,
+    "fallback_requires_approval": true
+  },
+  "pronunciation_dictionary": {
+    "LCB": "एल सी बी",
+    "Navyakosh": "नव्यकोश",
+    "NPK": "एन पी के",
+    "DAP": "डी ए पी",
+    "Microbes": "माइक्रोब्स",
+    "Nitrogen": "नाइट्रोजन",
+    "Phosphorus": "फॉस्फोरस",
+    "Potassium": "पोटैशियम"
+  }
+}
