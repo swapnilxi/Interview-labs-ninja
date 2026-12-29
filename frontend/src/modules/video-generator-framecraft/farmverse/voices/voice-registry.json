@@ -1,0 +1,188 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "LCB_FARMVERSE_VOICES",
+  "brand": "LCB Fertilizers",
+  "universe": "LCB FarmVerse",
+  "provider": "elevenlabs",
+  "default_language": "hi",
+  "supported_languages": [
+    "hi",
+    "en",
+    "hinglish"
+  ],
+  "preferred_model_family": "v4",
+  "resolve_model_id_from_api": true,
+  "voice_identity_lock": true,
+  "characters": [
+    {
+      "character_id": "LCB_CHAR_01",
+      "name": "Mohit",
+      "voice_name": "Shubam",
+      "voice_id": "983MWEFpvTx7pRXpZTVF",
+      "role": "Main protagonist",
+      "age": 22,
+      "personality": [
+        "curious",
+        "playful",
+        "expressive",
+        "relatable"
+      ],
+      "voice_lock": true,
+      "profile_provisional": false
+    },
+    {
+      "character_id": "LCB_CHAR_02",
+      "name": "Aadya",
+      "voice_name": "Kanika",
+      "voice_id": "XcWoPxj7pwnIgM3dQnWv",
+      "role": "Main protagonist and science enthusiast",
+      "age": 22,
+      "personality": [
+        "intelligent",
+        "confident",
+        "friendly",
+        "observant"
+      ],
+      "voice_lock": true,
+      "profile_provisional": false
+    },
+    {
+      "character_id": "LCB_CHAR_03",
+      "name": "Kabir",
+      "voice_name": "Viraj",
+      "voice_id": "pHG3exaXQt8bmTWbaVOs",
+      "role": "Mohit's friend",
+      "age": 23,
+      "personality": [
+        "humorous",
+        "energetic",
+        "playful"
+      ],
+      "voice_lock": true,
+      "profile_provisional": true
+    },
+    {
+      "character_id": "LCB_CHAR_04",
+      "name": "Meera",
+      "voice_name": "Anjali",
+      "voice_id": "gHu9GtaHOXcSqFTK06ux",
+      "role": "Aadya's friend",
+      "age": 22,
+      "personality": [
+        "cheerful",
+        "enthusiastic",
+        "friendly"
+      ],
+      "voice_lock": true,
+      "profile_provisional": true
+    },
+    {
+      "character_id": "LCB_CHAR_05",
+      "name": "Kisan Chacha",
+      "voice_name": "Ranga",
+      "voice_id": "d0grukerEzs069eKIauC",
+      "role": "Mohit's father and experienced farmer",
+      "age": 52,
+      "personality": [
+        "experienced",
+        "caring",
+        "practical"
+      ],
+      "voice_lock": true,
+      "profile_provisional": true
+    },
+    {
+      "character_id": "LCB_CHAR_06",
+      "name": "Raghu Chacha",
+      "voice_name": "Tanmay",
+      "voice_id": "13FBRwlZKUF9pFF81CeF",
+      "role": "Kisan Chacha's friend and fellow farmer",
+      "age": 55,
+      "personality": [
+        "humorous",
+        "practical",
+        "outspoken"
+      ],
+      "voice_lock": true,
+      "profile_provisional": true
+    }
+  ],
+  "narrators": [
+    {
+      "voice_profile_id": "LCB_NARRATOR_MALE_01",
+      "name": "Male Narrator",
+      "voice_name": "Gautam",
+      "voice_id": "YmDGfwLkzr5QFqCIYYxU",
+      "delivery": "Crisp cinematic Hindi narration"
+    },
+    {
+      "voice_profile_id": "LCB_NARRATOR_FEMALE_01",
+      "name": "Female Narrator",
+      "voice_name": "Monika Sogam",
+      "voice_id": "f1abxvIEijusskcPWE5x",
+      "delivery": "Premium expressive Hindi narration"
+    }
+  ],
+  "special_voices": [
+    {
+      "voice_profile_id": "LCB_INNER_THOUGHT_01",
+      "name": "Inner Thoughts",
+      "voice_name": "Taksh",
+      "voice_id": "jjObdSBxCdXSCA8AtQ8j",
+      "delivery": "Reflective and introspective",
+      "post_processing": {
+        "reverb": "subtle",
+        "background_music_ducking": true
+      }
+    }
+  ],
+  "generation_policy": {
+    "preserve_character_voice": true,
+    "allow_emotional_variation": true,
+    "allow_voice_substitution": false,
+    "allow_manual_override": true,
+    "generate_dialogue_independently": true,
+    "enable_multi_character_dialogue": true,
+    "enable_context_aware_delivery": true,
+    "enable_pronunciation_dictionary": true,
+    "enable_audio_caching": true,
+    "enable_selective_dialogue_regeneration": true,
+    "enable_lip_sync": true,
+    "enable_word_level_timestamps_when_supported": true,
+    "enable_voice_preview": true,
+    "validate_voice_availability": true,
+    "validate_model_compatibility": true,
+    "fallback_requires_approval": true
+  },
+  "audio_direction": {
+    "natural_pauses": true,
+    "emotional_variation": true,
+    "avoid_robotic_delivery": true,
+    "avoid_excessive_speed": true,
+    "preserve_hindi_pronunciation": true,
+    "dynamic_background_music": true,
+    "dialogue_music_ducking": true,
+    "cinematic_sound_effects": true,
+    "environmental_ambience": true,
+    "preferred_output_format": "wav",
+    "project_sample_rate_hz": 48000
+  },
+  "pronunciation_dictionary": {
+    "LCB": "एल सी बी",
+    "Navyakosh": "नव्यकोश",
+    "NPK": "एन पी के",
+    "DAP": "डी ए पी",
+    "Microbes": "माइक्रोब्स",
+    "Nitrogen": "नाइट्रोजन",
+    "Phosphorus": "फॉस्फोरस",
+    "Potassium": "पोटैशियम"
+  },
+  "integration": {
+    "module": "LCB FarmVerse",
+    "parent_module": "Framecraft",
+    "brand_visibility": "LCB Fertilizers",
+    "registry_path": "farmverse/voices/voice-registry.json",
+    "api_key_storage": "server_environment",
+    "status": "configuration_only"
+  }
+}
