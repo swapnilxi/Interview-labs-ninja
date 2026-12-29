@@ -508,7 +508,7 @@ test(
                 reducedMotion: width === 320 ? "reduce" : "no-preference",
               });
               await context.addInitScript(
-                ({ token, theme }) => {
+                ({ token, theme, width }) => {
                   localStorage.setItem("labninja.auth.token.v1", token);
                   localStorage.setItem("lab-ninja-theme", theme);
                   // The app-wide daily practice prompt depends on the runner's
@@ -517,8 +517,21 @@ test(
                     "labninja.notification_prefs.v1",
                     JSON.stringify({ dailyReminder: false }),
                   );
+                  // This test exercises the server-transcription fallback. Headless
+                  // Chromium may expose SpeechRecognition without providing a
+                  // functioning speech service, so hide it for the call viewport.
+                  if (width === 390) {
+                    Object.defineProperty(window, "SpeechRecognition", {
+                      configurable: true,
+                      value: undefined,
+                    });
+                    Object.defineProperty(window, "webkitSpeechRecognition", {
+                      configurable: true,
+                      value: undefined,
+                    });
+                  }
                 },
-                { token: jwt(1), theme },
+                { token: jwt(1), theme, width },
               );
               const page = await context.newPage();
               page.setDefaultTimeout(12000);

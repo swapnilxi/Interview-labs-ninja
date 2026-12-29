@@ -363,6 +363,8 @@ export interface ListenOptions {
   onTranscribing?: () => void;
   /** Stop after this long with nothing said. */
   silenceMs?: number;
+  /** Prefer on-device recognition for a lower-latency conversation when supported. */
+  preferBrowser?: boolean;
 }
 
 /** True when this device can listen at all. */
@@ -372,7 +374,8 @@ export function canListen(): boolean {
 }
 
 export function listenOnce(opts: ListenOptions = {}): Listening {
-  const useServer = opts.provider === 'deepgram' || isDeepgramEnabled() || !recognizerCtor();
+  const useServer =
+    opts.provider === 'deepgram' || (!opts.preferBrowser && isDeepgramEnabled()) || !recognizerCtor();
   return useServer ? listenWithServer(opts) : listenWithBrowser(opts);
 }
 
