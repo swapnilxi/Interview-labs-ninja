@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2.0",
+  "schema_version": "1.3.0",
   "registry_id": "LCB_FARMVERSE_VOICES",
   "brand": "LCB Fertilizers",
   "universe": "LCB FarmVerse",
@@ -260,5 +260,35 @@
   },
   "alternative_providers": [
     "fish_audio"
-  ]
+  ],
+  "provider_config": {
+    "fish_audio": {
+      "endpoint": "https://api.fish.audio/v1/tts",
+      "method": "POST",
+      "api_key_env": "FISH_API_KEY",
+      "default_model": "s3-pro",
+      "allowed_models": [
+        "s3-pro",
+        "s3-pro-free",
+        "s2.1-pro",
+        "drama-3",
+        "s2-pro"
+      ],
+      "model_location": "header",
+      "voice_field": "reference_id",
+      "emotion_syntax": "square_brackets",
+      "request_defaults": {
+        "format": "wav",
+        "sample_rate": 44100,
+        "language": "hi"
+      },
+      "project_sample_rate_hz": 48000,
+      "free_model_prosody": {
+        "speed": 1,
+        "volume": 0
+      },
+      "live_validation": "pending",
+      "registry_path": "farmverse/voices/fish-audio-registry.json"
+    }
+  }
 }
