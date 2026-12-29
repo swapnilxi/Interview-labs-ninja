@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.1.1",
   "registry_id": "LCB_FARMVERSE_VOICES",
   "brand": "LCB Fertilizers",
   "universe": "LCB FarmVerse",
@@ -136,7 +136,15 @@
       "name": "Female Narrator",
       "voice_name": "Monika Sogam",
       "voice_id": "f1abxvIEijusskcPWE5x",
-      "delivery": "Premium expressive Hindi narration"
+      "delivery": "Premium expressive Hindi narration",
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "8a64b9b15ae84937b2a67126ec41fe15",
+          "source_url": "https://fish.audio/m/8a64b9b15ae84937b2a67126ec41fe15",
+          "requires_manual_selection": true
+        }
+      ]
     }
   ],
   "special_voices": [
