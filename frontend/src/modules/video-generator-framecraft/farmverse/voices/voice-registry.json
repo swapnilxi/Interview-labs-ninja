@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.1",
+  "schema_version": "1.2.0",
   "registry_id": "LCB_FARMVERSE_VOICES",
   "brand": "LCB Fertilizers",
   "universe": "LCB FarmVerse",
@@ -28,7 +28,15 @@
         "relatable"
       ],
       "voice_lock": true,
-      "profile_provisional": false
+      "profile_provisional": false,
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "83fe5c653203482cb7f0d1e8ffa9bc85",
+          "source_url": "https://fish.audio/m/83fe5c653203482cb7f0d1e8ffa9bc85",
+          "requires_manual_selection": true
+        }
+      ]
     },
     {
       "character_id": "LCB_CHAR_02",
@@ -67,7 +75,15 @@
         "playful"
       ],
       "voice_lock": true,
-      "profile_provisional": true
+      "profile_provisional": true,
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "3d52406292b84428aa2eced939d378fa",
+          "source_url": "https://fish.audio/m/3d52406292b84428aa2eced939d378fa",
+          "requires_manual_selection": true
+        }
+      ]
     },
     {
       "character_id": "LCB_CHAR_04",
@@ -105,7 +121,16 @@
         "practical"
       ],
       "voice_lock": true,
-      "profile_provisional": true
+      "profile_provisional": true,
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "voice_name": "Neel",
+          "reference_id": "6209a5682085409fa935f901f0bce950",
+          "source_url": "https://fish.audio/m/6209a5682085409fa935f901f0bce950",
+          "requires_manual_selection": true
+        }
+      ]
     },
     {
       "character_id": "LCB_CHAR_06",
@@ -120,7 +145,15 @@
         "outspoken"
       ],
       "voice_lock": true,
-      "profile_provisional": true
+      "profile_provisional": true,
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "403064a79bdc461a9559b4b556e90421",
+          "source_url": "https://fish.audio/m/403064a79bdc461a9559b4b556e90421",
+          "requires_manual_selection": true
+        }
+      ]
     }
   ],
   "narrators": [
@@ -129,7 +162,15 @@
       "name": "Male Narrator",
       "voice_name": "Gautam",
       "voice_id": "YmDGfwLkzr5QFqCIYYxU",
-      "delivery": "Crisp cinematic Hindi narration"
+      "delivery": "Crisp cinematic Hindi narration",
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "015e4f0be89c4c7b834ac30876597fc0",
+          "source_url": "https://fish.audio/m/015e4f0be89c4c7b834ac30876597fc0",
+          "requires_manual_selection": true
+        }
+      ]
     },
     {
       "voice_profile_id": "LCB_NARRATOR_FEMALE_01",
@@ -157,7 +198,15 @@
       "post_processing": {
         "reverb": "subtle",
         "background_music_ducking": true
-      }
+      },
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "d4a57ecb9b1947499afbdf0383b07969",
+          "source_url": "https://fish.audio/m/d4a57ecb9b1947499afbdf0383b07969",
+          "requires_manual_selection": true
+        }
+      ]
     }
   ],
   "generation_policy": {
