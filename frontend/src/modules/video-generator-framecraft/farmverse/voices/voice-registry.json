@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "registry_id": "LCB_FARMVERSE_VOICES",
   "brand": "LCB Fertilizers",
   "universe": "LCB FarmVerse",
@@ -44,7 +44,15 @@
         "observant"
       ],
       "voice_lock": true,
-      "profile_provisional": false
+      "profile_provisional": false,
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "71f24685c52b4bbda5affcf605583705",
+          "source_url": "https://fish.audio/m/71f24685c52b4bbda5affcf605583705",
+          "requires_manual_selection": true
+        }
+      ]
     },
     {
       "character_id": "LCB_CHAR_03",
@@ -74,7 +82,15 @@
         "friendly"
       ],
       "voice_lock": true,
-      "profile_provisional": true
+      "profile_provisional": true,
+      "alternative_voices": [
+        {
+          "provider": "fish_audio",
+          "reference_id": "4c00e9ff458246c1855535d9fc637d04",
+          "source_url": "https://fish.audio/m/4c00e9ff458246c1855535d9fc637d04",
+          "requires_manual_selection": true
+        }
+      ]
     },
     {
       "character_id": "LCB_CHAR_05",
@@ -184,5 +200,8 @@
     "registry_path": "farmverse/voices/voice-registry.json",
     "api_key_storage": "server_environment",
     "status": "configuration_only"
-  }
+  },
+  "alternative_providers": [
+    "fish_audio"
+  ]
 }
