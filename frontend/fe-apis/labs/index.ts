@@ -14,8 +14,8 @@
  * Python's json.dumps formatting so both backends can share one SQLite file. A change to those Python files must be
  * mirrored here (CLAUDE.md, "Dual deployment modes").
  *
- * Seed data: the DSA/CV/System Design topics are not ported (FastAPI's init_db seeds them; the git-tracked database
- * already holds them). The Communication, Finance, Python and GenAI labs seed from the same backend/modules/<lab>_lab/topics.json
+ * Seed data: the DSA/System Design topics are not ported (FastAPI's init_db seeds them; the git-tracked database
+ * already holds them). CV, Communication, Finance, Business, Python and GenAI seed from the same backend/modules/<lab>_lab/topics.json
  * files FastAPI reads (seedTopicLabs below, once per process, INSERT OR IGNORE like topic_lab.seed_topics), so they work
  * even on a database FastAPI never started on. Each route's next.config.mjs outputFileTracingIncludes ships its file.
  */
@@ -45,7 +45,7 @@ interface LabConfig {
 
 export const LABS: Record<LabKey, LabConfig> = {
   dsa: { table: 'dsa_topics', sectionLab: 'dsa', shape: 'prerequisites', order: 'id', lenientJson: false },
-  cv: { table: 'cv_topics', sectionLab: 'cv', shape: 'prerequisites', order: 'rowid', lenientJson: true },
+  cv: { table: 'cv_topics', sectionLab: 'cv', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'cv_lab' },
   'system-design': { table: 'system_design_topics', sectionLab: 'system_design', shape: 'system-design', order: 'rowid', lenientJson: true },
   communication: { table: 'communication_topics', sectionLab: 'communication', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'communication_lab' },
   finance: { table: 'finance_topics', sectionLab: 'finance', shape: 'prerequisites', order: 'rowid', lenientJson: true, seedDir: 'finance_lab' },
@@ -79,7 +79,10 @@ export function ensureLabSchema(db: TodoDb) {
   // A failed snapshot commit can roll back schema work on the same worker.
   if (schemaReady && db.all<{ name: string }>('PRAGMA table_info(dsa_topics)')
     .some((column) => column.name === 'owner_id') &&
-    db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dsa_topic_overrides'") && db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'business_topic_overrides'")) return;
+    db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dsa_topic_overrides'") && db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'business_topic_overrides'")) {
+    seedTopicLabs(db, 'cv');
+    return;
+  }
   for (const table of ['dsa_topics', 'cv_topics', 'communication_topics', 'finance_topics', 'business_topics', 'python_topics', 'genai_topics']) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS ${table} (
@@ -152,15 +155,17 @@ function readSeedTopics(dir: string): Row[] | null {
  * is inserted as a default (is_custom 0) topic, and every seed category becomes a shared default section. Existing rows
  * are never touched, so a user's added subtopics survive.
  */
-function seedTopicLabs(db: TodoDb) {
-  for (const lab of Object.values(LABS)) {
+function seedTopicLabs(db: TodoDb, only?: LabKey) {
+  for (const lab of only ? [LABS[only]] : Object.values(LABS)) {
     if (!lab.seedDir) continue;
     const topics = readSeedTopics(lab.seedDir);
     if (!topics) {
       console.warn(`[fe-apis/labs] backend/modules/${lab.seedDir}/topics.json not found: ${lab.table} is not seeded`);
       continue;
     }
+    const existing = new Set(db.all<{ id: string }>(`SELECT id FROM ${lab.table}`).map((row) => row.id));
     for (const t of topics) {
+      if (existing.has(t.id as string)) continue;
       db.run(
         `INSERT OR IGNORE INTO ${lab.table} (
            id, name, brief, category, difficulty, prerequisites_json, subtopics_json, is_custom
