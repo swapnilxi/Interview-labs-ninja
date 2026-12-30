@@ -4,10 +4,7 @@ import sqlite3
 
 
 def seed_cv_topics(cursor: sqlite3.Cursor) -> None:
-    """Seed the 35 predefined CV topics into the database if empty."""
-    cursor.execute("SELECT COUNT(*) FROM cv_topics WHERE is_custom = 0")
-    if cursor.fetchone()[0] > 0:
-        return
+    """Idempotently insert predefined CV topics that are not already present."""
 
     seed_data = [
         {
@@ -467,6 +464,56 @@ def seed_cv_topics(cursor: sqlite3.Cursor) -> None:
                 {"id": "cv-proj-scanner", "name": "Build a Document Scanner App [Easy-Medium]", "brief": "Contour perspective transformation + binarization."}
             ]
         }
+        {
+            "id": "motion-aware-point-tracking",
+            "name": "Motion-Aware Sparse Point Tracking (CoWTracker2)",
+            "brief": "Study sparse point tracking by feature warping, visibility and confidence prediction, and 3D motion-state estimation. Connect point trajectories to dynamic-scene understanding, camera-motion separation, and downstream 3D reconstruction.",
+            "category": "3D Vision & Spatial Intelligence",
+            "difficulty": "Hard",
+            "prerequisites": ["Optical Flow & Motion Estimation", "Video Understanding", "3D Vision & Depth Estimation", "Vision Transformers (ViT)"],
+            "subtopics": [
+                {
+                    "id": "cv-point-tracking-foundations",
+                    "name": "Point Tracking Foundations: TAP, CoTracker and Sparse vs Dense Tracking",
+                    "brief": "Understand query-point trajectories across video frames, long-range correspondence, visibility, occlusion, and the differences between sparse keypoint tracking and dense point tracking."
+                },
+                {
+                    "id": "cv-cowtracker-warping",
+                    "name": "CoWTracker: Feature Warping vs Correlation Volumes",
+                    "brief": "Study iterative feature warping, feature sampling, spatio-temporal refinement, and why warping can avoid the memory and compute cost of explicit correlation or cost volumes. Reference: https://cowtracker.github.io/"
+                },
+                {
+                    "id": "cv-cowtracker2-architecture",
+                    "name": "CoWTracker2 Architecture: Sparse Warping and Support Points",
+                    "brief": "Trace the query-point pipeline: sample frame features at the current point estimate, compare them with query-frame features, refine tracks iteratively with a point-time transformer, and co-track nearby support points to restore local context. Paper: https://arxiv.org/abs/2612.37752"
+                },
+                {
+                    "id": "cv-cowtracker2-motion-state",
+                    "name": "3D Motion-State Prediction: Camera Motion vs Physical Motion",
+                    "brief": "Understand how preserved raw image features support a per-point motion-state prediction that distinguishes apparent image motion caused by camera movement from actual movement in the 3D world. This is a motion-state flag, not a complete metric 3D trajectory."
+                },
+                {
+                    "id": "cv-cowtracker2-outputs-evaluation",
+                    "name": "Track Outputs, Visibility, Confidence and Evaluation",
+                    "brief": "Inspect sub-pixel 2D tracks, per-frame visibility, confidence and moving-state outputs. Reproduce evaluation on TAP-Vid and RoboTAP; study occlusion, query-frame choice, temporal consistency and failure cases. Official code: https://github.com/facebookresearch/cowtracker2"
+                },
+                {
+                    "id": "cv-cowtracker2-3d-lifting",
+                    "name": "Lifting 2D Tracks to 3D and Dynamic-Scene Camera Pose",
+                    "brief": "Combine 2D point tracks with depth or a 3D reconstruction model to obtain 3D point trajectories; investigate static-point selection for bundle adjustment and camera-pose recovery in dynamic scenes."
+                },
+                {
+                    "id": "cv-cowtracker2-agrivision",
+                    "name": "AgriVision Implementation: Plant and Leaf Motion Tracking",
+                    "brief": "Build a video experiment that tracks selected points on leaves, stems or crop machinery. Compare fixed-camera and moving-camera recordings, separate camera-induced motion from physical plant motion, inspect visibility/confidence, and document limitations caused by wind, occlusion, lighting and growth across sessions."
+                },
+                {
+                    "id": "cv-cowtracker2-reproduction",
+                    "name": "Reproduce the Model and Understand Deployment Constraints",
+                    "brief": "Set up the official PyTorch implementation, run the supplied demo, profile frame count and GPU memory, and record reproducibility steps. The published model requires CUDA and reports about 20 GB GPU memory for a 100-frame video. The repository uses the FAIR Noncommercial Research License; review it before any commercial use. Demo: https://huggingface.co/spaces/facebook/cowtracker2"
+                }
+            ]
+        },
     ]
 
     for topic in seed_data:
