@@ -48,6 +48,7 @@ const nextConfig = {
     // Admin portal catch-all (stats, user management, permission overrides, access-request review).
     '/api/admin/[...path]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/dsa/[...path]': [
+      '../backend/modules/cv_lab/topics.json',
       '../backend/data/lab_ninja.sqlite3',
       '../backend/modules/communication_lab/topics.json',
       '../backend/modules/finance_lab/topics.json',
@@ -55,14 +56,14 @@ const nextConfig = {
       '../backend/modules/python_lab/topics.json',
       '../backend/modules/genai_lab/topics.json',
     ],
-    '/api/cv/[...path]': ['../backend/data/lab_ninja.sqlite3'],
-    '/api/system-design/[...path]': ['../backend/data/lab_ninja.sqlite3'],
+    '/api/cv/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/cv_lab/topics.json'],
+    '/api/system-design/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/cv_lab/topics.json'],
     // The topic labs also read their seed topics (fe-apis/labs seedTopicLabs).
-    '/api/communication/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/communication_lab/topics.json'],
-    '/api/finance/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/finance_lab/topics.json'],
-    '/api/business/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/business_lab/topics.json'],
-    '/api/python/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/python_lab/topics.json'],
-    '/api/genai/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/genai_lab/topics.json'],
+    '/api/communication/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/communication_lab/topics.json', '../backend/modules/cv_lab/topics.json'],
+    '/api/finance/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/finance_lab/topics.json', '../backend/modules/cv_lab/topics.json'],
+    '/api/business/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/business_lab/topics.json', '../backend/modules/cv_lab/topics.json'],
+    '/api/python/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/python_lab/topics.json', '../backend/modules/cv_lab/topics.json'],
+    '/api/genai/[...path]': ['../backend/data/lab_ninja.sqlite3', '../backend/modules/genai_lab/topics.json', '../backend/modules/cv_lab/topics.json'],
     '/api/lab-sections/[[...path]]': ['../backend/data/lab_ninja.sqlite3'],
     '/api/lab-projects/[[...path]]': ['../backend/data/lab_ninja.sqlite3'],
     // Career Studio (fe-apis/career): its own DB plus lab_ninja for the auth lookup.
