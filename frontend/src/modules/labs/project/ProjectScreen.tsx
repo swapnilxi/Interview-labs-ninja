@@ -7,6 +7,7 @@ import BackButton from '@/components/ui/BackButton';
 import { type LabProject } from '@/lib/services/labProjectsService';
 import ProjectContextEditor from '@/modules/labs/project/ProjectContextEditor';
 import ProjectSections from '@/modules/labs/project/ProjectSections';
+import { AGRIVISION_TOPICS, WORLDFORGE_TOPICS } from '@/modules/labs/cv-lab/agrivisionTopics';
 import {
   deleteWithConfirm,
   setArchived,
@@ -33,6 +34,8 @@ export default function ProjectScreen({
 }) {
   const [busy, setBusy] = useState(false);
   const archived = project.status === 'archived';
+  const projectName = project.name.trim().toLowerCase();
+  const curriculum = projectName === 'agrivision ai' ? AGRIVISION_TOPICS : projectName === 'worldforge ai' ? WORLDFORGE_TOPICS : [];
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -123,6 +126,21 @@ export default function ProjectScreen({
           </button>
         </div>
       </header>
+
+      {curriculum.length > 0 && (
+        <section className="lab-edge mb-5 rounded-2xl border bg-card p-4" aria-label="Project CV Lab curriculum">
+          <h3 className="text-sm font-semibold text-foreground">{project.name} curriculum</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Use this project in labs to generate project-specific implementation lessons and save them here.</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {curriculum.map((topic) => (
+              <Link key={topic.id} href={`/cv-lab?topic=${encodeURIComponent(topic.id)}`}
+                className="todo-focus rounded-lg border px-3 py-2 text-sm font-medium hover:underline">
+                {topic.name}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div
         role="tablist"
