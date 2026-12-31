@@ -63,7 +63,7 @@
       ]
     },
     {
-      "character_id": "LCB_CHAR_03",
+      "character_id": "LCB_CHAR_05",
       "name": "Kabir",
       "voice_name": "Viraj",
       "voice_id": "pHG3exaXQt8bmTWbaVOs",
@@ -109,12 +109,12 @@
       ]
     },
     {
-      "character_id": "LCB_CHAR_05",
+      "character_id": "LCB_CHAR_03",
       "name": "Kisan Chacha",
       "voice_name": "Ranga",
       "voice_id": "d0grukerEzs069eKIauC",
       "role": "Mohit's father and experienced farmer",
-      "age": 52,
+      "age": 58,
       "personality": [
         "experienced",
         "caring",

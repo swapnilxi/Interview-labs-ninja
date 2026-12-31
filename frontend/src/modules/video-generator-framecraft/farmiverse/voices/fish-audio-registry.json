@@ -55,7 +55,7 @@
       "voice_lock": true
     },
     {
-      "profile_id": "LCB_CHAR_03",
+      "profile_id": "LCB_CHAR_05",
       "name": "Kabir",
       "role": "Mohit's friend",
       "provider": "fish_audio",
@@ -75,7 +75,7 @@
       "voice_lock": true
     },
     {
-      "profile_id": "LCB_CHAR_05",
+      "profile_id": "LCB_CHAR_03",
       "name": "Kisan Chacha",
       "role": "Mohit's father and experienced farmer",
       "provider": "fish_audio",

@@ -1,0 +1,135 @@
+{
+  "schema_version": "1.1",
+  "project": "LCB Farmiverse",
+  "character_id": "LCB_CHAR_03",
+  "character_name": "Kisan Chacha",
+  "identity_lock": true,
+  "character_profile": {
+    "age_range_years": [
+      55,
+      60
+    ],
+    "gender": "male",
+    "origin": "Rural Indian farmer",
+    "role": "Mohit's father and experienced farmer",
+    "apparent_age": "Mature, active adult",
+    "personality": [
+      "warm",
+      "wise",
+      "occasionally humorous",
+      "approachable"
+    ]
+  },
+  "physical_appearance": {
+    "face": {
+      "shape": "Mature softly squared face with a substantial jaw and gentle rounded chin, closely matching central reference farmer",
+      "complexion": "Warm medium-brown sun-warmed complexion",
+      "eyes": {
+        "color": "Dark brown",
+        "shape": "Warm expressive rounded eyes with natural mature eye contours",
+        "pupils": "Dark and aligned"
+      },
+      "eyebrows": "Thick grey-white brows with modest natural arch",
+      "moustache": {
+        "color": "Silver-white",
+        "shape": "Full distinctive curved moustache, sweeping outward and slightly upward at both ends",
+        "rule": "Never omit or recolor it, including during facial expression changes"
+      },
+      "beard": "None",
+      "nose": "Softly defined mature nose matching reference",
+      "mouth": "Reassuring natural smile, visible under moustache as appropriate",
+      "age_details": "Subtle forehead creases, smile lines and mature cheek contours; not excessively elderly or frail"
+    },
+    "hair": {
+      "visibility": "Mostly concealed by traditional pagdi; short dark-grey hair visible at the sides where appropriate",
+      "rule": "Pagdi is permanent signature item unless explicitly requested otherwise"
+    },
+    "body": {
+      "build": "Healthy, sturdy and physically active farmer, broader shoulders and stockier build than Mohit",
+      "proportions": "Natural stylized adult proportions, consistent torso and limb lengths, five-finger hands"
+    }
+  },
+  "wardrobe": {
+    "default_outfit": {
+      "headwear": {
+        "garment": "Traditional folded Indian pagdi",
+        "color": "Bright saturated traditional red",
+        "design": "Authentic wrapped folds and tucked top knot, plain cloth, no embroidery or ornaments",
+        "color_rule": "Bright red, not deep maroon, rust or orange"
+      },
+      "outerwear": {
+        "garment": "Modest Indian-style full-sleeve bandhgala/Nehru-inspired blazer",
+        "color": "Muted olive green",
+        "fabric": "Matte practical cotton-like fabric, understated affordable-looking finish",
+        "fit": "Relaxed hip-length fit, slightly open over kurta",
+        "details": "Short stand collar, small ordinary dark buttons, plain chest pocket and two simple lower pockets, minimal tailoring"
+      },
+      "upper_body": {
+        "garment": "Plain ivory cotton kurta",
+        "color": "Warm ivory/cream",
+        "details": "Traditional stand collar, simple button placket, long sleeves, hem extending below jacket"
+      },
+      "lower_body": {
+        "garment": "Traditional wrapped white cotton dhoti",
+        "color": "White with gentle warm fold shading",
+        "details": "Authentic draped folds, center pleats, natural ankle exposure"
+      },
+      "footwear": {
+        "garment": "Traditional brown leather open-toe strap chappals",
+        "color": "Warm medium brown",
+        "details": "Simple flat sole, understated straps"
+      },
+      "accessories": [],
+      "forbidden_default_items": [
+        "gamcha",
+        "shoulder cloth",
+        "scarf",
+        "jewelry",
+        "luxury embellishments"
+      ]
+    },
+    "wardrobe_lock": true,
+    "allow_alternate_outfits": "Only when explicitly requested"
+  },
+  "visual_style": {
+    "medium": "Warm flat 2D cartoon / editorial illustration in the established Farmiverse style",
+    "shape_language": "Clean smooth silhouettes, natural proportions",
+    "outlines": "Subtle consistent contours",
+    "shading": "Restrained warm cel shading",
+    "texture": "Smooth illustrated surfaces",
+    "palette": [
+      "Bright red",
+      "Muted olive green",
+      "Warm ivory",
+      "White",
+      "Medium brown leather",
+      "Warm medium-brown skin",
+      "Silver-white moustache"
+    ],
+    "color_rule": "Match master sheet visually; color names are descriptive, not calibrated swatches.",
+    "master_sheet_background": "#808080"
+  },
+  "voice_direction": {
+    "language": "Hindi",
+    "accent": "Natural Hindi with a subtle Eastern Uttar Pradesh accent",
+    "delivery": "Warm, wise, friendly, occasionally humorous; clear pronunciation, moderate pace",
+    "preserve_existing_voice_assignments": true
+  },
+  "immutable_attributes": [
+    "facial_geometry",
+    "skin_tone",
+    "eye_shape_and_color",
+    "grey_white_eyebrows",
+    "curved_white_moustache",
+    "pagdi_color_and_shape",
+    "apparent_age",
+    "body_proportions",
+    "default_wardrobe",
+    "original_illustration_style"
+  ],
+  "reference_policy": {
+    "primary_reference": "master-sheet.png",
+    "conflict_resolution": "Approved visual reference takes precedence over descriptive wording, while the confirmed bright red pagdi, white moustache, olive jacket and no gamcha must always remain consistent.",
+    "generation_rule": "Use sheet and JSON as identity lock for requested illustrations; activities, poses and scene instructions belong in separate creative briefs."
+  }
+}

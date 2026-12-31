@@ -21,6 +21,12 @@
       "name": "Aadya",
       "identity": "aadya/identity.json",
       "master_sheet": "aadya/master-sheet.png"
+    },
+    {
+      "character_id": "LCB_CHAR_03",
+      "name": "Kisan Chacha",
+      "identity": "kisan-chacha/identity.json",
+      "master_sheet": "kisan-chacha/master-sheet.png"
     }
   ]
 }
