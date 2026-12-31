@@ -9,6 +9,7 @@ import MobileTabBar from '@/components/ui/MobileTabBar';
 import LoginModal from '@/components/auth/LoginModal';
 import GlobalVoiceInput from '@/components/voice/GlobalVoiceInput';
 import SystemChromeSync from '@/components/ui/SystemChromeSync';
+import UiStage from '@/components/ui/UiStage';
 import MotionSystem from '@/components/ui/MotionSystem';
 import JourneySearch from '@/modules/learning-journey/JourneySearch';
 
@@ -64,7 +65,7 @@ window.addEventListener('beforeinstallprompt',function(e){window.__labninjaInsta
           {/* Login-only app: a guest sees only /login and the published /p, /r pages (AuthGate's allowlist). */}
           <MotionSystem />
           <AuthGate>
-            <div data-motion-stage="">{children}</div>
+            <UiStage>{children}</UiStage>
             <JourneySearch />
             <MobileTabBar />
           </AuthGate>

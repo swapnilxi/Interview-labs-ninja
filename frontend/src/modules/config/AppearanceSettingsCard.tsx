@@ -137,7 +137,7 @@ export default function AppearanceSettingsCard({
       </label>
 
       <label className="mb-4 flex items-center justify-between gap-3 text-sm font-medium">
-        Mobile surfaces
+        Interface surfaces
         <select className="todo-input" value={mobileMaterial} onChange={(event) => {
           const value = event.target.value as MobileSurface;
           setMobileMaterial(value); setMobileSurface(value);
