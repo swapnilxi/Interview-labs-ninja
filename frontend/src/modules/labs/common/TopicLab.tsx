@@ -1137,7 +1137,7 @@ export default function TopicLab<T extends TopicLabTopic>({
                   </>
                 }
                 renderSection={(def, bookmark) => {
-                  const s = sections[def.id] ?? {
+                  const s: SectionState = sections[def.id] ?? {
                     generated: false,
                     generating: false,
                     content: '',
