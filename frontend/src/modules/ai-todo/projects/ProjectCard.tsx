@@ -12,9 +12,11 @@ interface ProjectCardProps {
   project: Project;
   onDelete?: (project: Project) => void;
   isCompact?: boolean;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
 }
 
-export default function ProjectCard({ project, onDelete, isCompact = false }: ProjectCardProps) {
+export default function ProjectCard({ project, onDelete, isCompact = false, isPinned = false, onTogglePin }: ProjectCardProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // 80/20 styling
@@ -138,10 +140,22 @@ export default function ProjectCard({ project, onDelete, isCompact = false }: Pr
             </Link>
           </div>
 
-          {/* Right: delete button (always visible) */}
+          {/* Right: pin and delete controls */}
+          <div className="ml-auto flex items-center gap-1.5">
+            {onTogglePin && (
+              <button
+                type="button"
+                onClick={onTogglePin}
+                className={`todo-focus flex h-7 w-7 items-center justify-center rounded-md transition-colors ${isPinned ? 'text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+                title={isPinned ? 'Unpin project' : 'Pin project'}
+                aria-label={isPinned ? `Unpin project ${project.title}` : `Pin project ${project.title}`}
+                aria-pressed={isPinned}
+              >
+                <Icon name="BookmarkIcon" size={14} variant={isPinned ? 'solid' : 'outline'} />
+              </button>
+            )}
           {onDelete && (
-            <div className="ml-auto flex items-center gap-1.5">
-              {confirmDelete ? (
+            confirmDelete ? (
                 <>
                   <span className="text-xs font-medium text-error">Sure?</span>
                   <button
@@ -166,9 +180,9 @@ export default function ProjectCard({ project, onDelete, isCompact = false }: Pr
                 >
                   <Icon name="TrashIcon" size={14} />
                 </button>
-              )}
-            </div>
+            )
           )}
+          </div>
         </div>
       )}
     </div>
