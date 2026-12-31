@@ -47,3 +47,8 @@ def create_tables(cursor: sqlite3.Cursor) -> None:
 def register(cursor: sqlite3.Cursor) -> None:
     """Create tables. Called from init_db."""
     create_tables(cursor)
+    if "template_id" not in {row[1] for row in cursor.execute("PRAGMA table_info(lab_projects)")} :
+        cursor.execute("ALTER TABLE lab_projects ADD COLUMN template_id TEXT DEFAULT NULL")
+    cursor.execute("""UPDATE lab_projects SET template_id = CASE lower(trim(name))
+      WHEN 'agrivision ai' THEN 'agrivision-ai' WHEN 'worldforge ai' THEN 'worldforge-ai' END
+      WHERE template_id IS NULL AND lower(trim(name)) IN ('agrivision ai','worldforge ai')""")

@@ -7,6 +7,7 @@ import BackButton from '@/components/ui/BackButton';
 import { type LabProject } from '@/lib/services/labProjectsService';
 import ProjectContextEditor from '@/modules/labs/project/ProjectContextEditor';
 import ProjectSections from '@/modules/labs/project/ProjectSections';
+import { selectProject, upsertProject } from '@/modules/labs/common/project/projectStore';
 import { AGRIVISION_TOPICS, WORLDFORGE_TOPICS } from '@/modules/labs/cv-lab/agrivisionTopics';
 import {
   deleteWithConfirm,
@@ -34,8 +35,9 @@ export default function ProjectScreen({
 }) {
   const [busy, setBusy] = useState(false);
   const archived = project.status === 'archived';
-  const projectName = project.name.trim().toLowerCase();
-  const curriculum = projectName === 'agrivision ai' ? AGRIVISION_TOPICS : projectName === 'worldforge ai' ? WORLDFORGE_TOPICS : [];
+  const legacyName = project.name.trim().toLowerCase();
+  const template = project.templateId ?? (legacyName === 'agrivision ai' ? 'agrivision-ai' : legacyName === 'worldforge ai' ? 'worldforge-ai' : null);
+  const curriculum = template === 'agrivision-ai' ? AGRIVISION_TOPICS : template === 'worldforge-ai' ? WORLDFORGE_TOPICS : [];
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -57,14 +59,14 @@ export default function ProjectScreen({
         <BackButton href="/labs-project" label="Projects" />
       </div>
 
-      <header className="lab-edge lab-rim mb-5 rounded-2xl border bg-card p-4 sm:p-5">
+      <header className="lab-edge mb-6 rounded-2xl border ui-glass ui-ambient p-4 sm:p-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusBadge status={project.status} />
               {inUse && <UsedBadge />}
             </div>
-            <h2 data-motion-shared-target={`lab-project-${project.id}`} className="mt-2 break-words font-heading text-[1.25rem] font-bold leading-tight tracking-[-0.018em] text-foreground">
+            <h2 data-motion-shared-target={`lab-project-${project.id}`} className="mt-2 break-words font-heading ui-title font-semibold text-foreground">
               {project.name}
             </h2>
             {project.description && (
@@ -127,13 +129,13 @@ export default function ProjectScreen({
         </div>
       </header>
 
-      {curriculum.length > 0 && (
+      {!archived && curriculum.length > 0 && (
         <section className="lab-edge mb-5 rounded-2xl border bg-card p-4" aria-label="Project CV Lab curriculum">
-          <h3 className="text-sm font-semibold text-foreground">{project.name} curriculum</h3>
-          <p className="mt-1 text-xs text-muted-foreground">Use this project in labs to generate project-specific implementation lessons and save them here.</p>
+          <h3 className="ui-section font-semibold text-foreground">{project.name} curriculum</h3>
+          <p className="mt-2 ui-body text-muted-foreground">Use this project in labs to generate project-specific implementation lessons and save them here.</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {curriculum.map((topic) => (
-              <Link key={topic.id} href={`/cv-lab?topic=${encodeURIComponent(topic.id)}`}
+              <Link key={topic.id} href={`/cv-lab?topic=${encodeURIComponent(topic.id)}`} onClick={() => { if (!archived) { upsertProject(project); selectProject(project.id); } }}
                 className="todo-focus rounded-lg border px-3 py-2 text-sm font-medium hover:underline">
                 {topic.name}
               </Link>

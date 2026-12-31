@@ -38,9 +38,11 @@ export interface SavedSectionsResponse {
 export async function fetchSavedSectionsWithShared(
   lab: LabName,
   topicId: string,
-  subtopicId: string
+  subtopicId: string,
+  projectId: number | null = null
 ): Promise<SavedSectionsResponse> {
   const qs = new URLSearchParams({ lab, topic_id: topicId, subtopic_id: subtopicId });
+  if (projectId !== null) qs.set("project_id", String(projectId));
   const res = await apiFetch(`/lab-sections?${qs}`);
   if (!res.ok) throw new Error(await errorMessage(res));
   const data = await res.json();
@@ -134,9 +136,11 @@ export interface QuizQuestion {
 export async function fetchSavedQuiz(
   lab: LabName,
   topicId: string,
-  subtopicId: string
+  subtopicId: string,
+  projectId: number | null = null
 ): Promise<QuizQuestion[]> {
   const qs = new URLSearchParams({ lab, topic_id: topicId, subtopic_id: subtopicId });
+  if (projectId !== null) qs.set("project_id", String(projectId));
   const res = await apiFetch(`/lab-sections/quiz?${qs}`);
   if (!res.ok) throw new Error(await errorMessage(res));
   return (await res.json()).questions ?? [];

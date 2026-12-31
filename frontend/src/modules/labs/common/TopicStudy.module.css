@@ -33,7 +33,7 @@
 
 .page {
   display: grid;
-  gap: 24px;
+  gap: var(--ui-3);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
 }
 
@@ -45,7 +45,7 @@
 }
 
 .hero {
-  padding: clamp(16px, 3vw, 32px);
+  padding: var(--ui-2);
   border-radius: 24px;
 }
 
@@ -54,7 +54,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--ui-1);
 }
 
 .heroTools {
@@ -64,15 +64,15 @@
 
 .quietButton {
   display: inline-flex;
-  min-height: 36px;
+  min-height: 40px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--ui-1);
   border: 1px solid var(--study-line);
   border-radius: 100px;
-  padding: 4px 12px;
+  padding: 8px 16px;
   color: var(--color-muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--ui-meta);
   font-weight: 500;
 }
 
@@ -97,14 +97,14 @@
 .quietSelect {
   position: relative;
   display: inline-flex;
-  min-height: 36px;
+  min-height: 40px;
   align-items: center;
-  gap: 6px;
+  gap: var(--ui-1);
   border: 1px solid var(--study-line);
   border-radius: 100px;
-  padding: 4px 12px;
+  padding: 8px 16px;
   color: var(--color-muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--ui-meta);
   font-weight: 500;
   cursor: pointer;
 }
@@ -133,29 +133,29 @@
 .heroBody {
   display: grid;
   align-items: center;
-  gap: 24px;
+  gap: var(--ui-3);
 }
 
 .metadata {
   color: var(--color-muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--ui-meta);
 }
 
 .title {
   margin: 8px 0;
   color: var(--color-foreground);
   font-family: inherit;
-  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-size: var(--ui-title);
   font-weight: 600;
-  letter-spacing: -0.045em;
-  line-height: 1.08;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
   overflow-wrap: anywhere;
 }
 
 .description {
   max-width: 62ch;
   color: var(--color-muted-foreground);
-  font-size: 1rem;
+  font-size: var(--ui-body);
   line-height: 1.65;
 }
 
@@ -167,13 +167,13 @@
 
 .material {
   display: grid;
-  gap: 8px;
+  gap: var(--ui-1);
 }
 
 .material > h2 {
   margin-bottom: 4px;
   font-family: inherit;
-  font-size: 1.25rem;
+  font-size: var(--ui-section);
   font-weight: 600;
 }
 
@@ -185,9 +185,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--ui-2);
   min-height: 64px;
-  padding: 12px 16px;
+  padding: 16px;
   border-radius: inherit;
   cursor: pointer;
   list-style: none;
@@ -203,13 +203,13 @@
 }
 
 .groupTitle {
-  font-size: 1rem;
+  font-size: var(--ui-body);
   font-weight: 600;
 }
 
 .groupDescription {
   color: var(--color-muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--ui-meta);
 }
 
 .chevron {
@@ -224,7 +224,7 @@
 .groupBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--ui-1);
   padding: 0 8px 8px;
 }
 
@@ -240,11 +240,11 @@
 
 .pane .page :global(.reading-card) h3 {
   font-family: inherit;
-  font-size: 1rem;
+  font-size: var(--ui-body);
 }
 
 .pane .page :global(.reading-card) h3 + p {
-  font-size: 0.8125rem;
+  font-size: var(--ui-meta);
   line-height: 1.45;
 }
 
@@ -271,7 +271,7 @@
 /* Keep generated prose comfortable on wider displays. */
 .page :global(.reading-card) :global(.lab-section-prose) {
   max-width: 68ch;
-  font-size: 0.96875rem;
+  font-size: var(--ui-body);
   line-height: 1.75;
   letter-spacing: -0.005em;
   color: color-mix(in srgb, var(--color-foreground) 88%, transparent);
@@ -333,10 +333,10 @@
 .groupMeta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ui-1);
   flex-shrink: 0;
   color: var(--color-muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--ui-meta);
 }
 
 .sectionTarget {
@@ -353,8 +353,8 @@
 .revisionLink {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
+  gap: var(--ui-1);
+  min-height: 40px;
   border-radius: 8px;
   color: var(--color-muted-foreground);
 }
@@ -378,7 +378,7 @@
   width: 100%;
   padding: 8px;
   text-align: left;
-  font-size: 0.875rem;
+  font-size: var(--ui-meta);
 }
 
 .revisionLink svg {
@@ -389,3 +389,6 @@
 .frame[data-journey-practice='true'] :global(.lab-copilot) {
   display: none;
 }
+
+@media (min-width: 1024px) { .hero { padding: var(--ui-4); } }
+@media (pointer: coarse) { .quietButton, .quietSelect { min-height: 48px; } }

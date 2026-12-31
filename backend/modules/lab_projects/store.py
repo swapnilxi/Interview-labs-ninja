@@ -31,6 +31,7 @@ def _project_row(row: sqlite3.Row) -> dict:
         "description": row["description"],
         "context": row["context"],
         "status": row["status"],
+        "templateId": row["template_id"],
         "createdAt": row["created_at"],
         "updatedAt": row["updated_at"],
         "sectionCount": row["section_count"],
@@ -71,13 +72,13 @@ def _sync_todo_projects(conn: sqlite3.Connection, user_id: int) -> bool:
 
 
 _PROJECT_SELECT = """
-    SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
+    SELECT p.id, p.name, p.description, p.context, p.template_id, p.status, p.created_at, p.updated_at,
            (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count
     FROM lab_projects p
 """
 
 _PROJECT_SELECT_WITH_TODO = """
-    SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
+    SELECT p.id, p.name, p.description, p.context, p.template_id, p.status, p.created_at, p.updated_at,
            (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count,
            (SELECT pr.id FROM projects pr WHERE pr.lab_project_id = p.id AND pr.user_id = p.user_id LIMIT 1) AS todo_project_id
     FROM lab_projects p
@@ -139,12 +140,12 @@ def get_project(user_id: int, project_id: int) -> Optional[dict]:
         conn.close()
 
 
-def create_project(user_id: int, name: str, description: str, context: str) -> dict:
+def create_project(user_id: int, name: str, description: str, context: str, template_id: Optional[str] = None) -> dict:
     conn = _connect()
     try:
         cur = conn.execute(
-            "INSERT INTO lab_projects (user_id, name, description, context) VALUES (?, ?, ?, ?)",
-            (user_id, name, description, context),
+            "INSERT INTO lab_projects (user_id, name, description, context, template_id) VALUES (?, ?, ?, ?, ?)",
+            (user_id, name, description, context, template_id or {"agrivision ai": "agrivision-ai", "worldforge ai": "worldforge-ai"}.get(name.strip().lower())),
         )
         conn.commit()
         project_id = cur.lastrowid
@@ -255,6 +256,10 @@ def create_section(
 ) -> dict:
     conn = _connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        prior = conn.execute("SELECT * FROM lab_project_sections WHERE project_id=? AND user_id=? AND title=? AND content=? AND source_lab_id=? AND source_generation_id IS ? ORDER BY id LIMIT 1", (project_id, user_id, title, content, source_lab_id, source_generation_id)).fetchone()
+        if prior:
+            return _section_row(prior, with_content=True)
         cur = conn.execute(
             """
             INSERT INTO lab_project_sections

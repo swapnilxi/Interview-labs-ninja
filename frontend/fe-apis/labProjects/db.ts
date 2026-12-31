@@ -18,7 +18,7 @@ let schemaReady = false;
 /** `withTodoDb` (one connection, busy_timeout, re-entrant) plus this module's tables, created once per process. */
 export function withLabProjectsDb<T>(fn: (db: TodoDb) => T): T {
   return withTodoDb((db) => {
-    if (!schemaReady) {
+    if (!schemaReady || !db.all<{ name: string }>("PRAGMA table_info(lab_projects)").some((c) => c.name === "template_id")) {
       ensureLabProjectsSchema(db);
       schemaReady = true;
     }
@@ -40,6 +40,7 @@ export interface Project {
   updatedAt: string;
   sectionCount: number;
   todoProjectId?: number | null;
+  templateId?: string | null;
 }
 
 export interface ProjectSection {
@@ -67,6 +68,7 @@ function projectRow(row: Row): Project {
     updatedAt: row.updated_at,
     sectionCount: row.section_count,
     todoProjectId: row.todo_project_id ?? null,
+    templateId: row.template_id ?? null,
   };
 }
 
@@ -106,13 +108,13 @@ function syncTodoProjectsForLabProjects(db: TodoDb, userId: number): boolean {
 }
 
 const PROJECT_SELECT_BASE = `
-  SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
+  SELECT p.id, p.name, p.description, p.context, p.template_id, p.status, p.created_at, p.updated_at,
          (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count
   FROM lab_projects p
 `;
 
 const PROJECT_SELECT_WITH_TODO = `
-  SELECT p.id, p.name, p.description, p.context, p.status, p.created_at, p.updated_at,
+  SELECT p.id, p.name, p.description, p.context, p.template_id, p.status, p.created_at, p.updated_at,
          (SELECT COUNT(*) FROM lab_project_sections s WHERE s.project_id = p.id) AS section_count,
          (SELECT pr.id FROM projects pr WHERE pr.lab_project_id = p.id AND pr.user_id = p.user_id LIMIT 1) AS todo_project_id
   FROM lab_projects p
@@ -175,15 +177,17 @@ export function createProject(
   userId: number,
   name: string,
   description: string,
-  context: string
+  context: string,
+  templateId: string | null = null
 ): Project {
   return withLabProjectsDb((db) => {
     const res = db.run(
-      'INSERT INTO lab_projects (user_id, name, description, context) VALUES (?, ?, ?, ?)',
+      'INSERT INTO lab_projects (user_id, name, description, context, template_id) VALUES (?, ?, ?, ?, ?)',
       userId,
       name,
       description,
-      context
+      context,
+      templateId ?? (name.trim().toLowerCase() === 'agrivision ai' ? 'agrivision-ai' : name.trim().toLowerCase() === 'worldforge ai' ? 'worldforge-ai' : null)
     );
     return getProject(userId, res.lastInsertRowid)!;
   });
@@ -309,6 +313,8 @@ export function createSection(
 ): ProjectSection {
   return withLabProjectsDb((db) =>
     db.transaction(() => {
+      const prior = db.get("SELECT * FROM lab_project_sections WHERE project_id=? AND user_id=? AND title=? AND content=? AND source_lab_id=? AND source_generation_id IS ? ORDER BY id LIMIT 1", projectId, userId, title, content, sourceLabId, sourceGenerationId);
+      if (prior) return sectionRow(prior, true);
       const res = db.run(
         `INSERT INTO lab_project_sections
            (project_id, user_id, title, content, source_lab_id, source_lab_name, source_generation_id)

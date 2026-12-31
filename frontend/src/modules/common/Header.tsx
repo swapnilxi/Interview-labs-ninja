@@ -154,7 +154,7 @@ function SystemStatus() {
   );
 
   return (
-    <div className="flex flex-col gap-0.5 px-2 py-1 rounded-md border border-border mr-3">
+    <div className="ui-system-status flex shrink-0 flex-col gap-1 px-2 py-1 rounded-md border border-border">
       <StatusRow label="API" status={apiStatus} />
       <StatusRow label="FE-API" status={feApiStatus} />
       <StatusRow label="DB" status={dbStatus} />
@@ -308,7 +308,7 @@ export default function Header() {
   return (
     <>
       <header className={`app-header transition-[left] duration-200 ${sidebarMode === 'icon-only' ? 'md:left-[calc(60px+var(--safe-left))]' : 'left-0'}`}>
-        <nav className="h-[60px] px-3 sm:px-[1.5rem] xl:px-8 flex items-center justify-between gap-1.5 sm:gap-4">
+        <nav className="ui-header-nav h-[60px] px-2 sm:px-4 xl:px-8 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             {/* Mobile hamburger (left of logo) — complements the bottom tab bar's More button. */}
             <button
@@ -342,7 +342,7 @@ export default function Header() {
               aria-label="Lab-Ninja home"
             >
               <BrandMark size={30} className="md:h-[34px] md:w-[34px]" />
-              <span className="font-heading hidden whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em] text-foreground min-[360px]:inline md:text-xl">
+              <span className="ui-brand-label font-heading hidden whitespace-nowrap ui-section font-semibold text-foreground min-[360px]:inline">
                 Lab-Ninja
               </span>
             </Link>
@@ -352,7 +352,7 @@ export default function Header() {
             </button>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2">
+          <div className="ui-header-actions hidden lg:flex min-w-0 items-center gap-2">
             <SystemStatus />
             {isAdmin && (
               <Link
@@ -390,7 +390,7 @@ export default function Header() {
             <AuthStatus />
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
+          <div className="ui-header-compact flex shrink-0 items-center gap-1.5 sm:gap-2 lg:hidden">
             <Link
               href="/journey"
               className={`app-nav-link shrink-0 !px-2.5 !py-1.5 text-xs ${isActivePath('/journey') ? 'app-nav-link-active' : ''}`}

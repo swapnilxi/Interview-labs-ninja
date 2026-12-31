@@ -364,7 +364,14 @@ export default function TopicLab<T extends TopicLabTopic>({
       })
       .then((data: T[]) => {
         const list = Array.isArray(data) ? data : [];
-        setTopics(list.length === 0 && fallbackTopics ? [...fallbackTopics] : list);
+        if (lab === 'cv' && fallbackTopics) {
+          const byId = new Map(list.map((topic) => [topic.id, topic]));
+          // Order the built-ins from the curriculum, but preserve all server-owned/custom edits.
+          setTopics([...fallbackTopics.map((topic) => byId.get(topic.id) ?? topic),
+            ...list.filter((topic) => !fallbackTopics.some((base) => base.id === topic.id))]);
+        } else {
+          setTopics(list.length === 0 && fallbackTopics ? [...fallbackTopics] : list);
+        }
         setStatus('ready');
       })
       .catch((err) => {
@@ -376,7 +383,7 @@ export default function TopicLab<T extends TopicLabTopic>({
           setStatus('error');
         }
       });
-  }, [apiPrefix, config.labName, fallbackTopics]);
+  }, [apiPrefix, config.labName, fallbackTopics, lab]);
 
   useEffect(() => {
     loadTopics();
@@ -401,7 +408,7 @@ export default function TopicLab<T extends TopicLabTopic>({
 
   const allTopics = topics;
   const allSectionNames = Array.from(
-    new Set([...sectionsData.map((s) => s.name), ...allTopics.map((t) => t.category)])
+    new Set([...allTopics.map((t) => t.category), ...sectionsData.map((s) => s.name)])
   );
   const groupedSections = allSectionNames.map((name) => ({
     name,
@@ -551,6 +558,7 @@ export default function TopicLab<T extends TopicLabTopic>({
     generate: generateSection,
     generateWithContext,
     canRegenerateWithoutContext,
+    showOfflinePreview,
   } = useLabSections({
     lab,
     topic: currentTopic,
@@ -1172,10 +1180,12 @@ export default function TopicLab<T extends TopicLabTopic>({
                         def.id === 'references' ? (c) => <ResourceCards content={c} /> : undefined
                       }
                       error={s.error}
+                      offlinePreview={s.offlinePreview}
+                      onOfflinePreview={lab === "cv" && !isQuiz ? () => showOfflinePreview(def.id) : undefined}
                     >
                       {isQuiz && s.generated ? (
                         <QuizCarousel
-                          key={`${currentTopic.id}|${currentSubtopic?.id ?? ''}`}
+                          key={quiz.scopeKey}
                           questions={quiz.questions}
                           hasMore={true}
                           generateMore={quiz.generate}

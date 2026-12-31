@@ -66,6 +66,27 @@ export function ensureLabSectionsSchema(db: TodoDb): void {
     CREATE INDEX IF NOT EXISTS idx_lab_section_settings_user_lab ON lab_section_settings(user_id, lab_name);
   `);
   addProjectColumns(db);
+  // Non-destructive migration: retain old data, copy legacy project drafts once per key.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lab_project_section_content (
+      user_id INTEGER NOT NULL,
+      lab_name TEXT NOT NULL,
+      topic_id TEXT NOT NULL,
+      subtopic_id TEXT NOT NULL DEFAULT '',
+      section_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      context TEXT NOT NULL DEFAULT '',
+      mode TEXT NOT NULL DEFAULT 'regenerate',
+      project_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, lab_name, topic_id, subtopic_id, section_id, project_id)
+    );
+    INSERT OR IGNORE INTO lab_project_section_content
+      (user_id, lab_name, topic_id, subtopic_id, section_id, content, context, mode, project_id, created_at, updated_at)
+      SELECT user_id, lab_name, topic_id, subtopic_id, section_id, content, context, mode, project_id, created_at, updated_at
+      FROM lab_section_content WHERE project_id IS NOT NULL AND user_id IS NOT NULL;
+  `);
   // Personal video links on lab pages (see videos.ts; same table as backend/modules/lab_sections/videos.py).
   db.exec(LAB_VIDEOS_DDL);
   addVideoColumns(db);

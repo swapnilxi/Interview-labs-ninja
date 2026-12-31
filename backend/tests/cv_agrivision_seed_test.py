@@ -59,3 +59,14 @@ for key, group in [("agrivision-ai", agri), ("worldforge-ai", advanced)]:
     assert all(f'/cv-lab?topic={t["id"]}' in template["context"] for t in group)
     assert len(template["context"]) <= 12000
 print(f"PASS: {len(topics)} topics, 23 advanced, 9 AgriVision; clean/partial databases, idempotence, edits, fallback and project links.")
+
+with db() as conn:
+    topic = next(t for t in topics if len(t["subtopics"]) > 2)
+    conn.execute("INSERT INTO cv_topics VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL)",
+                 (topic["id"], topic["name"], "Edited brief", topic["category"], topic["difficulty"],
+                  "[]", json.dumps([topic["subtopics"][0], {"id": "extra-user-subtopic"}])))
+    module.seed_cv_topics(conn.cursor())
+    row = conn.execute("SELECT brief, subtopics_json FROM cv_topics WHERE id=?", (topic["id"],)).fetchone()
+    assert row[0] == "Edited brief"
+    assert {item["id"] for item in json.loads(row[1])} == {item["id"] for item in topic["subtopics"]} | {"extra-user-subtopic"}
+print("PASS: missing subtopics restored without deleting learner edits.")

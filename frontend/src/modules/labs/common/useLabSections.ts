@@ -24,6 +24,7 @@ export interface SectionState {
   projectId?: number | null;
   /** When the server saved this body (null for the built-in template): part of its "source generation" id. */
   updatedAt?: string | null;
+  offlinePreview?: string;
 }
 
 interface SectionDef {
@@ -71,7 +72,8 @@ export function useLabSections({
   const subtopicId = subtopic?.id ?? '';
   const instructionsFor = (def: SectionDef) =>
     settings.effective(def.id, def.guidance ?? defaultGuidance?.[def.id] ?? '', topicId);
-  const key = topicId ? `${topicId}|${subtopicId}` : '';
+  const scope = selectedProject?.id ?? null;
+  const key = topicId ? JSON.stringify([topicId, subtopicId, scope]) : '';
 
   const initSections = useCallback(
     (): Record<string, SectionState> =>
@@ -121,7 +123,7 @@ export function useLabSections({
     setStore((previous) => (previous.key === key ? previous : { key, sections: initSections() }));
     if (!topicId) return;
     let cancelled = false;
-    fetchSavedSectionsWithShared(lab, topicId, subtopicId)
+    fetchSavedSectionsWithShared(lab, topicId, subtopicId, scope)
       .then(({ sections: saved, sharedSectionIds }) => {
         if (cancelled) return;
         setSharedIds(new Set(sharedSectionIds));
@@ -153,7 +155,7 @@ export function useLabSections({
     return () => {
       cancelled = true;
     };
-  }, [lab, key, topicId, subtopicId, initSections, revision]);
+  }, [lab, key, topicId, subtopicId, scope, initSections, revision]);
 
   const generate = (sectionId: string, forceAi = false) => {
     const def = sectionDefs.find((d) => d.id === sectionId);
@@ -162,10 +164,11 @@ export function useLabSections({
     const requestKey = JSON.stringify([lab, key, sectionId]);
     if (inFlight.current.has(requestKey)) return;
     inFlight.current.add(requestKey);
-    patch(forKey, sectionId, { generating: true, error: null });
+    patch(forKey, sectionId, { generating: true, error: null, offlinePreview: undefined });
     void (async () => {
       try {
         const project = await resolveSelectedProject();
+        if ((project?.id ?? null) !== scope) { patch(forKey, sectionId, { generating: false }); return; }
         const usesCustom = settings.usesAi(sectionId, topicId);
         const hasShared = sharedIds.has(sectionId);
         if (forceAi || def.aiGenerated || usesCustom || project || hasShared) {
@@ -222,6 +225,7 @@ export function useLabSections({
     patch(forKey, sectionId, { generating: true, error: null });
     try {
       const project = await resolveSelectedProject();
+      if ((project?.id ?? null) !== scope) throw new Error("Project changed. Please retry.");
       const saved = await generateSectionWithContext({
         lab,
         topic,
@@ -266,5 +270,11 @@ export function useLabSections({
     savedSectionsReady: loadedKey === key && settings.loaded,
     savedSectionsFailed: failedKey === key,
     retrySavedSections,
+    showOfflinePreview: (sectionId: string) => {
+      if (!topic) return;
+      const page = subtopic ?? topic;
+      const preview = `**Offline study starter: ${page.name}**\n\n${page.brief || topic.brief}\n\n**Practice:** Explain the concept in your own words; identify the inputs, outputs, assumptions and one failure case. Sketch a tiny example, then compare it with a real CV task.\n\nThis preview is not AI-generated, is not personalised to a project, and does not mark the section complete. Configure a provider to generate the full section.`;
+      patch(key, sectionId, { offlinePreview: preview });
+    },
   };
 }
