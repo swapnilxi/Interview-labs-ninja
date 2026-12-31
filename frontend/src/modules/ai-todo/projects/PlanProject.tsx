@@ -173,6 +173,23 @@ export default function PlanProject({ model }: PlanProjectProps) {
   const [aiError, setAiError] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [analyzeLoading, setAnalyzeLoading] = useState(false);
+  const [pinnedProjectIds, setPinnedProjectIds] = useState<number[]>([]);
+  const [labProjectsExpanded, setLabProjectsExpanded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('labninja.plan.pinned-projects.v1') || '[]');
+      if (Array.isArray(saved)) setPinnedProjectIds(saved.filter((id): id is number => Number.isInteger(id)));
+    } catch { /* Ignore malformed local preferences. */ }
+  }, []);
+
+  const toggleProjectPin = (projectId: number) => {
+    setPinnedProjectIds((current) => {
+      const next = current.includes(projectId) ? current.filter((id) => id !== projectId) : [...current, projectId];
+      try { localStorage.setItem('labninja.plan.pinned-projects.v1', JSON.stringify(next)); } catch { /* Pinning remains available for this session. */ }
+      return next;
+    });
+  };
 
   const setProjects = useCallback((update: Parameters<typeof applyProjectRead>[0]) => {
     projectsVersion.current += 1;
@@ -417,14 +434,56 @@ export default function PlanProject({ model }: PlanProjectProps) {
                 </div>
               </div>
             ) : (
-              <div className="todo-stagger grid grid-cols-1 gap-[1.5rem] md:grid-cols-2 xl:grid-cols-3">
-                {projects.map(project => (
-                  <ProjectCard
-                    key={project.id}
-                    project={project}
-                    onDelete={handleDelete}
-                  />
-                ))}
+              <div className="space-y-6">
+                {(() => {
+                  const isLabProject = (project: Project) => /^Planned from /i.test(project.description || '');
+                  const myProjects = projects.filter((project) => !isLabProject(project));
+                  const labProjects = projects.filter(isLabProject);
+                  const sortPinned = (items: Project[]) => [...items].sort((a, b) =>
+                    Number(pinnedProjectIds.includes(b.id)) - Number(pinnedProjectIds.includes(a.id))
+                  );
+                  const renderCards = (items: Project[]) => (
+                    <div className="todo-stagger grid grid-cols-1 gap-[1.5rem] md:grid-cols-2 xl:grid-cols-3">
+                      {sortPinned(items).map((project) => (
+                        <ProjectCard
+                          key={project.id}
+                          project={project}
+                          onDelete={handleDelete}
+                          isPinned={pinnedProjectIds.includes(project.id)}
+                          onTogglePin={() => toggleProjectPin(project.id)}
+                        />
+                      ))}
+                    </div>
+                  );
+                  return (
+                    <>
+                      <section aria-labelledby="my-projects-heading" className="space-y-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <h2 id="my-projects-heading" className="text-base font-semibold text-foreground">My projects</h2>
+                            <p className="text-xs text-muted-foreground">Projects you created and manage</p>
+                          </div>
+                          <span className="text-xs tabular-nums text-muted-foreground">{myProjects.length}</span>
+                        </div>
+                        {myProjects.length ? renderCards(myProjects) : <p className="rounded-xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">Your manually created projects will appear here.</p>}
+                      </section>
+                      {labProjects.length > 0 && (
+                        <section aria-labelledby="lab-projects-heading" className="space-y-3">
+                          <button type="button" onClick={() => setLabProjectsExpanded((open) => !open)} aria-expanded={labProjectsExpanded} className="todo-focus flex w-full items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-left">
+                            <Icon name="BeakerIcon" size={17} className="text-muted-foreground" />
+                            <span className="min-w-0 flex-1">
+                              <span id="lab-projects-heading" className="block text-sm font-semibold text-foreground">Lab projects</span>
+                              <span className="block text-xs text-muted-foreground">Projects created from Lab Plan</span>
+                            </span>
+                            <span className="text-xs tabular-nums text-muted-foreground">{labProjects.length}</span>
+                            <Icon name="ChevronDownIcon" size={16} className={labProjectsExpanded ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                          </button>
+                          {labProjectsExpanded && renderCards(labProjects)}
+                        </section>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>
