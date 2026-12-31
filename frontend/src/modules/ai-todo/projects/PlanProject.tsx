@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import BackButton from '@/components/ui/BackButton';
 import { useUrlState } from '@/lib/navigation/urlState';
@@ -143,6 +143,50 @@ function LoadError({ message, retry }: { message: string; retry: () => Promise<v
   );
 }
 
+interface ProjectSectionProps {
+  id: string;
+  title: string;
+  icon: string;
+  count: number;
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}
+
+function ProjectSection({ id, title, icon, count, expanded, onToggle, children }: ProjectSectionProps) {
+  const headingId = `${id}-heading`;
+  const panelId = `${id}-panel`;
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <h2 id={headingId}>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          className="todo-focus flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left hover:mix-bg-muted/20"
+        >
+          <Icon name={icon} size={18} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1 text-base font-semibold text-foreground">{title}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{count}</span>
+          <Icon
+            name="ChevronDownIcon"
+            size={16}
+            aria-hidden="true"
+            className={`shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150 ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </h2>
+      <div id={panelId} hidden={!expanded}>
+        {expanded && children}
+      </div>
+    </section>
+  );
+}
+
+type ProjectSectionKey = 'user' | 'labs';
+const PROJECT_SECTIONS_KEY = 'labninja.plan.project-sections.v1';
+
 export default function PlanProject({ model }: PlanProjectProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -174,7 +218,7 @@ export default function PlanProject({ model }: PlanProjectProps) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [analyzeLoading, setAnalyzeLoading] = useState(false);
   const [pinnedProjectIds, setPinnedProjectIds] = useState<number[]>([]);
-  const [labProjectsExpanded, setLabProjectsExpanded] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<Record<ProjectSectionKey, boolean>>({ user: true, labs: false });
 
   useEffect(() => {
     try {
@@ -182,6 +226,21 @@ export default function PlanProject({ model }: PlanProjectProps) {
       if (Array.isArray(saved)) setPinnedProjectIds(saved.filter((id): id is number => Number.isInteger(id)));
     } catch { /* Ignore malformed local preferences. */ }
   }, []);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROJECT_SECTIONS_KEY) || 'null');
+      if (saved && typeof saved.user === 'boolean' && typeof saved.labs === 'boolean') {
+        setExpandedSections({ user: saved.user, labs: saved.labs });
+      }
+    } catch { /* Keep the default sections if preferences are unavailable. */ }
+  }, []);
+
+  const toggleSection = (section: ProjectSectionKey, forceOpen = false) => {
+    const next = { ...expandedSections, [section]: forceOpen || !expandedSections[section] };
+    setExpandedSections(next);
+    try { localStorage.setItem(PROJECT_SECTIONS_KEY, JSON.stringify(next)); } catch { /* Still works in this session. */ }
+  };
 
   const toggleProjectPin = (projectId: number) => {
     setPinnedProjectIds((current) => {
@@ -423,18 +482,8 @@ export default function PlanProject({ model }: PlanProjectProps) {
               <div className="h-full flex flex-col items-center justify-center text-muted-foreground space-y-3">
                 <span className="w-[1.5rem] h-[1.5rem] border-2 mix-border-primary/20 border-t-primary rounded-full animate-spin" />
               </div>
-            ) : projectLoadError && projects.length === 0 ? null : projects.length === 0 ? (
-              <div className="todo-glass todo-lit mx-auto mt-4 flex max-w-xl flex-col items-center gap-5 px-[2rem] py-[3rem] text-center text-muted-foreground">
-                <span className="todo-icon-chip h-[4rem] w-[4rem]">
-                  <Icon name="FolderPlusIcon" size={30} />
-                </span>
-                <div className="text-center">
-                  <p className="font-heading text-base font-semibold text-foreground">No projects yet</p>
-                  <p className="mt-1.5 text-sm">Click <strong className="text-foreground">New project</strong> to start planning.</p>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-6">
+            ) : projectLoadError && projects.length === 0 ? null : (
+              <div className="space-y-[1.5rem]">
                 {(() => {
                   const isLabProject = (project: Project) => /^Planned from /i.test(project.description || '');
                   const myProjects = projects.filter((project) => !isLabProject(project));
@@ -457,30 +506,30 @@ export default function PlanProject({ model }: PlanProjectProps) {
                   );
                   return (
                     <>
-                      <section aria-labelledby="my-projects-heading" className="space-y-3">
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <h2 id="my-projects-heading" className="text-base font-semibold text-foreground">My projects</h2>
-                            <p className="text-xs text-muted-foreground">Projects you created and manage</p>
-                          </div>
-                          <span className="text-xs tabular-nums text-muted-foreground">{myProjects.length}</span>
-                        </div>
-                        {myProjects.length ? renderCards(myProjects) : <p className="rounded-xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">Your manually created projects will appear here.</p>}
-                      </section>
-                      {labProjects.length > 0 && (
-                        <section aria-labelledby="lab-projects-heading" className="space-y-3">
-                          <button type="button" onClick={() => setLabProjectsExpanded((open) => !open)} aria-expanded={labProjectsExpanded} className="todo-focus flex w-full items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-left">
-                            <Icon name="BeakerIcon" size={17} className="text-muted-foreground" />
-                            <span className="min-w-0 flex-1">
-                              <span id="lab-projects-heading" className="block text-sm font-semibold text-foreground">Lab projects</span>
-                              <span className="block text-xs text-muted-foreground">Projects created from Lab Plan</span>
-                            </span>
-                            <span className="text-xs tabular-nums text-muted-foreground">{labProjects.length}</span>
-                            <Icon name="ChevronDownIcon" size={16} className={labProjectsExpanded ? 'rotate-180 transition-transform' : 'transition-transform'} />
-                          </button>
-                          {labProjectsExpanded && renderCards(labProjects)}
-                        </section>
-                      )}
+                      <ProjectSection
+                        id="user-projects"
+                        title="User-created projects"
+                        icon="FolderIcon"
+                        count={myProjects.length}
+                        expanded={expandedSections.user}
+                        onToggle={() => toggleSection('user')}
+                      >
+                        {myProjects.length ? renderCards(myProjects) : (
+                          <p className="rounded-xl border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">No user-created projects yet. Select New project to get started.</p>
+                        )}
+                      </ProjectSection>
+                      <ProjectSection
+                        id="lab-projects"
+                        title="Lab projects"
+                        icon="BeakerIcon"
+                        count={labProjects.length}
+                        expanded={expandedSections.labs}
+                        onToggle={() => toggleSection('labs')}
+                      >
+                        {labProjects.length ? renderCards(labProjects) : (
+                          <p className="rounded-xl border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">No lab projects yet. Create one from Lab plan.</p>
+                        )}
+                      </ProjectSection>
                     </>
                   );
                 })()}
@@ -544,7 +593,7 @@ export default function PlanProject({ model }: PlanProjectProps) {
         )}
 
         {activeSubView === 'labs' && (!projectLoadError || projects.length > 0) && (
-          <LabPlanView projects={projects} onProjectCreated={(p) => setProjects((prev) => [p, ...prev.filter((x) => x.id !== p.id)])} />
+          <LabPlanView projects={projects} onProjectCreated={(p) => { setProjects((prev) => [p, ...prev.filter((x) => x.id !== p.id)]); toggleSection('labs', true); }} />
         )}
 
         {activeSubView === 'roadmap' && (!projectLoadError || projects.length > 0) && (
@@ -566,6 +615,7 @@ export default function PlanProject({ model }: PlanProjectProps) {
           onClose={() => setShowCreateModal(false)}
           onSuccess={(newProject) => {
             setShowCreateModal(false);
+            toggleSection('user', true);
             setProjects(prev => [newProject, ...prev.filter((project) => project.id !== newProject.id)]);
             loadProjects();
           }}
