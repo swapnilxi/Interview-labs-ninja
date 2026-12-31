@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0.0",
+  "organization": "Swapnilxi",
+  "project": "Swapnilxi AI Explainer Videos",
+  "identity_lock": true,
+  "character_id": "SWAPNILXI_CHAR_01",
+  "character_name": "Alex",
+  "character_profile": {
+    "gender": "male",
+    "background": "American",
+    "apparent_age": "Young adult"
+  },
+  "physical_appearance": {
+    "face": {
+      "shape": "Youthful softly defined oval face with gently squared jaw and rounded chin",
+      "complexion": "Light warm peach skin, matching the original source",
+      "facial_hair": "Clean-shaven",
+      "eyes": {
+        "color": "Brown",
+        "shape": "Naturally expressive rounded eyes",
+        "pupils": "Dark and aligned"
+      },
+      "eyebrows": "Thick, dark brown, gently angled",
+      "nose": "Proportionate, softly defined straight nose",
+      "mouth": "Natural friendly smile, expressive but anatomically consistent lips",
+      "ears": "Natural proportions, partly framed by hair"
+    },
+    "hair": {
+      "color": "Medium warm brown with lighter chestnut highlights",
+      "length": "Short",
+      "texture": "Thick layered, slightly tousled hair",
+      "style": "Side-swept upward fringe with distinct pointed wavy locks",
+      "silhouette": "Preserve the original asymmetric tousled silhouette"
+    },
+    "body": {
+      "build": "Lean young-adult build",
+      "proportions": "Consistent stylized young-adult head-to-body ratio, natural limb length, five-finger hands"
+    }
+  },
+  "wardrobe": {
+    "default_outfit": {
+      "outerwear": {
+        "garment": "Charcoal grey zip-up hoodie",
+        "front": "Usually open over the tee",
+        "hood": "Bright cyan lining",
+        "drawstrings": "Cyan with dark tips",
+        "zipper": "Cyan edging and dark zipper",
+        "details": "Split front pockets, ribbed cuffs and hem, clean seam lines"
+      },
+      "innerwear": {
+        "garment": "Solid slate-grey crewneck T-shirt"
+      },
+      "lower_body": {
+        "garment": "Dark indigo straight-leg jeans",
+        "status": "proposed_full_body_extension"
+      },
+      "footwear": {
+        "garment": "Grey and slate low-top lace-up sneakers",
+        "sole": "Ivory",
+        "status": "proposed_full_body_extension"
+      },
+      "accessories": []
+    },
+    "wardrobe_lock": true,
+    "allow_alternate_outfits": "Only when explicitly requested"
+  },
+  "visual_style": {
+    "medium": "Detailed flat 2D cartoon illustration",
+    "contours": "Clean dark outlines, consistent line weight",
+    "shading": "Restrained cel shading with soft directional highlights",
+    "texture": "Smooth digital illustration with fine clothing seams and folds",
+    "color_rule": "Match the master sheet and original reference; palette descriptions are not calibrated color values.",
+    "master_sheet_background": "#808080",
+    "sticker_outline": "When a sticker is requested, use a smooth uniform white outer outline matching the source; keep regular illustrations and master sheets borderless.",
+    "palette": [
+      "Charcoal grey",
+      "Cyan",
+      "Slate grey",
+      "Dark indigo",
+      "Warm brown",
+      "Light peach",
+      "Ivory"
+    ]
+  },
+  "voice_direction": {
+    "language": "English",
+    "audience": "Indian and international English-speaking audiences",
+    "delivery": "Natural conversational, clear articulation, moderate pace and intelligible technical terminology",
+    "pronunciation": "Avoid exaggerated regional accents, unnecessarily fast delivery and heavily localized slang.",
+    "provider_selection": "Not assigned",
+    "accent": "Natural clear American English (General American)",
+    "audience_adaptation": "Use familiar, broadly understandable pronunciation and measured pacing without imitating an Indian accent."
+  },
+  "immutable_attributes": [
+    "facial_structure",
+    "skin_tone",
+    "eyes",
+    "eyebrows",
+    "hairstyle",
+    "hair_color",
+    "apparent_age",
+    "body_proportions",
+    "signature_wardrobe",
+    "illustration_style"
+  ],
+  "reference_policy": {
+    "primary_reference": "master-sheet.png",
+    "identity_priority": "Preserve the original uploaded character's face, hair, complexion, outfit and illustration style. The master sheet documents the extended full-body design; unapproved lower-body design details remain provisional.",
+    "usage": "Attach the master sheet and this JSON to each illustration brief. Do not invent outfit changes, accessories or features unless explicitly requested."
+  }
+}

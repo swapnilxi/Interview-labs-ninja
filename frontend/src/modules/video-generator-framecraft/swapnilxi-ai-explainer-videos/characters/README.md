@@ -1,0 +1,3 @@
+# Swapnilxi AI Explainer Videos — character library
+
+Alex (`SWAPNILXI_CHAR_01`) and Veena (`SWAPNILXI_CHAR_02`) have individual master sheets and identity-only JSON with separately specified speaking preferences. Their original upper-body features and clothing are locked. Lower-body extensions and footwear are proposed and await approval. Use the appropriate master sheet and JSON in each future illustration request. Pose, expression, scene, and animation instructions are separate creative briefs, not fixed identity traits. Neither voice is assigned to a particular TTS provider yet. These model sheets are not layered rigs.

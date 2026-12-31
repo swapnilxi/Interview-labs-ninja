@@ -2,7 +2,7 @@
   "schema_version": "1.3.0",
   "registry_id": "LCB_FARMVERSE_VOICES",
   "brand": "LCB Fertilizers",
-  "universe": "LCB FarmVerse",
+  "universe": "LCB Farmiverse",
   "provider": "elevenlabs",
   "default_language": "hi",
   "supported_languages": [
@@ -251,10 +251,10 @@
     "Potassium": "पोटैशियम"
   },
   "integration": {
-    "module": "LCB FarmVerse",
+    "module": "LCB Farmiverse",
     "parent_module": "Framecraft",
     "brand_visibility": "LCB Fertilizers",
-    "registry_path": "farmverse/voices/voice-registry.json",
+    "registry_path": "farmiverse/voices/voice-registry.json",
     "api_key_storage": "server_environment",
     "status": "configuration_only"
   },
@@ -288,7 +288,7 @@
         "volume": 0
       },
       "live_validation": "pending",
-      "registry_path": "farmverse/voices/fish-audio-registry.json"
+      "registry_path": "farmiverse/voices/fish-audio-registry.json"
     }
   }
 }

@@ -4,5 +4,6 @@
   "name": "Swapnilxi AI Explainer Videos",
   "slug": "swapnilxi-ai-explainer-videos",
   "purpose": "Educational explainer videos for artificial intelligence and computer vision",
-  "brand_independent": true
+  "brand_independent": true,
+  "character_registry": "characters/character-registry.json"
 }

@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "SWAPNILXI_AI_EXPLAINER_CHARACTERS",
+  "organization": "Swapnilxi",
+  "project": "Swapnilxi AI Explainer Videos",
+  "visual_identity_lock": true,
+  "characters": [
+    {
+      "character_id": "SWAPNILXI_CHAR_01",
+      "name": "Alex",
+      "identity": "alex/identity.json",
+      "master_sheet": "alex/master-sheet.png"
+    },
+    {
+      "character_id": "SWAPNILXI_CHAR_02",
+      "name": "Veena",
+      "identity": "veena/identity.json",
+      "master_sheet": "veena/master-sheet.png"
+    }
+  ]
+}

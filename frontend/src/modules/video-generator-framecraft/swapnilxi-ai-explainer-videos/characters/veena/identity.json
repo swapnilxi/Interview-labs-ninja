@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0.0",
+  "organization": "Swapnilxi",
+  "project": "Swapnilxi AI Explainer Videos",
+  "identity_lock": true,
+  "character_id": "SWAPNILXI_CHAR_02",
+  "character_name": "Veena",
+  "character_profile": {
+    "gender": "female",
+    "background": "Indian-American",
+    "apparent_age": "Young adult"
+  },
+  "physical_appearance": {
+    "face": {
+      "shape": "Youthful softly tapered oval face and natural rounded chin",
+      "complexion": "Warm medium brown with golden undertones, matching source",
+      "eyes": {
+        "color": "Dark brown",
+        "shape": "Large expressive almond-shaped eyes",
+        "pupils": "Dark and aligned",
+        "lash_line": "Subtle dark upper eyeliner and lashes consistent with the original"
+      },
+      "eyebrows": "Thick dark brown, softly arched",
+      "nose": "Softly defined and proportionate",
+      "mouth": "Friendly natural smile, expressive lip contour",
+      "ears": "Natural proportions, partly concealed by hair"
+    },
+    "hair": {
+      "color": "Deep dark brown with subtle warm chestnut highlights",
+      "length": "Shoulder length",
+      "texture": "Soft loose waves, modest volume",
+      "style": "Distinct side part, side-swept front section and soft outward curling ends",
+      "silhouette": "Preserve original rounded wavy silhouette"
+    },
+    "body": {
+      "build": "Lean young-adult build",
+      "proportions": "Natural stylized young-adult head-to-body ratio, natural limb length, five-finger hands"
+    }
+  },
+  "wardrobe": {
+    "default_outfit": {
+      "outerwear": {
+        "garment": "Mustard yellow denim-style jacket",
+        "collar": "Traditional folded collar",
+        "front": "Worn open with metal buttons",
+        "details": "Two buttoned chest flap pockets, visible stitching, seams, rolled cuffs"
+      },
+      "innerwear": {
+        "garment": "Teal and cream color-block crewneck top",
+        "color_pattern": "Cream upper neckline and shoulder area, muted teal central block, cream lower section"
+      },
+      "lower_body": {
+        "garment": "High-waisted medium-blue straight-leg jeans",
+        "status": "Blue jeans visible at waist in source; full cut is proposed extension"
+      },
+      "footwear": {
+        "garment": "Warm cream low-top lace-up sneakers",
+        "sole": "Light beige",
+        "status": "proposed_full_body_extension"
+      },
+      "accessories": []
+    },
+    "wardrobe_lock": true,
+    "allow_alternate_outfits": "Only when explicitly requested"
+  },
+  "visual_style": {
+    "medium": "Detailed flat 2D cartoon illustration",
+    "contours": "Clean dark outlines, consistent line weight",
+    "shading": "Restrained cel shading with soft directional highlights",
+    "texture": "Smooth digital illustration with fine clothing seams and folds",
+    "color_rule": "Match the master sheet and original reference; palette descriptions are not calibrated color values.",
+    "master_sheet_background": "#808080",
+    "sticker_outline": "When a sticker is requested, use a smooth uniform white outer outline matching the source; keep regular illustrations and master sheets borderless.",
+    "palette": [
+      "Mustard yellow",
+      "Muted teal",
+      "Warm cream",
+      "Medium blue denim",
+      "Dark brown",
+      "Warm golden brown skin"
+    ]
+  },
+  "voice_direction": {
+    "language": "English",
+    "audience": "Indian and international English-speaking audiences",
+    "delivery": "Natural conversational, clear articulation, moderate pace and intelligible technical terminology",
+    "pronunciation": "Avoid exaggerated regional accents, unnecessarily fast delivery and heavily localized slang.",
+    "provider_selection": "Not assigned",
+    "accent": "Natural Indian-American English",
+    "audience_adaptation": "American English with subtle Indian-American pronunciation where natural, always conversational and easy for Indian audiences to understand; no caricature."
+  },
+  "immutable_attributes": [
+    "facial_structure",
+    "skin_tone",
+    "eyes",
+    "eyebrows",
+    "hairstyle",
+    "hair_color",
+    "apparent_age",
+    "body_proportions",
+    "signature_wardrobe",
+    "illustration_style"
+  ],
+  "reference_policy": {
+    "primary_reference": "master-sheet.png",
+    "identity_priority": "Preserve the original uploaded character's face, hair, complexion, outfit and illustration style. The master sheet documents the extended full-body design; unapproved lower-body design details remain provisional.",
+    "usage": "Attach the master sheet and this JSON to each illustration brief. Do not invent outfit changes, accessories or features unless explicitly requested."
+  }
+}
