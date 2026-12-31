@@ -1,0 +1,126 @@
+/* LabNinja mobile material system. Translucency is restricted to chrome and sheets,
+   not every card: content surfaces remain readable and avoid nested backdrop filters. */
+@media (max-width: 767px) {
+  :root {
+    --mobile-glass-solid: var(--color-card);
+    --mobile-glass-tint: color-mix(in srgb, var(--color-card) 80%, transparent);
+    --mobile-glass-edge: color-mix(in srgb, var(--color-foreground) 14%, var(--color-separator));
+    --mobile-glass-highlight: rgba(255,255,255,.82);
+    --mobile-glass-shadow: 0 12px 30px -15px rgba(15,23,42,.26), 0 2px 6px rgba(15,23,42,.06);
+    --mobile-ambient: color-mix(in srgb, var(--color-primary) 9%, transparent);
+    --mobile-pill-tint: color-mix(in srgb, var(--color-primary) 13%, var(--color-card));
+    --mobile-pill-edge: color-mix(in srgb, var(--color-primary) 16%, var(--color-separator));
+  }
+  .dark {
+    --mobile-glass-tint: color-mix(in srgb, var(--color-card) 82%, transparent);
+    --mobile-glass-highlight: rgba(255,255,255,.13);
+    --mobile-glass-shadow: 0 12px 30px -12px rgba(0,0,0,.65), 0 1px 4px rgba(0,0,0,.24);
+    --mobile-ambient: color-mix(in srgb, var(--color-primary) 11%, transparent);
+    --mobile-pill-tint: color-mix(in srgb, var(--color-primary) 15%, var(--color-card));
+  }
+
+  /* Solid fallback is the baseline, and also the user's high-readability option. */
+  :is(.mobile-tabbar, .app-header, .mobile-glass-surface, .ios-sheet, .app-drawer) {
+    background-color: var(--mobile-glass-solid);
+    border-color: var(--mobile-glass-edge);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html:not([data-mobile-surface="solid"]) :is(.mobile-tabbar, .app-header, .mobile-glass-surface) {
+      background-color: var(--mobile-glass-tint);
+      background-image: linear-gradient(180deg, color-mix(in srgb, var(--mobile-glass-highlight) 15%, transparent), transparent 55%);
+      -webkit-backdrop-filter: blur(18px) saturate(155%);
+      backdrop-filter: blur(18px) saturate(155%);
+    }
+    html:not([data-mobile-surface="solid"]) :is(.ios-sheet, .app-drawer) {
+      background-color: color-mix(in srgb, var(--color-card) 94%, transparent);
+      background-image: radial-gradient(ellipse 90% 18rem at 50% 0%, var(--mobile-ambient), transparent 75%);
+      -webkit-backdrop-filter: blur(15px) saturate(125%);
+      backdrop-filter: blur(15px) saturate(125%);
+    }
+  }
+
+  /* One restrained mood light at the top of the application canvas: no fixed or animated blur layers. */
+  html:not([data-mobile-surface="solid"]) :is(.lab-page, .lab-shell, .todo-shell, .mobile-ambient-surface) {
+    background-image: radial-gradient(ellipse 115% 320px at 50% 0%, var(--mobile-ambient), transparent 76%);
+    background-repeat: no-repeat;
+  }
+  /* A glass rim and specular highlight convey depth without changing card layout. */
+  html:not([data-mobile-surface="solid"]) .mobile-tabbar {
+    border-color: var(--mobile-glass-edge);
+    box-shadow: inset 0 1px 0 var(--mobile-glass-highlight), var(--mobile-glass-shadow),
+      0 0 28px -16px var(--color-primary);
+  }
+  html:not([data-mobile-surface="solid"]) .app-header {
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--mobile-glass-highlight) 22%, transparent);
+  }
+  html:not([data-mobile-surface="solid"]) :is(.ios-sheet, .app-drawer) {
+    box-shadow: inset 0 1px 0 var(--mobile-glass-highlight), var(--mobile-glass-shadow);
+  }
+  html:not([data-mobile-surface="solid"]) .mobile-tab-orb-well::before {
+    background: color-mix(in srgb, var(--color-card) 90%, var(--color-background));
+    border-color: var(--mobile-glass-edge);
+  }
+  html:not([data-mobile-surface="solid"]) .mobile-tabbar[data-motion-glide]::before {
+    background: linear-gradient(168deg, var(--mobile-pill-tint), color-mix(in srgb, var(--color-primary) 5%, var(--color-card)));
+    box-shadow: inset 0 1px 0 var(--mobile-glass-highlight), inset 0 0 0 1px var(--mobile-pill-edge);
+    border-radius: 999px;
+  }
+  html:not([data-mobile-surface="solid"]) :is(.todo-segmented, .ios-segmented, .ds-tabs) {
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mobile-glass-highlight) 30%, transparent);
+  }
+  html:not([data-mobile-surface="solid"]) :is(.todo-segmented, .ios-segmented)[data-motion-glide]::before {
+    background: linear-gradient(165deg, var(--motion-pill-bg), color-mix(in srgb, var(--color-card) 94%, var(--color-primary)));
+    box-shadow: inset 0 1px 0 var(--mobile-glass-highlight), var(--motion-pill-shadow);
+  }
+  html:not([data-mobile-surface="solid"]) .ds-tabs-thumb {
+    box-shadow: inset 0 1px 0 var(--mobile-glass-highlight), var(--motion-pill-shadow);
+  }
+  /* Small, static glow on meaningful focal controls; preserve Pokémon / Dragon Ball artwork. */
+  html:not([data-mobile-surface="solid"]) .mobile-tab-orb-disc {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 0 20px -1px color-mix(in srgb, var(--color-primary) 39%, transparent), 0 7px 15px -7px rgba(0,0,0,.42);
+  }
+  .mobile-tab { min-height: 44px; touch-action: manipulation; }
+  .sheet-done, .nav-avatar { min-height: 44px; }
+  .nav-avatar { min-width: 44px; }
+  .drawer-row { min-height: 46px; }
+  :is(.todo-segmented, .ios-segmented, .ds-tabs) { scroll-padding-inline: 8px; }
+  :is(.todo-segment, .ios-segment, .ds-tab) { min-height: 40px; touch-action: manipulation; }
+  .mobile-tabbar { transition: opacity 180ms ease-out, transform var(--motion-spring-time) var(--motion-spring); }
+  .mobile-tab:active:not(.mobile-tab-orb) { transform: scale(.94); }
+  .mobile-tab-orb:active .mobile-tab-orb-disc { transform: scale(.94); }
+  .app-drawer[data-open="true"] { transition-timing-function: var(--motion-spring); }
+  /* A regular route surface recedes behind More, which is not a portalled Modal. Never scale the drawer itself. */
+  [data-motion-stage] > :is(.lab-page, .lab-shell, .todo-shell, main) {
+    transform-origin: center top;
+    transition: transform var(--motion-spring-time) var(--motion-spring);
+  }
+  body:has(.app-drawer[data-open="true"]) [data-motion-stage] > :is(.lab-page, .lab-shell, .todo-shell, main):not(:has(.app-drawer)) {
+    transform: scale(.92);
+  }
+
+  html[data-mobile-surface="solid"] :is(.mobile-tabbar, .app-header, .mobile-glass-surface, .ios-sheet, .app-drawer) {
+    background-color: var(--mobile-glass-solid); background-image: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  html[data-motion="reduced"] :is(.mobile-tab, .mobile-tabbar, .mobile-tab-orb-disc, .app-drawer, .app-drawer-backdrop) {
+    transition-duration: 0ms !important; transform: none;
+  }
+  /* Closed drawers still need their original off-screen transform. */
+  html[data-motion="reduced"] .app-drawer:not([data-open="true"]) { transform: translateY(100%); }
+  html[data-motion="reduced"] [data-motion-stage] > :is(.lab-page,.lab-shell,.todo-shell,main) { transform: none !important; }
+  @media (max-width: 360px) {
+    .mobile-tabbar { left: calc(.5rem + var(--safe-left)); right: calc(.5rem + var(--safe-right)); }
+    .mobile-tab { font-size: 10px; gap: 2px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.mobile-tab, .mobile-tabbar, .mobile-tab-orb-disc, .app-drawer, .app-drawer-backdrop) { transition-duration: 0ms !important; }
+    .mobile-tab:active:not(.mobile-tab-orb), .mobile-tab-orb:active .mobile-tab-orb-disc { transform: none; }
+    [data-motion-stage] > :is(.lab-page,.lab-shell,.todo-shell,main) { transform: none !important; }
+  }
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    html:not([data-mobile-surface="solid"]) :is(.mobile-tabbar, .app-header, .mobile-glass-surface, .ios-sheet, .app-drawer) {
+      background: var(--mobile-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+    }
+    html:not([data-mobile-surface="solid"]) :is(.lab-page, .lab-shell, .todo-shell, .mobile-ambient-surface) { background-image: none; }
+  }
+}

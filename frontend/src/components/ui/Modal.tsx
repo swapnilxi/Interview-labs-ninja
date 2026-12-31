@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isMotionReduced } from '@/lib/ui/motion';
+import { hapticTick, isMotionReduced } from '@/lib/ui/motion';
+import { shouldDismissSheet } from '@/lib/ui/mobileSurface';
 import { inertOthers, isTopLayer, lockScroll, popLayer, pushLayer } from '@/lib/ui/layers';
 
 /**
@@ -32,6 +33,7 @@ function attachSheetDrag(panel: HTMLElement, close: () => void): () => void {
   let startT = 0;
   let dy = 0;
   let pointer: number | null = null;
+  let crossed = false;
 
   const onDown = (event: PointerEvent) => {
     if (window.innerWidth >= 640 || event.button !== 0) return;
@@ -40,6 +42,7 @@ function attachSheetDrag(panel: HTMLElement, close: () => void): () => void {
     startY = event.clientY;
     startT = performance.now();
     dy = 0;
+    crossed = false;
     panel.style.transition = 'none';
     (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
   };
@@ -49,13 +52,15 @@ function attachSheetDrag(panel: HTMLElement, close: () => void): () => void {
     // Down follows the finger; up resists (a sheet does not grow past its height).
     dy = raw > 0 ? raw : raw / 6;
     panel.style.transform = `translateY(${dy}px)`;
+    if (dy > 110 && !crossed) { crossed = true; hapticTick(); }
   };
   const onUp = (event: PointerEvent) => {
     if (pointer !== event.pointerId) return;
     pointer = null;
     const velocity = dy / Math.max(1, performance.now() - startT);
-    panel.style.transition = 'transform 220ms cubic-bezier(0.32, 0.72, 0, 1)';
-    if (dy > 110 || (dy > 24 && velocity > 0.55)) {
+    panel.style.transition = isMotionReduced() ? 'none' : 'transform 220ms var(--motion-spring)';
+    if (shouldDismissSheet(dy, velocity)) {
+      if (!crossed) hapticTick();
       panel.dataset.dragged = 'true';
       panel.style.transform = 'translateY(105%)';
       close();
@@ -64,18 +69,24 @@ function attachSheetDrag(panel: HTMLElement, close: () => void): () => void {
     }
   };
 
+  const onCancel = (event: PointerEvent) => {
+    if (pointer !== event.pointerId) return;
+    pointer = null;
+    panel.style.transition = isMotionReduced() ? 'none' : 'transform 220ms var(--motion-spring)';
+    panel.style.transform = '';
+  };
   for (const handle of handles) {
     handle.addEventListener('pointerdown', onDown);
     handle.addEventListener('pointermove', onMove);
     handle.addEventListener('pointerup', onUp);
-    handle.addEventListener('pointercancel', onUp);
+    handle.addEventListener('pointercancel', onCancel);
   }
   return () => {
     for (const handle of handles) {
       handle.removeEventListener('pointerdown', onDown);
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', onUp);
-      handle.removeEventListener('pointercancel', onUp);
+      handle.removeEventListener('pointercancel', onCancel);
     }
     // Reopening the same sheet starts from rest.
     window.setTimeout(() => {
@@ -237,7 +248,7 @@ export default function Modal({
 
     // Phones: a bottom sheet can be dragged down by its grabber / title row to dismiss it (pointer events, so the
     // same on Android and iOS). Released past a threshold, or flicked, it closes; otherwise it springs back.
-    const detachDrag = panel.querySelector('[data-sheet-grabber], .ios-sheet-head')
+    const detachDrag = closeOnBackdrop && panel.querySelector('[data-sheet-grabber], .ios-sheet-head')
       ? attachSheetDrag(panel, () => onCloseRef.current())
       : () => {};
 
