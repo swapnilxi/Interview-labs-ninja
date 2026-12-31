@@ -155,7 +155,7 @@ export default function ProjectCard({ project, onDelete, isCompact = false, isPi
               </button>
             )}
           {onDelete && (
-              {confirmDelete ? (
+            confirmDelete ? (
                 <>
                   <span className="text-xs font-medium text-error">Sure?</span>
                   <button
@@ -180,7 +180,8 @@ export default function ProjectCard({ project, onDelete, isCompact = false, isPi
                 >
                   <Icon name="TrashIcon" size={14} />
                 </button>
-              )}
+            )
+          )}
           </div>
         </div>
       )}
