@@ -14,10 +14,14 @@
     "role": "Mohit's father and experienced farmer",
     "apparent_age": "Mature, active adult",
     "personality": [
-      "warm",
+      "intelligent",
       "wise",
+      "observant",
+      "practical",
+      "calm",
+      "warm",
       "occasionally humorous",
-      "approachable"
+      "curious when the situation warrants"
     ]
   },
   "physical_appearance": {
@@ -26,10 +30,10 @@
       "complexion": "Warm medium-brown sun-warmed complexion",
       "eyes": {
         "color": "Dark brown",
-        "shape": "Warm expressive rounded eyes with natural mature eye contours",
-        "pupils": "Dark and aligned"
+        "shape": "Softly almond-rounded dark-brown eyes, gently narrower and calmer than an anxious or surprised expression; natural mature upper and lower eyelid contours",
+        "pupils": "Dark, aligned and steady, with perceptive focused eye contact"
       },
-      "eyebrows": "Thick grey-white brows with modest natural arch",
+      "eyebrows": "Thick grey-white brows, gently arched and relaxed at rest; avoid a permanent inward worried angle",
       "moustache": {
         "color": "Silver-white",
         "shape": "Full distinctive curved moustache, sweeping outward and slightly upward at both ends",
@@ -37,8 +41,10 @@
       },
       "beard": "None",
       "nose": "Softly defined mature nose matching reference",
-      "mouth": "Reassuring natural smile, visible under moustache as appropriate",
-      "age_details": "Subtle forehead creases, smile lines and mature cheek contours; not excessively elderly or frail"
+      "mouth": "Subtle confident, reassuring natural smile under his moustache",
+      "age_details": "Subtle forehead creases, smile lines and mature cheek contours; not excessively elderly or frail",
+      "default_expression": "Calm, self-assured, smart and observant; wise and approachable rather than constantly confused, worried, stern or arrogant",
+      "expression_guidance": "Troubled, uncertain, curious or surprised expressions are intentional story-specific reactions only; after the reaction, return to his naturally thoughtful composed demeanor."
     },
     "hair": {
       "visibility": "Mostly concealed by traditional pagdi; short dark-grey hair visible at the sides where appropriate",
@@ -112,7 +118,7 @@
   "voice_direction": {
     "language": "Hindi",
     "accent": "Natural Hindi with a subtle Eastern Uttar Pradesh accent",
-    "delivery": "Warm, wise, friendly, occasionally humorous; clear pronunciation, moderate pace",
+    "delivery": "Warm, intelligent, wise, composed, friendly and occasionally humorous; clear pronunciation and moderate pace",
     "preserve_existing_voice_assignments": true
   },
   "immutable_attributes": [
