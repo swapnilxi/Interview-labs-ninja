@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "LCB_FARMVERSE_VISUAL_CHARACTERS",
+  "organization": "LCB Fertilizers",
+  "series": "LCB Farmiverse",
+  "visual_identity_lock": true,
+  "voice_registries": {
+    "elevenlabs": "../voices/voice-registry.json",
+    "fish_audio": "../voices/fish-audio-registry.json"
+  },
+  "characters": [
+    {
+      "character_id": "LCB_CHAR_01",
+      "name": "Mohit",
+      "identity": "mohit/identity.json",
+      "master_sheet": "mohit/master-sheet.png",
+      "additional_reference": "mohit/expanded-pose-board.png"
+    },
+    {
+      "character_id": "LCB_CHAR_02",
+      "name": "Aadya",
+      "identity": "aadya/identity.json",
+      "master_sheet": "aadya/master-sheet.png"
+    }
+  ]
+}

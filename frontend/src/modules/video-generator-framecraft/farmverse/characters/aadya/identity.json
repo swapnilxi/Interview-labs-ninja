@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.1",
+  "project": "LCB Farmiverse",
+  "character_id": "LCB_CHAR_02",
+  "character_name": "Aadya",
+  "identity_lock": true,
+  "character_profile": {
+    "age_years": 22,
+    "gender": "female",
+    "origin": "Young Indian adult",
+    "apparent_age": "Young adult"
+  },
+  "physical_appearance": {
+    "face": {
+      "shape": "Soft rounded oval face, gently tapered jaw and rounded chin; match the approved reference exactly.",
+      "complexion": "Warm medium-brown Indian skin tone with warm golden undertones, as illustrated in the reference.",
+      "eyes": {
+        "color": "Dark brown",
+        "shape": "Large, expressive, softly rounded almond-shaped eyes",
+        "pupils": "Dark, centered and appropriately aligned",
+        "eyelashes": "Subtle defined upper lash line, consistent with the reference"
+      },
+      "eyebrows": "Dark brown, thick, softly arched",
+      "nose": "Small, softly defined, proportionate to the reference",
+      "mouth": "Soft natural lip contour and friendly smile",
+      "ears": "Natural proportions, partly framed by hair",
+      "identity_rule": "Preserve exact facial geometry and feature placement from the approved reference."
+    },
+    "hair": {
+      "color": "Deep dark brown",
+      "length": "Shoulder length",
+      "parting": "Side part",
+      "style": "Smooth side-swept front section and softly curved ends",
+      "silhouette": "Rounded shoulder-length bob with gentle volume and outward-curving ends, matching reference",
+      "hairline": "Preserve the approved reference shape and parting"
+    },
+    "body": {
+      "build": "Lean, natural young adult physique",
+      "proportions": "Original stylized young-adult proportions; preserve head-to-body ratio, torso, limb length and silhouette",
+      "height": "Match the reference proportions and established scale relative to Mohit",
+      "hands": "Natural five-finger anatomy"
+    }
+  },
+  "wardrobe": {
+    "default_outfit": {
+      "upper_body": {
+        "garment": "Solid crewneck top",
+        "color": "Warm terracotta red / burnt orange",
+        "sleeves": "Long sleeves rolled or gathered to around the elbows",
+        "fit": "Relaxed fit, tucked into high-waisted trousers",
+        "neckline": "Rounded crew neck",
+        "pattern": "Solid, unbranded"
+      },
+      "lower_body": {
+        "garment": "High-waisted straight-leg trousers",
+        "color": "Muted deep olive green",
+        "details": "Front waistband with a single light button, side pockets, subtle folds, ankle-length hems",
+        "fit": "Relaxed straight-leg",
+        "pattern": "Solid, unbranded"
+      },
+      "footwear": {
+        "type": "Casual lace-up sneakers",
+        "color": "Warm cream / ivory",
+        "sole": "Light beige"
+      },
+      "accessories": [
+        {
+          "type": "Small gold hoop earrings",
+          "placement": "Both ears"
+        },
+        {
+          "type": "Wristwatch",
+          "strap": "Dark brown",
+          "face": "Small warm gold / cream-toned round face",
+          "placement": "Anatomical left wrist"
+        }
+      ]
+    },
+    "wardrobe_lock": true,
+    "allow_alternate_outfits": "Only when explicitly requested"
+  },
+  "visual_style": {
+    "medium": "Warm flat 2D cartoon / editorial cutout illustration",
+    "shape_language": "Clean, smooth, readable silhouettes",
+    "outlines": "Subtle consistent contour lines",
+    "shading": "Restrained warm cel shading, no heavy rendering",
+    "texture": "Smooth illustrated surfaces",
+    "palette": [
+      "Deep dark brown",
+      "Warm golden medium-brown skin",
+      "Terracotta red",
+      "Muted olive green",
+      "Cream ivory",
+      "Warm beige",
+      "Subtle gold"
+    ],
+    "color_rule": "Match colors to the visual reference; color descriptions are not calibrated swatches."
+  },
+  "immutable_attributes": [
+    "facial_geometry",
+    "skin_tone",
+    "eye_shape_and_color",
+    "eyebrows",
+    "hair_shape_and_color",
+    "apparent_age",
+    "body_proportions",
+    "default_wardrobe",
+    "accessory_placement",
+    "original_illustration_style"
+  ],
+  "reference_policy": {
+    "primary_reference": "Approved Aadya master character sheet (LCB_CHAR_02)",
+    "original_reference": "AADYA character reference sheet.png",
+    "conflict_resolution": "Approved visual reference takes precedence over descriptive wording.",
+    "generation_rule": "Preserve the visual identity for every requested illustration; change clothing only by explicit instruction."
+  }
+}

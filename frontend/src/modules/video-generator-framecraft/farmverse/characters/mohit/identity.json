@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.1",
+  "project": "LCB Farmiverse",
+  "character_id": "LCB_CHAR_01",
+  "character_name": "Mohit",
+  "identity_lock": true,
+  "character_profile": {
+    "age_years": 22,
+    "gender": "male",
+    "origin": "Young Indian adult",
+    "apparent_age": "Young adult"
+  },
+  "physical_appearance": {
+    "face": {
+      "shape": "Youthful softly rounded face with a gently defined jawline; match reference exactly.",
+      "complexion": "Warm medium-brown Indian skin tone, matching the original illustrations.",
+      "facial_hair": "Clean-shaven",
+      "eyes": {
+        "color": "Dark brown",
+        "shape": "Large, expressive, naturally rounded",
+        "pupils": "Dark, centered and properly aligned"
+      },
+      "eyebrows": "Thick dark brown, naturally curved",
+      "nose": "Softly defined and proportionate to the original face",
+      "mouth": "Natural youthful smile and expressive lip contour",
+      "ears": "Natural proportions matching the original reference",
+      "identity_rule": "Never alter original facial geometry or feature placement."
+    },
+    "hair": {
+      "color": "Deep dark brown",
+      "length": "Short",
+      "texture": "Thick, voluminous, wavy",
+      "style": "Naturally side-swept with soft curls",
+      "silhouette": "Distinctive rounded, wavy silhouette",
+      "hairline": "Preserve original reference"
+    },
+    "body": {
+      "build": "Lean, average young-adult physique",
+      "proportions": "Consistent stylized young-adult anatomy; preserve original head-to-body ratio, torso, limb lengths and silhouette",
+      "height": "Match established scale relative to Aadya",
+      "hands": "Natural five-finger anatomy"
+    }
+  },
+  "wardrobe": {
+    "default_outfit": {
+      "upper_body": {
+        "garment": "Short-sleeved polo shirt",
+        "color": "Muted olive green",
+        "fit": "Regular fit",
+        "collar": "Traditional folded polo collar",
+        "buttons": "Two light cream buttons",
+        "pattern": "Solid, unbranded"
+      },
+      "lower_body": {
+        "garment": "Straight-leg trousers",
+        "color": "Warm tan",
+        "fit": "Relaxed regular fit",
+        "pattern": "Solid, unbranded"
+      },
+      "footwear": {
+        "type": "Casual lace-up sneakers",
+        "color": "Cream and warm ivory",
+        "sole": "Light beige"
+      },
+      "accessories": [
+        {
+          "type": "Wristwatch",
+          "color": "Dark brown or black",
+          "placement": "Anatomical left wrist",
+          "style": "Simple casual watch"
+        }
+      ]
+    },
+    "wardrobe_lock": true,
+    "allow_alternate_outfits": "Only when explicitly requested"
+  },
+  "visual_style": {
+    "medium": "Warm flat 2D cartoon / editorial cutout illustration",
+    "shape_language": "Clean, smooth, readable silhouettes",
+    "outlines": "Subtle consistent contour lines",
+    "shading": "Restrained warm cel shading, no heavy rendering",
+    "texture": "Smooth illustrated surfaces",
+    "palette": [
+      "Deep dark brown",
+      "Warm medium-brown skin",
+      "Muted olive green",
+      "Warm tan",
+      "Cream",
+      "Ivory"
+    ],
+    "color_rule": "Match exact colors to visual reference; descriptions are not calibrated swatches."
+  },
+  "immutable_attributes": [
+    "facial_geometry",
+    "skin_tone",
+    "eye_shape_and_color",
+    "eyebrows",
+    "hair_shape_and_color",
+    "apparent_age",
+    "body_proportions",
+    "default_wardrobe",
+    "accessory_placement",
+    "original_illustration_style"
+  ],
+  "reference_policy": {
+    "primary_reference": "master-sheet.png",
+    "secondary_reference": "expanded-pose-board.png",
+    "conflict_resolution": "Approved visual reference takes precedence over descriptive wording.",
+    "generation_rule": "Preserve the visual identity for every requested illustration; change clothing only by explicit instruction."
+  }
+}
