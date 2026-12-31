@@ -1,0 +1,103 @@
+/* Global LabNinja motion system. Existing layouts, theme tokens and semantic controls stay intact. */
+:root {
+  --motion-handoff: 280ms;
+  --motion-spring-time: 300ms;
+  --motion-spring: cubic-bezier(.22, 1.12, .36, 1);
+  --motion-hold-time: 1000ms;
+  --motion-pill-bg: var(--color-card);
+  --motion-pill-shadow: 0 1px 2px rgb(16 24 40 / .10), 0 2px 8px -2px rgb(16 24 40 / .08);
+}
+.dark { --motion-pill-bg: #3a4457; --motion-pill-shadow: 0 1px 2px rgb(0 0 0 / .35); }
+
+/* One measured pill; the original selection remains the fallback before JS or without CSS support. */
+:is(.todo-segmented, .ios-segmented, .cs-tabbar, [data-motion-tabs]) { position: relative; }
+[data-motion-glide="true"] { isolation: isolate; }
+[data-motion-glide="true"]::before {
+  content: ""; position: absolute; pointer-events: none; z-index: 0;
+  left: 0; top: 0; width: var(--glide-w); height: var(--glide-h);
+  transform: translate(var(--glide-x), var(--glide-y));
+  border-radius: 9px; background: var(--motion-pill-bg); box-shadow: var(--motion-pill-shadow);
+  transition: transform var(--motion-spring-time) var(--motion-spring),
+    width var(--motion-spring-time) var(--motion-spring), height var(--motion-spring-time) var(--motion-spring);
+}
+[data-motion-glide="true"] > :is(button, a) { position: relative; z-index: 1; }
+[data-motion-glide="true"] > :is(button, a):is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"], .ios-segment-active, .cs-tab-active, .mobile-tab-active) {
+  background: transparent !important; box-shadow: none !important;
+}
+.cs-tabbar[data-motion-glide]::before { border-radius: 999px; background: var(--color-foreground); box-shadow: none; }
+.mobile-tabbar[data-motion-glide]::before { border-radius: 999px; background: var(--color-fill); box-shadow: none; }
+[data-motion-tabs][data-motion-glide]::before { background: color-mix(in srgb, var(--color-primary) 13%, var(--color-card)); box-shadow: none; }
+.ds-tabs-thumb[data-ready="true"] {
+  transition: transform var(--motion-spring-time) var(--motion-spring), width var(--motion-spring-time) var(--motion-spring);
+}
+@media (forced-colors: active) {
+  [data-motion-glide="true"]::before { outline: 2px solid Highlight; box-shadow: none; }
+}
+
+/* A real skeleton layer overlays the arriving content while both exchange opacity. */
+.motion-handoff { position: relative; min-width: 0; }
+.motion-skeleton { display: block; overflow: hidden; position: relative; border-radius: .5rem; background: var(--color-fill); }
+.motion-skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-foreground) 7%, transparent), transparent);
+  animation: motion-shimmer 1300ms ease-in-out infinite;
+}
+@keyframes motion-shimmer { to { transform: translateX(100%); } }
+@keyframes motion-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes motion-out { from { opacity: 1; } to { opacity: 0; } }
+.motion-handoff-in { animation: motion-in var(--motion-handoff) ease-out both; }
+.motion-handoff-out {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden;
+  animation: motion-out var(--motion-handoff) ease-out both;
+}
+.motion-image-ready { animation: motion-in var(--motion-handoff) ease-out both; }
+
+/* Liquid reaction, preserving the original control's hit target and accessible name. */
+.motion-reaction { display: inline-block; flex-shrink: 0; position: relative; vertical-align: middle; }
+.motion-reaction svg { display: block; width: 100%; height: 100%; }
+.motion-reaction-fill { position: absolute; inset: 0; clip-path: inset(100% 0 0);
+  transition: clip-path var(--motion-handoff) var(--motion-spring); }
+.motion-reaction[data-active="true"] .motion-reaction-fill { clip-path: inset(0 0 0); }
+.motion-number { font-variant-numeric: tabular-nums; white-space: pre; }
+.motion-digit-window { display: inline-block; overflow: hidden; vertical-align: bottom; line-height: 1.1; }
+.motion-digit-window > span { display: inline-block; }
+.motion-check { flex-shrink: 0; }
+.motion-check path { stroke-dasharray: 1; stroke-dashoffset: 0; animation: motion-draw-check 320ms ease-out both; }
+@keyframes motion-draw-check { from { stroke-dashoffset: 1; } }
+.motion-hold { position: relative; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.motion-hold-label { position: relative; z-index: 1; }
+.motion-hold-fill { position: absolute; inset: 0; pointer-events: none; background: currentColor;
+  opacity: .14; transform-origin: left; transform: scaleX(0); transition: transform 120ms ease-out; }
+.motion-hold[data-holding="true"] .motion-hold-fill { transform: scaleX(1); transition: transform var(--motion-hold-time) linear; }
+
+/* Only mobile sheets recede the actual page; dialogs and portals are outside the stage. */
+[data-motion-stage] { min-width: 0; transform-origin: 50% var(--motion-stage-origin, 50vh);
+  transition: transform var(--motion-spring-time) var(--motion-spring); }
+@media (max-width: 639px) {
+  body:has(> [data-motion-sheet][data-state="open"]) > [data-motion-stage] { transform: scale(.92); }
+  body:has(> [data-motion-sheet][data-state="open"]) > .mobile-tabbar { opacity: 0; }
+}
+.swipe-stack-card { transition-timing-function: var(--motion-spring); }
+
+/* A preference is an enhancement to, never an override of, the OS preference. Keep status and hold feedback visible. */
+html[data-motion="reduced"] {
+  --motion-handoff: 0ms; --motion-spring-time: 0ms;
+}
+html[data-motion="reduced"] .motion-skeleton::after,
+html[data-motion="reduced"] :is( .motion-check path, .motion-image-ready,
+  .motion-handoff-in, .motion-handoff-out, .animate-fadeIn, .animate-pulse) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+html[data-motion="reduced"] [data-motion-glide]::before,
+html[data-motion="reduced"] :is([data-motion-stage], .ds-tabs-thumb, .motion-reaction-fill, .swipe-stack-card) { transition-duration: 0ms !important; }
+html[data-motion="reduced"] [data-motion-stage] { transform: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-handoff: 0ms; --motion-spring-time: 0ms; }
+  .motion-skeleton::after,
+  :is( .motion-check path, .motion-image-ready, .motion-handoff-in, .motion-handoff-out) { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  [data-motion-glide]::before,
+  :is([data-motion-stage], .ds-tabs-thumb, .motion-reaction-fill, .swipe-stack-card) { transition-duration: 0ms !important; }
+  [data-motion-stage] { transform: none !important; }
+}
+
+html[data-motion="reduced"] [data-modal-root], html[data-motion="reduced"] [data-modal-root] > .ui-modal-panel { animation-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) { [data-modal-root], [data-modal-root] > .ui-modal-panel { animation-duration: .01ms !important; } }
+.motion-progress-button { min-width: 6.5rem; }
+.motion-image-loading { background-color: var(--color-fill); }

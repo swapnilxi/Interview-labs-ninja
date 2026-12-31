@@ -1,5 +1,8 @@
 'use client';
 
+import { isMotionReduced, velocityTilt, hapticTick } from '@/lib/ui/motion';
+import { LiquidReaction, RollingNumber } from '@/components/ui/MotionPrimitives';
+
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { ContentCard, QuizDisplayMode, TopicMeta } from '../types';
 import SwipeCardItem from './SwipeCardItem';
@@ -41,11 +44,7 @@ interface SwipeDeckViewProps {
 /** Resting place of the cards under the top one (the top card has no transform). */
 const STACK_DEPTH = 3;
 
-function reducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  );
-}
+const reducedMotion = isMotionReduced;
 
 export default function SwipeDeckView({
   remaining,
@@ -93,7 +92,7 @@ export default function SwipeDeckView({
     const w = el.offsetWidth || 320;
     const p = Math.min(Math.abs(dx) / (w * 0.32), 1);
     el.style.transition = 'none';
-    el.style.transform = `translate3d(${dx}px, ${Math.abs(dx) * 0.05}px, 0) rotate(${(dx / w) * 12}deg)`;
+    el.style.transform = `translate3d(${dx}px, ${reducedMotion() ? 0 : Math.abs(dx) * 0.05}px, 0) rotate(${reducedMotion() ? 0 : velocityTilt(dx, w, drag.current.v)}deg)`;
     el.style.setProperty('--save-o', String(dx > 0 ? p : 0));
     el.style.setProperty('--skip-o', String(dx < 0 ? p : 0));
     const back = backRef.current;
@@ -164,6 +163,7 @@ export default function SwipeDeckView({
       const card = remaining[0];
       if (!card || leavingRef.current) return;
       leavingRef.current = true;
+      hapticTick();
       const quick = reducedMotion();
       const el = frontRef.current;
       if (el && !quick) {
@@ -322,7 +322,7 @@ export default function SwipeDeckView({
           />
         </div>
         <span className="tabular-nums">
-          {Math.min(done + 1, total)} / {total}
+          <RollingNumber value={Math.min(done + 1, total)} /> / {total}
         </span>
       </div>
 
@@ -423,7 +423,7 @@ export default function SwipeDeckView({
           title="Save (→)"
           aria-label={topSaved ? 'Already saved, keep and continue' : 'Save card'}
         >
-          <Icon name="BookmarkIcon" size={26} variant={topSaved ? 'solid' : 'outline'} />
+          <LiquidReaction kind="bookmark" size={26} active={topSaved} />
         </button>
         <button
           type="button"

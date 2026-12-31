@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Icon from '@/components/ui/AppIcon';
+import { ActionFeedback } from '@/components/ui/MotionPrimitives';
 import AutoSaveStatus from '@/components/ui/AutoSaveStatus';
 import type { AutoSaveState } from '@/lib/ui/useAutoSave';
 
@@ -33,6 +33,7 @@ export default function SaveControl({
   className = '',
 }: SaveControlProps) {
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [confirmed, setConfirmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -49,8 +50,11 @@ export default function SaveControl({
   }, [state]);
 
   const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     const ok = await onSave().catch(() => false);
+    saving.current = false;
     setBusy(false);
     if (!ok) return;
     setConfirmed(true);
@@ -80,21 +84,13 @@ export default function SaveControl({
       <button
         type="button"
         onClick={() => void save()}
-        disabled={busy}
+        disabled={busy || confirmed}
+        aria-busy={busy}
         aria-keyshortcuts="Control+S Meta+S"
         title="Save now (Ctrl+S or Cmd+S)"
-        className={`todo-btn ${waiting && !confirmed ? 'todo-btn-primary' : 'todo-btn-quiet'} h-9 shrink-0 px-[1.125rem] text-sm`}
+        className={`todo-btn motion-progress-button ${waiting && !confirmed ? 'todo-btn-primary' : 'todo-btn-quiet'} h-9 shrink-0 px-[1.125rem] text-sm`}
       >
-        {confirmed ? (
-          <>
-            <Icon name="CheckIcon" size={15} variant="solid" />
-            Saved
-          </>
-        ) : busy ? (
-          'Saving…'
-        ) : (
-          'Save'
-        )}
+        <ActionFeedback state={confirmed ? 'success' : busy ? 'pending' : 'idle'} idle="Save" pending="Saving…" success="Saved" />
       </button>
     </div>
   );

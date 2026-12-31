@@ -64,7 +64,7 @@ export default function ProjectScreen({
               <StatusBadge status={project.status} />
               {inUse && <UsedBadge />}
             </div>
-            <h2 className="mt-2 break-words font-heading text-[1.25rem] font-bold leading-tight tracking-[-0.018em] text-foreground">
+            <h2 data-motion-shared-target={`lab-project-${project.id}`} className="mt-2 break-words font-heading text-[1.25rem] font-bold leading-tight tracking-[-0.018em] text-foreground">
               {project.name}
             </h2>
             {project.description && (

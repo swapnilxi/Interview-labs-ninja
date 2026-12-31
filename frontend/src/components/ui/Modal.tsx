@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { isMotionReduced } from '@/lib/ui/motion';
 import { inertOthers, isTopLayer, lockScroll, popLayer, pushLayer } from '@/lib/ui/layers';
 
 /**
@@ -173,7 +174,7 @@ export default function Modal({
     }
     if (!wasOpenRef.current) return;
     wasOpenRef.current = false;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (isMotionReduced()) return;
     setClosing(true);
     const timer = window.setTimeout(() => setClosing(false), EXIT_MS);
     return () => window.clearTimeout(timer);
@@ -259,6 +260,7 @@ export default function Modal({
       data-modal-root=""
       data-state={isOpen ? 'open' : 'closing'}
       data-mobile-sheet={asSheet ? '' : undefined}
+      data-motion-sheet={asSheet || ownSheet ? '' : undefined}
       aria-hidden={isOpen ? undefined : true}
       className={`fixed inset-0 z-[200] ${backdropClassName} ${overlayClassName} ${isOpen ? '' : 'pointer-events-none'}`}
       onMouseDown={(event) => {

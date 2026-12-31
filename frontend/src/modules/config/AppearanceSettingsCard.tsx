@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
+import { getMotionPreference, setMotionPreference, type MotionPreference } from '@/lib/ui/motion';
 import {
   ACCENT_PRESETS,
   applyAccent,
@@ -58,6 +59,7 @@ export default function AppearanceSettingsCard({
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('expanded');
   const [hydrated, setHydrated] = useState(false);
   const [theme, setTheme] = useState('system');
+  const [motion, setMotion] = useState<MotionPreference>('system');
   const { applied, fallbackDefault } = useAppliedAccent();
 
   useEffect(() => {
@@ -66,6 +68,7 @@ export default function AppearanceSettingsCard({
     if (stored && !ACCENT_PRESETS.some((p) => p.hex?.toLowerCase() === stored.toLowerCase())) setCustomHex(stored);
     setSidebarMode(getStoredSidebarMode());
     setTheme(localStorage.getItem('lab-ninja-theme') || localStorage.getItem('interview-ninja-theme') || 'system');
+    setMotion(getMotionPreference());
     setHydrated(true);
     const unsub = subscribeSidebarMode((m) => setSidebarMode(m));
     return () => unsub();
@@ -116,6 +119,17 @@ export default function AppearanceSettingsCard({
           <option value="light">Light</option>
           <option value="dark">Dark</option>
           <option value="system">System</option>
+        </select>
+      </label>
+
+      <label className="mb-4 flex items-center justify-between gap-3 text-sm font-medium">
+        Motion
+        <select className="todo-input" value={motion} onChange={(event) => {
+          const value = event.target.value as MotionPreference;
+          setMotion(value); setMotionPreference(value);
+        }}>
+          <option value="system">Follow system</option>
+          <option value="reduced">Reduced motion</option>
         </select>
       </label>
 

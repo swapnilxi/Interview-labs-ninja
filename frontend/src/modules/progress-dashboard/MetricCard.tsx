@@ -1,4 +1,5 @@
 import Icon from '@/components/ui/AppIcon';
+import { RollingNumber } from '@/components/ui/MotionPrimitives';
 
 interface MetricCardProps {
   title: string;
@@ -46,7 +47,7 @@ export default function MetricCard({
         )}
       </div>
       <p className="ins-metric-value" data-empty={empty || undefined}>
-        {value}
+        {empty ? value : <RollingNumber value={value} />}
         {unit && <small>{unit}</small>}
       </p>
       <p className="ins-metric-note">{subtitle}</p>

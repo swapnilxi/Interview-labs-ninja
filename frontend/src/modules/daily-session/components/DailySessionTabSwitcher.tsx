@@ -3,6 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/ui/AppIcon';
+import { isMotionReduced, hapticTick } from '@/lib/ui/motion';
 import { useAuth } from '@/contexts/AuthContext';
 
 export type DailySessionTab =
@@ -70,6 +71,8 @@ export default function DailySessionTabSwitcher({ activeTab }: DailySessionTabSw
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
   // The first placement jumps into position; only later moves glide.
   const [glide, setGlide] = useState(false);
+  const previousTab = useRef(activeTab);
+  useEffect(() => { if (previousTab.current !== activeTab) { previousTab.current = activeTab; hapticTick(); } }, [activeTab]);
   const [fits, setFits] = useState(true);
 
   const mySpaceTab: TabConfig = {
@@ -110,7 +113,7 @@ export default function DailySessionTabSwitcher({ activeTab }: DailySessionTabSw
     const el = trackRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!wrap || !el || wrap.scrollWidth <= wrap.clientWidth) return;
     const left = el.offsetLeft - (wrap.clientWidth - el.offsetWidth) / 2;
-    wrap.scrollTo({ left, behavior: glide ? 'smooth' : 'auto' });
+    wrap.scrollTo({ left, behavior: glide && !isMotionReduced() ? 'smooth' : 'auto' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 

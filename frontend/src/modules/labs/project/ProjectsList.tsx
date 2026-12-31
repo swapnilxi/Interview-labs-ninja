@@ -171,12 +171,12 @@ export default function ProjectsList({
                     : 'lab-edge lab-edge-link'
                 }`}
               >
-                <Link href={projectHref(p.id)} className="todo-focus flex-1 rounded-t-2xl p-4">
+                <Link href={projectHref(p.id)} data-motion-shared-trigger="" className="todo-focus flex-1 rounded-t-2xl p-4">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <StatusBadge status={p.status} />
                     {inUse && <UsedBadge />}
                   </div>
-                  <h3 className="mt-2.5 break-words font-heading text-[0.9375rem] font-semibold leading-snug text-foreground">
+                  <h3 data-motion-shared-source={`lab-project-${p.id}`} className="mt-2.5 break-words font-heading text-[0.9375rem] font-semibold leading-snug text-foreground">
                     {p.name}
                   </h3>
                   <p className="mt-1 line-clamp-2 text-sm leading-relaxed mix-text-foreground/[0.68]">

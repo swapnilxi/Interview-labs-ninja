@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
+import { SkeletonHandoff, Skeleton } from '@/components/ui/MotionPrimitives';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { useLmsViewMode } from './context/LmsViewModeContext';
@@ -264,14 +265,18 @@ export default function LmsHomeModule() {
               )}
             </div>
 
-            {/* Classes Grid */}
-            {loading ? (
+            {/* Classes Grid: shaped placeholder crossfades into the real cards. */}
+            <SkeletonHandoff loading={loading} skeleton={
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[1.5rem] lg:gap-8">
                 {[1, 2, 3, 4, 5, 6].map((i) => (
-                  <div key={i} className="lms-panel min-h-[260px] animate-pulse" />
+                  <div key={i} className="lms-panel min-h-[260px] rounded-xl border p-5 flex flex-col">
+                    <div className="flex items-center gap-3"><Skeleton className="h-10 w-10" /><Skeleton className="h-4 w-24" /></div>
+                    <Skeleton className="mt-6 h-5 w-3/4" /><Skeleton className="mt-3 h-3 w-full" /><Skeleton className="mt-2 h-3 w-4/5" />
+                    <div className="mt-auto border-t border-border pt-5 flex justify-between"><Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-16" /></div>
+                  </div>
                 ))}
               </div>
-            ) : (
+            }>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[1.5rem] lg:gap-8">
                 {classes.map((cls, idx) => {
                   const canManage = canEdit || Boolean(user?.id && cls.owner_id === user.id);
@@ -291,7 +296,7 @@ export default function LmsHomeModule() {
                   );
                 })}
               </div>
-            )}
+            </SkeletonHandoff>
           </section>
         </div>
       )}
