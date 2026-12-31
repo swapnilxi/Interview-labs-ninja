@@ -17,3 +17,15 @@ test('SSR safely falls back to system motion without browser globals', () => {
   assert.equal(getMotionPreference(), 'system');
   assert.equal(isMotionReduced(), false);
 });
+
+import { getMobileSurface, shouldDismissSheet } from '../src/lib/ui/mobileSurface.ts';
+test('mobile surface SSR has a safe glass default', () => {
+  assert.equal(getMobileSurface(), 'glass');
+});
+test('mobile sheet dismisses deliberate gestures only', () => {
+  assert.equal(shouldDismissSheet(10, 1.5), false);
+  assert.equal(shouldDismissSheet(-120, 0), false);
+  assert.equal(shouldDismissSheet(80, .1), false);
+  assert.equal(shouldDismissSheet(111, .1), true);
+  assert.equal(shouldDismissSheet(30, .6), true);
+});

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
+import { hapticTick } from '@/lib/ui/motion';
 import Modal from '@/components/ui/Modal';
 import NotificationBell from '@/components/ui/NotificationCenter';
 import { LAB_GROUPS, LABS_HOME, LABS_PROJECT_LINK, isLabsPath, navigableLabsInGroup } from '@/modules/labs/common/labCatalog';
@@ -157,7 +158,9 @@ export default function MobileTabBar() {
 
   return (
     <>
-      <nav className="mobile-tabbar md:hidden" aria-label="Primary">
+      <nav className="mobile-tabbar md:hidden" aria-label="Primary" onClickCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest('a, button:not([disabled])')) hapticTick();
+      }}>
         <Link
           href="/daily-session?tab=session"
           className={tab(daily)}
@@ -172,6 +175,7 @@ export default function MobileTabBar() {
           onClick={() => setLabsOpen(true)}
           className={tab(onLabs)}
           aria-haspopup="dialog"
+          aria-expanded={labsOpen}
           aria-current={onLabs ? 'page' : undefined}
         >
           <Icon name="BeakerIcon" size={24} variant={onLabs ? 'solid' : 'outline'} />

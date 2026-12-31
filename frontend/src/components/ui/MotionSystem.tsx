@@ -1,6 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { getMotionPreference, hapticTick, isMotionReduced, MOTION_EVENT, SPRING } from '@/lib/ui/motion';
+import { getMobileSurface, MOBILE_SURFACE_KEY } from '@/lib/ui/mobileSurface';
 
 const TRACKS = '.todo-segmented, .ios-segmented, .cs-tabbar, .mobile-tabbar, [data-motion-tabs]';
 const ACTIVE = '[aria-selected="true"], [aria-pressed="true"], [aria-current="page"], .cs-tab-active, .ios-segment-active, .mobile-tab-active';
@@ -10,6 +11,7 @@ export default function MotionSystem() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.motion = getMotionPreference();
+    root.dataset.mobileSurface = getMobileSurface();
     let frame = 0;
     let disposed = false;
     let source: { id: string; rect: DOMRect; expires: number } | null = null;
@@ -36,7 +38,7 @@ export default function MotionSystem() {
         if (!tracks.has(track)) { tracks.add(track); resize?.observe(track); }
         const selected = active[0];
         const previous = activeByTrack.get(track);
-        if (previous && previous !== selected && performance.now() - recentInput < 700) hapticTick();
+        if (previous && previous !== selected && !track.classList.contains('mobile-tabbar') && performance.now() - recentInput < 700) hapticTick();
         activeByTrack.set(track, selected);
         const r = selected.getBoundingClientRect();
         const t = track.getBoundingClientRect();
@@ -93,6 +95,7 @@ export default function MotionSystem() {
     }
     function onStorage(event: StorageEvent) {
       if (event.key === 'labninja.motion.v1') { root.dataset.motion = getMotionPreference(); schedule(); }
+      if (event.key === MOBILE_SURFACE_KEY) root.dataset.mobileSurface = getMobileSurface();
     }
     document.addEventListener('click', click, true);
     document.addEventListener('input', range);

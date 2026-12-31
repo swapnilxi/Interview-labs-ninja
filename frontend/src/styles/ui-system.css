@@ -1,0 +1,99 @@
+/* Shared application UI. Keep authored documents, media and editor output independent. */
+:root {
+  --ui-1: .5rem;
+  --ui-2: 1rem;
+  --ui-3: 1.5rem;
+  --ui-4: 2rem;
+  --ui-6: 3rem;
+  --ui-meta: .8125rem;
+  --ui-body: 1rem;
+  --ui-section: 1.25rem;
+  --ui-title: 1.75rem;
+  --ui-gutter: var(--ui-2);
+  --ui-panel-pad: var(--ui-2);
+  --ui-edge: color-mix(in srgb, var(--color-foreground) 12%, transparent);
+  --ui-light: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  --ui-rim: rgba(255,255,255,.65);
+}
+html.dark { --ui-rim: rgba(255,255,255,.12); }
+@media (min-width:768px) {
+  :root { --ui-gutter: var(--ui-4); --ui-panel-pad: var(--ui-3); --ui-title: 2rem; }
+}
+
+/* Normalize legacy utility sizes on interface labels and controls. */
+:is([data-ui-shell],[data-modal-root]) :where(span,button,a,label,li,div):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)):is(.text-xs,.text-sm,[class~="text-[11px]"],[class~="text-[12px]"],[class~="text-[13px]"],[class~="text-[14px]"]) { font-size: var(--ui-meta); }
+:is([data-ui-shell],[data-modal-root]) :where(span,button,a,label,li,div):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)):is(.text-base,.text-lg,[class~="text-[15px]"],[class~="text-[17px]"]) { font-size: var(--ui-body); }
+/* Semantic roles work with the existing utility classes. */
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-meta, small, .page-subtitle, .todo-section-sub, .ins-metric-label, .ins-metric-note,
+  .lab-caption, .dsa-caption, .sch-label, .mobile-tab, .app-tile-label, .ds-tab, .todo-segment,
+  .ios-segment, .cs-tab, .app-nav-link, .todo-tab, .lab-chip, .accent-swatch-label):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)) {
+  font-size: var(--ui-meta); line-height: 1.4;
+}
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-body, p, .todo-input, .todo-btn, .lms-btn, .sheet-done, .drawer-row,
+  input:not([type=range]), textarea, select, .ios-alert-button, h4, h5, h6):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)) {
+  font-size: var(--ui-body);
+}
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-section, h2, h3, .lab-section-title, .todo-section-title, .ios-sheet-title, .lms-card-title):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)) {
+  font-size: var(--ui-section); line-height: 1.3; font-weight: 650; letter-spacing: -.015em;
+}
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-title, h1, .page-title, .ins-metric-value):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)) {
+  font-size: var(--ui-title); line-height: 1.2; font-weight: 700; letter-spacing: -.025em;
+}
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(h1,h2,h3,.ui-title,.ui-section):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)) { overflow-wrap: anywhere; text-wrap: balance; }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.page-subtitle,.todo-section-sub,.ins-metric-note,.ui-meta):where(:not(.prose *, .markdown-body *, [contenteditable] *, [data-ui-custom], [data-ui-custom] *, .pdfViewer *, pre *)) {
+  font-size: var(--ui-meta); line-height: 1.5; color: var(--color-muted-foreground);
+}
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.page-wrapper,.ui-page) { padding-inline: var(--ui-gutter); padding-block: var(--ui-3); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.page-header,.ui-page-header) { margin-block-end: var(--ui-3); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) .page-title { margin-block-end: var(--ui-1); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.page-subtitle,.todo-section-sub) { margin-block-start: var(--ui-1); max-inline-size: 68ch; }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.lab-hero,.ins-metric,.ui-panel) { padding: var(--ui-panel-pad); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.app-grid,.ui-cluster) { gap: var(--ui-1); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) .ui-grid { display: grid; gap: var(--ui-2); grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) .ui-stack { display: flex; flex-direction: column; gap: var(--ui-3); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.todo-section-head,.ios-sheet-head,.drawer-row) { gap: var(--ui-2); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ios-sheet-head,.app-drawer-nav) { padding-inline: var(--ui-2); }
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.lab-card,.lms-panel,.ui-panel,.ins-metric) {
+  background-color: var(--color-card); border-color: var(--color-separator);
+  box-shadow: 0 1px 3px rgb(15 23 42 / .05);
+}
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-glass,.ui-floating) {
+  background-color: var(--color-card); border: 1px solid var(--ui-edge);
+  box-shadow: inset 0 1px var(--ui-rim), 0 12px 32px -16px rgb(15 23 42 / .22);
+}
+:is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-ambient,.ui-page) {
+  background-image: radial-gradient(ellipse 85% 22rem at 20% 0%,var(--ui-light),transparent 80%);
+  background-repeat: no-repeat;
+}
+@media (min-width:768px) {
+  :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.lab-page,.lab-shell,.todo-shell) {
+    background-image: radial-gradient(ellipse 70% 24rem at 18% 0%,var(--ui-light),transparent 80%);
+    background-repeat: no-repeat;
+  }
+  :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.app-header,.app-drawer,.ios-sheet) {
+    border-color: var(--ui-edge); box-shadow: inset 0 1px var(--ui-rim), 0 4px 16px -10px rgb(15 23 42 / .18);
+  }
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.app-header,.app-drawer,.ios-sheet,.ui-glass) {
+      background-color: color-mix(in srgb,var(--color-card) 87%, transparent);
+      background-image: linear-gradient(150deg,var(--ui-light), transparent 55%);
+      backdrop-filter: blur(16px) saturate(135%);
+      -webkit-backdrop-filter: blur(16px) saturate(135%);
+    }
+  }
+}
+@media (max-width:767px) {
+  :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.todo-btn,.lms-btn,.sheet-done,.todo-segment,.ios-segment,.ds-tab,.ios-alert-button) { min-height: 44px; }
+  :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) .mobile-tab { line-height: 1.15; letter-spacing: -.015em; }
+  :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) .mobile-tab-orb { gap: 0; }
+}
+html[data-mobile-surface="solid"] :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.app-header,.app-drawer,.ios-sheet,.ui-glass) {
+  background: var(--color-card); backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+html[data-mobile-surface="solid"] :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-page,.ui-ambient,.lab-page,.lab-shell,.todo-shell) { background-image: none; }
+@media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  html :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.app-header,.app-drawer,.ios-sheet,.ui-glass,.mobile-tabbar) {
+    background: var(--color-card) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  html :is([data-ui-shell], [data-modal-root], nav.mobile-tabbar) :is(.ui-page,.ui-ambient,.lab-page,.lab-shell,.todo-shell) { background-image: none !important; }
+}

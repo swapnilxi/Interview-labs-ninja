@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '@/components/ui/AppIcon';
 import { getMotionPreference, setMotionPreference, type MotionPreference } from '@/lib/ui/motion';
+import { getMobileSurface, setMobileSurface, type MobileSurface } from '@/lib/ui/mobileSurface';
 import {
   ACCENT_PRESETS,
   applyAccent,
@@ -60,6 +61,7 @@ export default function AppearanceSettingsCard({
   const [hydrated, setHydrated] = useState(false);
   const [theme, setTheme] = useState('system');
   const [motion, setMotion] = useState<MotionPreference>('system');
+  const [mobileMaterial, setMobileMaterial] = useState<MobileSurface>('glass');
   const { applied, fallbackDefault } = useAppliedAccent();
 
   useEffect(() => {
@@ -69,6 +71,7 @@ export default function AppearanceSettingsCard({
     setSidebarMode(getStoredSidebarMode());
     setTheme(localStorage.getItem('lab-ninja-theme') || localStorage.getItem('interview-ninja-theme') || 'system');
     setMotion(getMotionPreference());
+    setMobileMaterial(getMobileSurface());
     setHydrated(true);
     const unsub = subscribeSidebarMode((m) => setSidebarMode(m));
     return () => unsub();
@@ -130,6 +133,17 @@ export default function AppearanceSettingsCard({
         }}>
           <option value="system">Follow system</option>
           <option value="reduced">Reduced motion</option>
+        </select>
+      </label>
+
+      <label className="mb-4 flex items-center justify-between gap-3 text-sm font-medium">
+        Interface surfaces
+        <select className="todo-input" value={mobileMaterial} onChange={(event) => {
+          const value = event.target.value as MobileSurface;
+          setMobileMaterial(value); setMobileSurface(value);
+        }}>
+          <option value="glass">Liquid glass</option>
+          <option value="solid">Solid surfaces</option>
         </select>
       </label>
 
