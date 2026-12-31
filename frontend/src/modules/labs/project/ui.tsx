@@ -1,6 +1,7 @@
 'use client';
 
 import Icon from '@/components/ui/AppIcon';
+import { Skeleton } from '@/components/ui/MotionPrimitives';
 import type { ProjectStatus } from '@/lib/services/labProjectsService';
 import { LAB_CHIP, LAB_CHIP_ACCENT } from '@/modules/labs/common/WikiParts';
 
@@ -73,6 +74,23 @@ export function Spinner({ className = '' }: { className?: string }) {
       className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`}
       aria-hidden="true"
     />
+  );
+}
+
+export function ProjectGridSkeleton() {
+  return (
+    <div aria-hidden="true" className="space-y-5">
+      <Skeleton className="h-9 w-64 max-w-full" />
+      <Skeleton className="h-10 w-full max-w-sm" />
+      <div className="grid gap-[1rem] sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }, (_, i) => <div key={i} className="rounded-2xl border border-border bg-card p-4 space-y-3">
+          <Skeleton className="h-5 w-20 rounded-full" /><Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-4/5" />
+          <Skeleton className="h-4 w-1/2" />
+          <div className="flex gap-2 border-t border-border pt-3"><Skeleton className="h-7 w-20 rounded-full" /><Skeleton className="h-7 w-20 rounded-full" /></div>
+        </div>)}
+      </div>
+    </div>
   );
 }
 

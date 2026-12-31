@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import LabsProjectFrame from '@/modules/labs/project/LabsProjectFrame';
 import LabsProjectModule from '@/modules/labs/project/LabsProjectModule';
 import LabsProjectGuideHeader from '@/modules/labs/project/LabsProjectGuideHeader';
+import { ProjectGridSkeleton } from '@/modules/labs/project/ui';
 
 export const metadata: Metadata = {
   title: 'Labs Project — Lab Ninja',
@@ -25,7 +26,7 @@ export default async function LabsProjectPage({
       {/* The open project / section is read from the URL (useSearchParams), which needs a Suspense boundary */}
       <Suspense
         fallback={
-          <div className="py-[3rem] text-center text-sm text-muted-foreground">Loading…</div>
+          <div role="status"><span className="sr-only">Loading projects…</span><ProjectGridSkeleton /></div>
         }
       >
         <LabsProjectModule />

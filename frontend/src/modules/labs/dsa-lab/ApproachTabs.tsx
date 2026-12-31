@@ -57,6 +57,7 @@ export default function ApproachTabs({ content }: { content: string }) {
 
       <div
         role="tablist"
+        data-motion-tabs=""
         aria-label="Approaches, from first attempt to optimal"
         onKeyDown={onKeyDown}
         className="flex gap-2 overflow-x-auto pb-2"

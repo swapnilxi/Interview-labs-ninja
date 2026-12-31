@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useSyncExternalStore } from 'react';
 import Modal from '@/components/ui/Modal';
+import { HoldConfirmButton } from '@/components/ui/MotionPrimitives';
 import {
   attachConfirmHost,
   getPendingConfirm,
@@ -70,14 +71,15 @@ export default function ConfirmHost({ panelClassName = '' }: { panelClassName?: 
             >
               {request.cancelLabel ?? 'Cancel'}
             </button>
-            <button
-              type="button"
-              data-autofocus={danger ? undefined : ''}
-              onClick={() => answer(true)}
-              className={`ios-alert-button font-semibold ${danger ? 'ios-alert-danger' : ''}`}
-            >
-              {request.confirmLabel ?? 'Continue'}
-            </button>
+            {danger ? (
+              <HoldConfirmButton className="ios-alert-button ios-alert-danger font-semibold" onConfirm={() => answer(true)}>
+                {request.confirmLabel ?? 'Delete'}
+              </HoldConfirmButton>
+            ) : (
+              <button type="button" data-autofocus="" onClick={() => answer(true)} className="ios-alert-button font-semibold">
+                {request.confirmLabel ?? 'Continue'}
+              </button>
+            )}
           </div>
         </div>
       )}

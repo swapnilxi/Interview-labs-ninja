@@ -9,3 +9,5 @@
 @import './workbook.css';
 /* Swipe Reader: the Read view's typography and the pdf.js text layer (see the file). */
 @import './swipe-reader.css';
+/* Global motion primitives, after the module-specific styles. */
+@import './motion.css';

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import ConfirmHost from '@/components/ui/ConfirmHost';
+import { SkeletonHandoff } from '@/components/ui/MotionPrimitives';
 import { useUrlState } from '@/lib/navigation/urlState';
 import { toast } from '@/lib/ui/toast';
 import { useLabProjects } from '@/modules/labs/common/project/useLabProjects';
@@ -12,7 +13,7 @@ import ProjectScreen, { type ProjectTab } from '@/modules/labs/project/ProjectSc
 import ProjectsList, { type StatusFilter } from '@/modules/labs/project/ProjectsList';
 import CompanySimulationView from '@/modules/labs/project/CompanySimulationView';
 import SectionDetail from '@/modules/labs/project/SectionDetail';
-import { ErrorBlock, LoadingBlock, primaryButton } from '@/modules/labs/project/ui';
+import { ErrorBlock, LoadingBlock, ProjectGridSkeleton, primaryButton } from '@/modules/labs/project/ui';
 
 const positiveInt = (value: string | null): number | null => {
   const n = value && /^\d+$/.test(value) ? Number(value) : NaN;
@@ -131,7 +132,7 @@ export default function LabsProjectModule() {
 
   return (
     <>
-      {body}
+      <SkeletonHandoff loading={!loaded && !error && projectId === null} skeleton={<ProjectGridSkeleton />}>{body}</SkeletonHandoff>
       {/* the question dialog is portalled to <body>, outside the page frame: give it the same hairline and weight */}
       <ConfirmHost panelClassName="lab-page" />
     </>

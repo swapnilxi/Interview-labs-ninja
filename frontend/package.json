@@ -53,6 +53,7 @@
     "check:tailwind": "node scripts/check-tailwind-traps.mjs",
     "test:guided": "node scripts/guided-logic-test.mjs",
     "test:journey": "node --test scripts/journey-test.mjs",
+    "test:motion": "node --experimental-strip-types --test scripts/motion-test.mjs",
     "sync:status": "node scripts/sync-status.mjs",
     "sync:neon-to-sqlite": "node scripts/sync-neon-to-sqlite.mjs",
     "pdfjs:assets": "node scripts/copy-pdfjs-cmaps.mjs",

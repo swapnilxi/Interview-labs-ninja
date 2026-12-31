@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ContentCard, QuizDisplayMode, TopicMeta } from '../types';
 import { remember } from '@/lib/services/memoryService';
 import Icon from '@/components/ui/AppIcon';
+import { LiquidReaction } from '@/components/ui/MotionPrimitives';
 import { topicHue } from '../utils/topicHue';
 
 interface SwipeCardItemProps {
@@ -406,7 +407,7 @@ export default function SwipeCardItem({
               aria-pressed={isSaved}
               className={`swipe-ghost-btn ${isSaved ? 'swipe-ghost-btn-on' : ''}`}
             >
-              <Icon name="BookmarkIcon" size={16} variant={isSaved ? 'solid' : 'outline'} />
+              <LiquidReaction kind="bookmark" size={16} active={isSaved} />
               {isSaved ? 'Saved' : 'Save'}
             </button>
           </div>

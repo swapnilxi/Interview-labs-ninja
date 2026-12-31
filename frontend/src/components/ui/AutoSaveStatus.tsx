@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Icon from '@/components/ui/AppIcon';
+import { MotionCheck } from '@/components/ui/MotionPrimitives';
 import type { AutoSaveState } from '@/lib/ui/useAutoSave';
 
 interface AutoSaveStatusProps {
@@ -39,12 +40,7 @@ export default function AutoSaveStatus({
         </>
       ) : state === 'saved' ? (
         <>
-          <Icon
-            name="CheckCircleIcon"
-            size={15}
-            variant="solid"
-            className="shrink-0 text-success"
-          />
+          <span className="shrink-0 text-success"><MotionCheck size={15} /></span>
           {savedText}
         </>
       ) : state === 'error' ? (

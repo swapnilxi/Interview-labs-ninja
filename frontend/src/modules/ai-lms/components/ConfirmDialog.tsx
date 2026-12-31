@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Icon from '@/components/ui/AppIcon';
+import { HoldConfirmButton } from '@/components/ui/MotionPrimitives';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -56,15 +57,11 @@ export default function ConfirmDialog({
           >
             {cancelLabel}
           </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={`px-4 py-2 text-sm font-medium rounded-lg text-white transition-colors shadow-sm ${
-              isDestructive ? 'bg-rose-600 hover:bg-rose-700' : 'bg-primary hover:bg-primary/90'
-            }`}
-          >
-            {confirmLabel}
-          </button>
+          {isDestructive ? (
+            <HoldConfirmButton onConfirm={onConfirm} className="px-4 py-2 text-sm font-medium rounded-lg text-white shadow-sm bg-rose-600 hover:bg-rose-700">{confirmLabel}</HoldConfirmButton>
+          ) : (
+            <button type="button" onClick={onConfirm} className="px-4 py-2 text-sm font-medium rounded-lg text-white shadow-sm bg-primary hover:bg-primary/90">{confirmLabel}</button>
+          )}
         </div>
       </div>
     </div>
