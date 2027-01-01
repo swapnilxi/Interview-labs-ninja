@@ -29,6 +29,23 @@
         "LCB_LOC_02A",
         "LCB_LOC_02B"
       ]
+    },
+    {
+      "id": "LCB_LOC_03",
+      "name": "Aadya's college",
+      "identity": "aadya-college/identity.json",
+      "primary_reference": "aadya-college/main-entrance.webp",
+      "additional_references": [
+        "aadya-college/academic-courtyard.webp",
+        "aadya-college/academic-wing.webp",
+        "aadya-college/library-plaza.webp"
+      ],
+      "sublocations": [
+        "LCB_LOC_03A",
+        "LCB_LOC_03B",
+        "LCB_LOC_03C",
+        "LCB_LOC_03D"
+      ]
     }
   ]
 }

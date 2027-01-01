@@ -1,0 +1,139 @@
+{
+  "schema_version": "1.0.0",
+  "location_id": "LCB_LOC_03",
+  "name": "Aadya's college",
+  "project": "LCB Farmiverse",
+  "category": "educational_campus",
+  "status": "canonical_visual_identity",
+  "scope": "Fictional unnamed Indian engineering college; four supplied views of one campus. Visual reference, not a surveyed architectural plan.",
+  "associated_character": "Aadya",
+  "visual_identity": {
+    "setting": "Contemporary landscaped Indian engineering college, welcoming and credible, with interlinked academic blocks and separate pedestrian plazas.",
+    "architecture": {
+      "materials": [
+        "Warm terracotta-red exposed brick",
+        "Cream/ivory stone or plaster cladding",
+        "Dark charcoal mullions and blue-tinted glazing",
+        "Simple cream concrete beams, canopies and pergolas"
+      ],
+      "forms": [
+        "Three- to four-storey academic wings with flat roofs, cream horizontal bands, vertical fins and rhythmic rectangular windows",
+        "Curved wings and taller glazed stair towers",
+        "Connected corridors and covered walkways",
+        "White hemispherical open-sided pavilion with slender columns in the main entrance's circular garden, surrounded by silver metal fencing"
+      ],
+      "landscaping": [
+        "Tall palms, flowering trees and clipped hedges",
+        "Red, burgundy, yellow-green and orange flowerbeds",
+        "Curved lawns and generous paved pedestrian routes",
+        "Black globe-style lamp posts; black-and-yellow curbs on vehicular approaches"
+      ]
+    },
+    "style": "Warm refined painterly 2D environmental illustration, realistic architectural proportions, crisp structural edges, gentle textured shading, saturated natural foliage and daylight.",
+    "palette": {
+      "terracotta": "#B85D36",
+      "cream": "#E6D1AE",
+      "window_frame": "#26343A",
+      "blue_glazing": "#477A9C",
+      "leaf_green": "#648A36",
+      "pavilion_white": "#F4EFE4",
+      "note": "Approximate visual guidance; the supplied images are authoritative."
+    }
+  },
+  "sublocations": [
+    {
+      "id": "LCB_LOC_03A",
+      "name": "Main campus entrance",
+      "reference": "main-entrance.webp",
+      "features": "Broad entrance drive around a circular fenced landscaped island with a white domed, open-sided pavilion; central glass entrance, flanking curved and rectilinear academic blocks, palm-lined approach."
+    },
+    {
+      "id": "LCB_LOC_03B",
+      "name": "Academic courtyard",
+      "reference": "academic-courtyard.webp",
+      "features": "Interior pedestrian plaza with terracotta brick and cream stone blocks, accessible open corridors, pergola structures, dark window frames, spherical lamps, broad tiled paths, and a circular planted bed."
+    },
+    {
+      "id": "LCB_LOC_03C",
+      "name": "Academic wing",
+      "reference": "academic-wing.webp",
+      "features": "Multi-storey academic wing with tall glazed stair tower, cream vertical fins, repetitive dark-framed windows, connected covered walkway, curved lawn and planted pedestrian paths."
+    },
+    {
+      "id": "LCB_LOC_03D",
+      "name": "Library plaza and landscaped approach",
+      "reference": "library-plaza.webp",
+      "features": "Curved multi-storey wings around a central glazed lobby, visible bookcase-like interior detail, glass stair towers, cream canopy, planting and pedestrian approach. The library designation is a series planning label; no institutional sign is present."
+    }
+  ],
+  "continuity": {
+    "locked": [
+      "All four views are parts of the same fictional campus.",
+      "Preserve red brick and cream stone materials, dark window frames, glazed stair towers, repeated vertical fins, and flat-roof architecture.",
+      "Keep the white domed pavilion and circular silver fence specifically at the main entrance; secondary courtyards need not repeat it.",
+      "Preserve the coordinated landscape, pedestrian paths and campus architectural scale.",
+      "Keep the college generic and unnamed: no real college name, sign, logo or crest."
+    ],
+    "flexible": [
+      "Lighting, weather, season, camera position, student presence and props.",
+      "Additional consistent college rooms and spaces when needed, subject to reference continuity."
+    ],
+    "avoid": [
+      "Replacing the campus with a materially different building style or real named institution.",
+      "Treating the four views as separate colleges.",
+      "Inventing an exact floor plan or claiming a real location.",
+      "Using embedded students as separately animated characters or including them in clean plates without direction."
+    ]
+  },
+  "assets": [
+    {
+      "file": "main-entrance.webp",
+      "role": "canonical_establishing_view",
+      "source": "302582.webp",
+      "dimensions": {
+        "width": 1536,
+        "height": 864
+      },
+      "format": "WEBP",
+      "contains_characters_or_body_parts": true,
+      "notes": "Broad entrance drive around a circular fenced landscaped island with a white domed, open-sided pavilion; central glass entrance, flanking curved and rectilinear academic blocks, palm-lined approach. Contains background students; regenerate empty plates if needed."
+    },
+    {
+      "file": "academic-courtyard.webp",
+      "role": "courtyard_reference",
+      "source": "302588(1).webp",
+      "dimensions": {
+        "width": 1536,
+        "height": 864
+      },
+      "format": "WEBP",
+      "contains_characters_or_body_parts": true,
+      "notes": "Interior pedestrian plaza with terracotta brick and cream stone blocks, accessible open corridors, pergola structures, dark window frames, spherical lamps, broad tiled paths, and a circular planted bed. Contains background students; regenerate empty plates if needed."
+    },
+    {
+      "file": "academic-wing.webp",
+      "role": "academic_building_reference",
+      "source": "302589(1).webp",
+      "dimensions": {
+        "width": 1536,
+        "height": 864
+      },
+      "format": "WEBP",
+      "contains_characters_or_body_parts": true,
+      "notes": "Multi-storey academic wing with tall glazed stair tower, cream vertical fins, repetitive dark-framed windows, connected covered walkway, curved lawn and planted pedestrian paths. Contains background students; regenerate empty plates if needed."
+    },
+    {
+      "file": "library-plaza.webp",
+      "role": "library_plaza_reference",
+      "source": "302598.webp",
+      "dimensions": {
+        "width": 1536,
+        "height": 864
+      },
+      "format": "WEBP",
+      "contains_characters_or_body_parts": true,
+      "notes": "Curved multi-storey wings around a central glazed lobby, visible bookcase-like interior detail, glass stair towers, cream canopy, planting and pedestrian approach. The library designation is a series planning label; no institutional sign is present. Contains background students; regenerate empty plates if needed."
+    }
+  ],
+  "master_generation_prompt": "Create a new original illustrated scene at Aadya's fictional Indian engineering college for LCB Farmiverse using the provided campus reference images as its locked visual identity. Maintain terracotta-red brick, cream stone bands and vertical fins, dark framed rectangular glazing, glass stair towers, flat roofs, curved academic wings, covered corridors, palms, flowering garden beds, manicured lawns and paved walkways. For the main entrance preserve the distinctive white domed pavilion inside its circular silver-fenced garden and encircling drive; for other areas use their respective courtyard, academic wing or library plaza reference without repeating the pavilion unnecessarily. Match the references' warm, refined painterly 2D architectural illustration, realistic building scale, crisp structural details and natural light. Generate additional spaces as recognizable parts of the same campus. The campus is fictional and generic: no institution name, logo, signage or identifiable real-world branding. Use students only if the scene calls for them; make character-free backgrounds for separate animation. Match the requested lens, time of day, and output aspect ratio without altering the established campus identity."
+}
