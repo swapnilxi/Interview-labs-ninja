@@ -134,8 +134,9 @@
     "original_illustration_style"
   ],
   "reference_policy": {
-    "primary_reference": "master-sheet.png",
+    "primary_reference": "master-sheet-corrected.svg (uses original master sheet with owner-confirmed LCB_CHAR_03 label overlay)",
     "conflict_resolution": "Approved visual reference takes precedence over descriptive wording, while the confirmed bright red pagdi, white moustache, olive jacket and no gamcha must always remain consistent.",
-    "generation_rule": "Use sheet and JSON as identity lock for requested illustrations; activities, poses and scene instructions belong in separate creative briefs."
+    "generation_rule": "Use sheet and JSON as identity lock for requested illustrations; activities, poses and scene instructions belong in separate creative briefs.",
+    "original_reference": "master-sheet.png (unaltered original source sheet retained for visual artwork)"
   }
 }
