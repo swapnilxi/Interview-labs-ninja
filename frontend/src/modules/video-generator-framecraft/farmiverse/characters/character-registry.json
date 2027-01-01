@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "registry_id": "LCB_FARMVERSE_VISUAL_CHARACTERS",
   "organization": "LCB Fertilizers",
   "series": "LCB Farmiverse",
@@ -29,5 +29,10 @@
       "master_sheet": "kisan-chacha/master-sheet-corrected.svg",
       "original_master_sheet": "kisan-chacha/master-sheet.png"
     }
-  ]
+  ],
+  "character_id_lock": {
+    "LCB_CHAR_01": "Mohit",
+    "LCB_CHAR_02": "Aadya",
+    "LCB_CHAR_03": "Kisan Chacha"
+  }
 }
