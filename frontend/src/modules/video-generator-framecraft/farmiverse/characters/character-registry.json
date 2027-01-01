@@ -26,7 +26,8 @@
       "character_id": "LCB_CHAR_03",
       "name": "Kisan Chacha",
       "identity": "kisan-chacha/identity.json",
-      "master_sheet": "kisan-chacha/master-sheet.png"
+      "master_sheet": "kisan-chacha/master-sheet-corrected.svg",
+      "original_master_sheet": "kisan-chacha/master-sheet.png"
     }
   ]
 }
