@@ -1,0 +1,202 @@
+{
+  "schema_version": "1.0.0",
+  "location_id": "LCB_LOC_04",
+  "name": "Aadya's house",
+  "project": "LCB Farmiverse",
+  "category": "residential",
+  "status": "canonical_visual_identity",
+  "scope": "Recurring fictional illustrated location in Kanpur, India. Visual continuity references, not a measured floor plan or surveyed address.",
+  "visual_identity": {
+    "setting": "Leafy urban Kanpur neighbourhood of independently built homes with generous side clearance and trees. Aadya is an engineering college student in a comfortable, well-maintained family home; not a luxury mansion.",
+    "architecture": {
+      "storeys": 3,
+      "facade": "Cream painted plaster, warm wood soffits and window frames, flat roof, dark metal railings, simple wood and metal front gate.",
+      "outdoors": "Carport and driveway to left, silver family SUV, spacious ornamental lawn to right, bougainvillea swing, flowering and fruit trees and a ground-level edible garden adjoining kitchen.",
+      "interior": "Ivory marble/tile, sage and deep green accents, warm wood, understated Indian contemporary furnishings, natural daylight."
+    },
+    "style": "Warm hand-painted 2D animated environment; natural proportions, controlled outlines, painterly textures, gentle cinematic daylight.",
+    "palette": {
+      "sage": "#A5B697",
+      "green": "#647D45",
+      "ivory": "#F2EBDD",
+      "wood": "#956B45",
+      "terracotta": "#BD7547",
+      "note": "Approximate color guidance; reference images authoritative. No direct LCB logos, symbols or branding in house environments."
+    }
+  },
+  "continuity": {
+    "locked": [
+      "Three-storey cream-and-wood exterior, side clearance, left carport and silver SUV, right lawn and swing.",
+      "Keep revised exterior and revised front garden tree arrangement, including large shade tree, flowering trees and fruit trees.",
+      "Living room and dining room are visually connected; preserve shared flooring and wood finishes.",
+      "Kitchen opens directly to outdoor ground-level kitchen garden; two indoor herbs only, larger edible garden outside.",
+      "Bedroom and study open directly to the private balcony; retain bed, reading seat, desk and botanical decor.",
+      "Balcony has lush hanging and railing-mounted plants, with clear central passage.",
+      "Rooftop garden is separate from private balcony and ground-level kitchen garden."
+    ],
+    "flexible": [
+      "Framing, camera angles, time of day, seasons, weather, plant growth and movable props.",
+      "Unshown room dimensions and circulation; use references rather than inventing an exact floor plan."
+    ],
+    "avoid": [
+      "Direct logos, brand marks or signage in environment backgrounds.",
+      "Luxury mansion, apartment block, changing architectural identity, tightly adjacent houses.",
+      "Unmotivated changes to room layouts and fixed furniture; clutter blocking character movement.",
+      "Treating illustrative backgrounds as precise architectural drawings."
+    ],
+    "known_reference_variation": "Exterior shows predominantly horizontal metal railings whereas the private balcony close view uses vertical ornamental bars. Use the relevant view as the reference; reconcile railing detail before a continuous exterior-to-balcony sequence."
+  },
+  "room_connections": [
+    {
+      "from": "LCB_LOC_04A",
+      "to": "LCB_LOC_04H",
+      "via": "front lawn and entry pathway"
+    },
+    {
+      "from": "LCB_LOC_04B",
+      "to": "LCB_LOC_04C",
+      "via": "open living/dining connection"
+    },
+    {
+      "from": "LCB_LOC_04D",
+      "to": "LCB_LOC_04I",
+      "via": "wood-framed garden door"
+    },
+    {
+      "from": "LCB_LOC_04E",
+      "to": "LCB_LOC_04F",
+      "via": "sliding glass bedroom doors"
+    },
+    {
+      "from": "LCB_LOC_04A",
+      "to": "LCB_LOC_04G",
+      "via": "roof access; exact staircase plan not established"
+    }
+  ],
+  "assets": [
+    {
+      "id": "LCB_LOC_04A",
+      "name": "House exterior",
+      "file": "exterior.webp",
+      "role": "canonical_exterior_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1672,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Three-storey independent cream plaster home, wooden accents and dark metal balcony railings, rooftop foliage, left-side driveway/carport with silver SUV, right-side lawn and swing. Final tree-enriched revision."
+    },
+    {
+      "id": "LCB_LOC_04B",
+      "name": "Living room",
+      "file": "living-room.webp",
+      "role": "clean_interior_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1671,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Ivory marble, cream upholstered wood-framed furniture, sage-green accents, botanical artwork, warm light and connection toward dining room."
+    },
+    {
+      "id": "LCB_LOC_04C",
+      "name": "Dining room",
+      "file": "dining-room.webp",
+      "role": "clean_interior_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1671,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Six-seat wooden table, ivory upholstered chairs, sage accents, wooden display cabinetry, open connection to living room and staircase."
+    },
+    {
+      "id": "LCB_LOC_04D",
+      "name": "Kitchen",
+      "file": "kitchen.webp",
+      "role": "clean_interior_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1672,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Sage modular cabinets, ivory worktops, built-in appliances, two indoor herbs, large garden-facing window and wood-framed glass door to ground-level kitchen garden."
+    },
+    {
+      "id": "LCB_LOC_04E",
+      "name": "Bedroom and study",
+      "file": "bedroom-study.webp",
+      "role": "clean_interior_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1672,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Wooden bed, cream/sage linens, cushioned window seat, bookcase, laptop desk, backpack, wardrobe and direct access to private balcony."
+    },
+    {
+      "id": "LCB_LOC_04F",
+      "name": "Private balcony",
+      "file": "private-balcony.webp",
+      "role": "clean_balcony_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1672,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Black metal railing, ivory flooring, terracotta and sage planters, trailing railing plants, two hanging baskets, chair, potting table and clear walkway."
+    },
+    {
+      "id": "LCB_LOC_04G",
+      "name": "Rooftop terrace garden",
+      "file": "rooftop-terrace.webp",
+      "role": "clean_rooftop_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1672,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Flat rooftop, stair access, shaded bamboo pergola, grow bags, raised beds, trellis, potting bench and compost bin."
+    },
+    {
+      "id": "LCB_LOC_04H",
+      "name": "Front lawn and ornamental garden",
+      "file": "front-garden.webp",
+      "role": "clean_outdoor_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1671,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Spacious lawn, entrance path, bougainvillea swing, shade tree, pink/white/purple flowering trees, citrus and additional small fruit tree, flower beds; final tree-enriched revision."
+    },
+    {
+      "id": "LCB_LOC_04I",
+      "name": "Outdoor kitchen garden",
+      "file": "kitchen-garden.webp",
+      "role": "clean_outdoor_background",
+      "format": "WebP",
+      "dimensions": {
+        "width": 1672,
+        "height": 941
+      },
+      "contains_characters_or_body_parts": false,
+      "notes": "Direct kitchen access, brick raised beds, stepping stones, terracotta chilli and curry leaf pots, tomato stakes, leafy vegetables, potting bench and boundary trees."
+    }
+  ],
+  "animation_guidelines": [
+    "Keep clean character-free background plates separate from rigs and props.",
+    "Use 16:9 source plates for wider scenes; compose or crop carefully for 1080×1920 vertical shots, retaining actionable character space.",
+    "Use subtle parallax, layered foreground occlusion and controlled camera motion where layers are available; these files are flattened artwork, not pre-separated animation layers.",
+    "Maintain spatial continuity and avoid inventing unseen room geometry. Update plant condition and season only where story calls for it."
+  ],
+  "master_generation_prompt": "Generate an original Farmiverse environment matching Aadya's fictional Kanpur home. Use exterior.webp for canonical architecture and the relevant room/area WebP for layout, furnishings, planting and connections. Preserve the warm hand-painted 2D style, cream plaster, ivory flooring, sage greens and wood finishes, lush but practical gardening environments, comfortable family-home proportions and no direct brand symbols. Generate clean backgrounds unless a scene explicitly includes characters. Keep unobstructed movement space; do not treat references as a measured plan."
+}

@@ -46,6 +46,33 @@
         "LCB_LOC_03C",
         "LCB_LOC_03D"
       ]
+    },
+    {
+      "id": "LCB_LOC_04",
+      "name": "Aadya's house",
+      "identity": "aadya-house/identity.json",
+      "primary_reference": "aadya-house/exterior.webp",
+      "additional_references": [
+        "aadya-house/living-room.webp",
+        "aadya-house/dining-room.webp",
+        "aadya-house/kitchen.webp",
+        "aadya-house/bedroom-study.webp",
+        "aadya-house/private-balcony.webp",
+        "aadya-house/rooftop-terrace.webp",
+        "aadya-house/front-garden.webp",
+        "aadya-house/kitchen-garden.webp"
+      ],
+      "sublocations": [
+        "LCB_LOC_04A",
+        "LCB_LOC_04B",
+        "LCB_LOC_04C",
+        "LCB_LOC_04D",
+        "LCB_LOC_04E",
+        "LCB_LOC_04F",
+        "LCB_LOC_04G",
+        "LCB_LOC_04H",
+        "LCB_LOC_04I"
+      ]
     }
   ]
 }
