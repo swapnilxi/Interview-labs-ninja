@@ -13,7 +13,7 @@ let schemaReady = false;
 /** `withTodoDb` (one connection, busy_timeout, re-entrant) plus this module's tables, created once per process. */
 export function withLabDb<T>(fn: (db: TodoDb) => T): T {
   return withTodoDb((db) => {
-    if (!schemaReady) {
+    if (!schemaReady || !db.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lab_project_section_content'")) {
       ensureLabSectionsSchema(db);
       schemaReady = true;
     }
@@ -77,17 +77,19 @@ export function fetchSavedSections(
   userId: number,
   lab: string,
   topicId: string,
-  subtopicId: string
+  subtopicId: string,
+  projectId: number | null = null
 ): Record<string, SavedSection> {
   return withLabDb((db) => {
     const rows = db.all(
       `SELECT section_id, content, context, mode, updated_at, project_id
-       FROM lab_section_content
-       WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?`,
+       FROM ${projectId === null ? "lab_section_content" : "lab_project_section_content"}
+       WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND project_id IS ?`,
       userId,
       lab,
       topicId,
-      subtopicId
+      subtopicId,
+      projectId
     );
     return Object.fromEntries(rows.map((r) => [r.section_id as string, sectionRow(r)]));
   });
@@ -149,11 +151,13 @@ export function saveSection(
   projectId: number | null = null
 ): SavedSection {
   return withLabDb((db) => {
+    const table = projectId === null ? "lab_section_content" : "lab_project_section_content";
+    const conflict = projectId === null ? "user_id, lab_name, topic_id, subtopic_id, section_id" : "user_id, lab_name, topic_id, subtopic_id, section_id, project_id";
     db.run(
-      `INSERT INTO lab_section_content
+      `INSERT INTO ${table}
          (user_id, lab_name, topic_id, subtopic_id, section_id, content, context, mode, project_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, lab_name, topic_id, subtopic_id, section_id) DO UPDATE SET
+       ON CONFLICT(${conflict}) DO UPDATE SET
          content = excluded.content,
          context = excluded.context,
          mode = excluded.mode,
@@ -170,13 +174,14 @@ export function saveSection(
       projectId
     );
     const row = db.get(
-      `SELECT content, context, mode, updated_at, project_id FROM lab_section_content
-       WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND section_id = ?`,
+      `SELECT content, context, mode, updated_at, project_id FROM ${table}
+       WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND section_id = ? AND project_id IS ?`,
       userId,
       lab,
       topicId,
       subtopicId,
-      sectionId
+      sectionId,
+      projectId
     )!;
     return sectionRow(row);
   });
@@ -196,18 +201,20 @@ export function fetchQuizQuestions(
   userId: number,
   lab: string,
   topicId: string,
-  subtopicId: string
+  subtopicId: string,
+  projectId: number | null = null
 ): QuizQuestion[] {
   return withLabDb((db) =>
     db
       .all(
         `SELECT id, question, options_json, answer, explanation FROM lab_quiz_questions
-         WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?
+         WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND project_id IS ?
          ORDER BY id`,
         userId,
         lab,
         topicId,
-        subtopicId
+        subtopicId,
+        projectId
       )
       .map(quizRow)
   );
@@ -256,11 +263,12 @@ export function addQuizQuestions(
       const existing = new Set(
         db
           .all<{ question: string }>(
-            'SELECT question FROM lab_quiz_questions WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?',
+            'SELECT question FROM lab_quiz_questions WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND project_id IS ?',
             userId,
             lab,
             topicId,
-            subtopicId
+            subtopicId,
+            projectId
           )
           .map((r) => r.question.trim().toLowerCase())
       );

@@ -20,6 +20,7 @@ export interface LabProject {
   updatedAt: string;
   sectionCount: number;
   todoProjectId?: number | null;
+  templateId?: string | null;
 }
 
 export interface ProjectSection {
@@ -43,6 +44,7 @@ export interface ProjectInput {
   name: string;
   description?: string;
   context?: string;
+  templateId?: "agrivision-ai" | "worldforge-ai";
 }
 
 export interface SaveSectionInput {

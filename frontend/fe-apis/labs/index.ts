@@ -21,6 +21,7 @@
  */
 
 import fs from 'node:fs';
+import { TOPICS as CV_SEED_TOPICS } from '../../src/modules/labs/cv-lab/topics';
 import path from 'node:path';
 
 import { withNeonRead, withNeonSync } from '@/lib/server/neonSync';
@@ -138,6 +139,8 @@ export function ensureLabSchema(db: TodoDb) {
 
 /** The parsed backend/modules/<dir>/topics.json (run from frontend/ or the repo root), or null if it can't be read. */
 function readSeedTopics(dir: string): Row[] | null {
+  // Bundle the CV curriculum at build time: Vercel must not depend on a sibling file at runtime.
+  if (dir === 'cv_lab') return CV_SEED_TOPICS as unknown as Row[];
   const cwd = process.cwd();
   for (const base of [path.join(cwd, '..', 'backend'), path.join(cwd, 'backend')]) {
     try {
@@ -165,7 +168,26 @@ function seedTopicLabs(db: TodoDb, only?: LabKey) {
     }
     const existing = new Set(db.all<{ id: string }>(`SELECT id FROM ${lab.table}`).map((row) => row.id));
     for (const t of topics) {
-      if (existing.has(t.id as string)) continue;
+      if (existing.has(t.id as string)) {
+        // Only extend an unmodified shared default. Never overwrite an owner's topic or override.
+        if (lab.sectionLab === 'cv') {
+          const row = db.get<{ subtopics_json: string }>(
+            'SELECT subtopics_json FROM cv_topics WHERE id = ? AND owner_id IS NULL AND is_custom = 0 AND name = ? AND category = ?',
+            t.id, t.name, t.category
+          );
+          if (row) {
+            try {
+              const old = JSON.parse(row.subtopics_json);
+              if (Array.isArray(old)) {
+                const ids = new Set(old.map((sub: Row) => sub.id));
+                const additions = ((t.subtopics ?? []) as Row[]).filter((sub) => !ids.has(sub.id));
+                if (additions.length) db.run('UPDATE cv_topics SET subtopics_json = ? WHERE id = ? AND owner_id IS NULL AND is_custom = 0', pyJsonDumps([...old, ...additions]), t.id);
+              }
+            } catch { /* Preserve malformed/custom data for manual repair. */ }
+          }
+        }
+        continue;
+      }
       db.run(
         `INSERT OR IGNORE INTO ${lab.table} (
            id, name, brief, category, difficulty, prerequisites_json, subtopics_json, is_custom

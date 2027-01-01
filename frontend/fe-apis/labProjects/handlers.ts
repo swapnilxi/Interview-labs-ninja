@@ -121,7 +121,8 @@ export const routes: TodoRoute[] = [
       const name = nameField(strField(body, 'name', NAME_MAX, { required: true })!, 'name');
       const description = strField(body, 'description', DESCRIPTION_MAX) ?? '';
       const context = strField(body, 'context', CONTEXT_MAX) ?? '';
-      return createProject(userId, name, pyStrip(description), pyStrip(context));
+      const templateId = body.templateId == null ? null : oneOf(body.templateId, ["agrivision-ai", "worldforge-ai"] as const, "templateId");
+      return createProject(userId, name, pyStrip(description), pyStrip(context), templateId);
     },
   },
   {

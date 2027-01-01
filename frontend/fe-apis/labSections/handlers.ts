@@ -13,7 +13,6 @@ import {
   fetchQuizQuestions,
   fetchQuizQuestionsForPrompt,
   fetchSavedSections,
-  fetchSectionProject,
   fetchSettings,
   fetchSharedSection,
   fetchSharedSectionIds,
@@ -121,7 +120,9 @@ function queryPage(query: URLSearchParams) {
     throw new HttpError(422, "Query 'topic_id' must be 1-200 characters");
   if (subtopicId.length > 200)
     throw new HttpError(422, "Query 'subtopic_id' is too long (max 200)");
-  return { lab, topicId, subtopicId };
+  const rawProject = query.get("project_id");
+  if (rawProject !== null && (!/^\d+$/.test(rawProject) || !Number.isSafeInteger(Number(rawProject)) || Number(rawProject) < 1)) throw new HttpError(422, "Invalid project_id");
+  return { lab, topicId, subtopicId, projectId: rawProject === null ? null : Number(rawProject) };
 }
 
 /** Provider failures come back as one 400 with the underlying error, like the Python endpoint. */
@@ -304,9 +305,9 @@ export const routes: TodoRoute[] = [
     method: 'GET',
     path: '/',
     handler: ({ userId, query }) => {
-      const { lab, topicId, subtopicId } = queryPage(query);
+      const { lab, topicId, subtopicId, projectId } = queryPage(query);
       return {
-        sections: fetchSavedSections(userId, lab, topicId, subtopicId),
+        sections: fetchSavedSections(userId, lab, topicId, subtopicId, projectId),
         sharedSectionIds: fetchSharedSectionIds(lab, topicId, subtopicId),
       };
     },
@@ -393,17 +394,12 @@ Be accurate and concrete. Keep it short (under 200 words unless the task needs m
         throw new HttpError(422, 'There is no existing content to update. Use regenerate instead.');
       }
 
-      // Isolation: the page's stored body may have been written for a different project. Revising it would
-      // carry that project's text into this generation, so an update of such a body becomes a fresh write.
-      const [saved, storedProjectId] = fetchSectionProject(
-        userId,
-        p.lab,
-        p.topicId,
-        p.subtopicId,
-        p.sectionId
-      );
-      if (saved && storedProjectId !== null && storedProjectId !== p.projectId && p.existingContent) {
-        p = { ...p, existingContent: '', mode: p.mode === 'update' ? 'regenerate' : p.mode };
+      // Never revise a different project's client-supplied draft. Use the saved body in this scope.
+      if (p.mode === 'update') {
+        const stored = fetchSavedSections(userId, p.lab, p.topicId, p.subtopicId, p.projectId)[p.sectionId];
+        p = stored
+          ? { ...p, existingContent: stored.content }
+          : { ...p, existingContent: '', mode: 'regenerate' };
       }
 
       let project: PromptProject | null = null;
@@ -450,8 +446,8 @@ Be accurate and concrete. Keep it short (under 200 words unless the task needs m
     method: 'GET',
     path: '/quiz',
     handler: ({ userId, query }) => {
-      const { lab, topicId, subtopicId } = queryPage(query);
-      return { questions: fetchQuizQuestions(userId, lab, topicId, subtopicId) };
+      const { lab, topicId, subtopicId, projectId } = queryPage(query);
+      return { questions: fetchQuizQuestions(userId, lab, topicId, subtopicId, projectId) };
     },
   },
   {

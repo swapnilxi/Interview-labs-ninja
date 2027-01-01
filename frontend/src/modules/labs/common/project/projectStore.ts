@@ -154,6 +154,7 @@ export function removeProject(id: number): void {
  */
 export async function resolveSelectedProject(): Promise<LabProject | null> {
   if (state.userId !== null && !state.loaded) await loadProjects();
+  if (state.error) throw new Error("Could not verify project selection. Retry loading projects before generating.");
   return state.projects.find((p) => p.id === state.selectedId && p.status === 'active') ?? null;
 }
 

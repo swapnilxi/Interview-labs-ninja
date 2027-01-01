@@ -33,26 +33,22 @@ fern-green accent that follows the Settings colour.
 | Accent | `--color-primary` (fern; follows Settings) | primary button, selection, progress fill, today marker |
 | Semantic | `--color-success` / `--color-warning` / `--color-error` / `--color-progress` / `--color-info` | status, priority, difficulty, results and errors, as a dot, a fill or the text of a message |
 
-Never: hue-to-hue gradients, gradient text, glows or coloured shadows, radial washes behind content, a rainbow of
-icon tiles, tinted chips that only decorate. A gradient is allowed only as a small tone shift inside one neutral.
-**One exception: the labs** (section 9) carry a soft glow edge and a one-hue corner wash on their cards, by request.
+Use subtle ambient single-hue lighting on the canvas or lab/project hero; keep reading surfaces opaque. Layer glass on chrome or tools only, without nested blur. Respect the solid-surface preference, reduced transparency, forced colors and reduced motion. Never use gradient text or rainbow glows.
 
 ## 3. Type
 
 - **Family:** SF Pro on Apple devices, Inter elsewhere (`font-heading` for titles).
-- **Scale:** page title 24 px desktop / 32 px phone large title, 600 · section title 18-22 px, 600 · card or group
-  title 16 px, 600 · row title 15 px, 500 (a subtask 14 px, 400) · body 14-15 px, 400 · meta 12-13 px, 400, muted ·
-  figures `tabular-nums`, 500-600.
+- **Four shared interface roles:** `.ui-meta` 13px, `.ui-body` 16px, `.ui-section` 20px, `.ui-title` 28px phone / 32px desktop. Use rem tokens and weight for hierarchy; authored content, code and editor previews remain independent.
 - **Weights:** 400 and 500; 600 only for headings and figures; never 700 or more.
 - Sentence case everywhere. No uppercase tracked labels, no italic for emphasis (a quotation in another language,
   like a Sanskrit verse, may stay italic). Negative tracking only on titles of 24 px and up.
 
 ## 4. Spacing and layout
 
-- **4 px grid:** 4, 8, 12, 16, 24, 32, 48. Watch the Tailwind trap: `px-6`, `h-12`, `gap-24` … are pixels in this repo;
+- **8 px grid:** 8, 16, 24, 32, 48; 4px for tight icon gaps and 1px borders only. Use the shared `--ui-1/2/3/4/6` tokens. Watch the Tailwind trap: `px-6`, `h-12`, `gap-24` … are pixels in this repo;
   write `px-[1.5rem]`. Opacity on theme colours needs `mix-*` (`mix-bg-foreground/[0.06]`). `npm run check:tailwind`.
 - **Rhythm:** page gutter 16 px phone / 32 px desktop · between sections 24 px phone / 32 px desktop · between groups
-  12-16 px · inside a group 4-8 px.
+  16 px · inside a group 8 px.
 - **Containers:** To-Do up to 1440 px with the Copilot column; Daily Session 1200 px, header and content share one edge
   on every tab; SwipeLearn a 680 px reading column.
 - **Bands:** a screen reads as a few bands, each with one job, for example capture → view switch → section header →
@@ -137,6 +133,6 @@ horizontal page scroll, room above the floating tab bar and the mic button. Chec
 - [ ] One primary action; the accent appears only on it, the selection and progress
 - [ ] No gradients, glows, coloured shadows, emoji in the interface, or tinted decoration (the labs' `lab-edge` surfaces excepted)
 - [ ] Weights 400-600, sentence case, three text roles, tabular figures
-- [ ] Spacing on the 4 px grid; groups closer inside than between
+- [ ] Spacing on the 8 px grid; groups closer inside than between
 - [ ] Defaults hidden at rest; nothing moves when they appear
 - [ ] Rendered at 390 and 1440 px, light and dark; no console errors, no horizontal scroll; `npm run check:tailwind`

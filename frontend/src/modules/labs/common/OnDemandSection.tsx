@@ -24,6 +24,8 @@ interface OnDemandSectionProps {
   savedContext?: string;
   /** Why the last Generate failed; shown above the "locked" hint until the section is generated. */
   error?: string | null;
+  offlinePreview?: string;
+  onOfflinePreview?: () => void;
   /** The learner customised this section in the lab settings: shows a small "Custom" badge. */
   customised?: boolean;
   /** Lets the user click to open the prompt/addon editor modal */
@@ -52,6 +54,8 @@ export default function OnDemandSection({
   onGenerateWithContext,
   savedContext,
   error,
+  offlinePreview,
+  onOfflinePreview,
   customised,
   onOpenPromptSettings,
   allowEmptyRegenerate,
@@ -235,6 +239,8 @@ export default function OnDemandSection({
       {!isGenerated && !isGenerating && error && (
         <div className="px-[1.25rem] sm:px-[1.5rem] py-2.5 border-t mix-bg-error/5">
           <AiError message={error} />
+          {onOfflinePreview && !offlinePreview && <button type="button" className="todo-btn mt-2" onClick={onOfflinePreview}>Open offline study starter</button>}
+          {offlinePreview && <div className="mt-4 rounded-lg border border-border bg-card p-4"><Markdown content={offlinePreview} className="lab-section-prose" /></div>}
         </div>
       )}
     </div>

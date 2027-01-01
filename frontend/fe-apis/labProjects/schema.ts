@@ -37,4 +37,10 @@ export function ensureLabProjectsSchema(db: TodoDb): void {
     CREATE INDEX IF NOT EXISTS idx_lab_project_sections_project ON lab_project_sections(project_id, updated_at);
     CREATE INDEX IF NOT EXISTS idx_lab_project_sections_user ON lab_project_sections(user_id);
   `);
+  if (!db.all<{ name: string }>("PRAGMA table_info(lab_projects)").some((c) => c.name === "template_id")) {
+    db.exec("ALTER TABLE lab_projects ADD COLUMN template_id TEXT DEFAULT NULL");
+  }
+  db.exec(`UPDATE lab_projects SET template_id = CASE lower(trim(name))
+      WHEN 'agrivision ai' THEN 'agrivision-ai' WHEN 'worldforge ai' THEN 'worldforge-ai' END
+      WHERE template_id IS NULL AND lower(trim(name)) IN ('agrivision ai','worldforge ai')`);
 }

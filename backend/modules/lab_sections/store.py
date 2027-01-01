@@ -40,17 +40,18 @@ def fetch_section_project(user_id: int, lab: str, topic_id: str, subtopic_id: st
         conn.close()
 
 
-def fetch_saved_sections(user_id: int, lab: str, topic_id: str, subtopic_id: str) -> Dict[str, dict]:
+def fetch_saved_sections(user_id: int, lab: str, topic_id: str, subtopic_id: str, project_id: Optional[int] = None) -> Dict[str, dict]:
     conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
+    table = "lab_section_content" if project_id is None else "lab_project_section_content"
     try:
         rows = conn.execute(
-            """
+            f"""
             SELECT section_id, content, context, mode, updated_at, project_id
-            FROM lab_section_content
-            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?
+            FROM {table}
+            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND project_id IS ?
             """,
-            (user_id, lab, topic_id, subtopic_id),
+            (user_id, lab, topic_id, subtopic_id, project_id),
         ).fetchall()
         return {r["section_id"]: _row_to_dict(r) for r in rows}
     finally:
@@ -110,13 +111,15 @@ def save_section(
 ) -> dict:
     conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
+    table = "lab_section_content" if project_id is None else "lab_project_section_content"
+    conflict = "user_id, lab_name, topic_id, subtopic_id, section_id" + (", project_id" if project_id is not None else "")
     try:
         conn.execute(
-            """
-            INSERT INTO lab_section_content
+            f"""
+            INSERT INTO {table}
                 (user_id, lab_name, topic_id, subtopic_id, section_id, content, context, mode, project_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, lab_name, topic_id, subtopic_id, section_id) DO UPDATE SET
+            ON CONFLICT({conflict}) DO UPDATE SET
                 content = excluded.content,
                 context = excluded.context,
                 mode = excluded.mode,
@@ -127,11 +130,11 @@ def save_section(
         )
         conn.commit()
         row = conn.execute(
-            """
-            SELECT content, context, mode, updated_at, project_id FROM lab_section_content
-            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND section_id = ?
+            f"""
+            SELECT content, context, mode, updated_at, project_id FROM {table}
+            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND section_id = ? AND project_id IS ?
             """,
-            (user_id, lab, topic_id, subtopic_id, section_id),
+            (user_id, lab, topic_id, subtopic_id, section_id, project_id),
         ).fetchone()
         return _row_to_dict(row)
     finally:
@@ -148,17 +151,17 @@ def _quiz_row(row: sqlite3.Row) -> dict:
     }
 
 
-def fetch_quiz_questions(user_id: int, lab: str, topic_id: str, subtopic_id: str) -> List[dict]:
+def fetch_quiz_questions(user_id: int, lab: str, topic_id: str, subtopic_id: str, project_id: Optional[int] = None) -> List[dict]:
     conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
     try:
         rows = conn.execute(
             """
             SELECT id, question, options_json, answer, explanation FROM lab_quiz_questions
-            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?
+            WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND project_id IS ?
             ORDER BY id
             """,
-            (user_id, lab, topic_id, subtopic_id),
+            (user_id, lab, topic_id, subtopic_id, project_id),
         ).fetchall()
         return [_quiz_row(r) for r in rows]
     finally:
@@ -205,8 +208,8 @@ def add_quiz_questions(
         existing = {
             r["question"].strip().lower()
             for r in conn.execute(
-                "SELECT question FROM lab_quiz_questions WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ?",
-                (user_id, lab, topic_id, subtopic_id),
+                "SELECT question FROM lab_quiz_questions WHERE user_id = ? AND lab_name = ? AND topic_id = ? AND subtopic_id = ? AND project_id IS ?",
+                (user_id, lab, topic_id, subtopic_id, project_id),
             )
         }
         added: List[dict] = []

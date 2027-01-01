@@ -115,7 +115,8 @@ export default function ProjectForm() {
     setBusy(true);
     setError(null);
     try {
-      const project = await createProject({ name: trimmed, description, context });
+      const templateId = example?.id === "agrivision-ai" || example?.id === "worldforge-ai" ? example.id : undefined;
+      const project = await createProject({ name: trimmed, description, context, templateId });
       upsertProject(project);
       router.push(projectHref(project.id, project.context ? 'sections' : 'context'));
     } catch (e) {

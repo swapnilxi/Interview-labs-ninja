@@ -49,10 +49,11 @@ export function useLabQuiz({
   defaultGuidance?: string;
 }) {
   const settings = useLabSettings(lab);
-  useLabProjects(); // keeps the project list bound to the signed-in user while a quiz is on screen
+  const { selected } = useLabProjects();
+  const scope = selected?.id ?? null;
   const topicId = topic?.id ?? '';
   const subtopicId = subtopic?.id ?? '';
-  const key = topicId ? `${topicId}|${subtopicId}` : '';
+  const key = topicId ? JSON.stringify([topicId, subtopicId, scope]) : '';
 
   // State is stored with the page it belongs to so the first render after navigating can't show the
   // previous page's questions.
@@ -66,7 +67,7 @@ export function useLabQuiz({
     setLoadedKey(null);
     if (!topicId) return;
     let cancelled = false;
-    fetchSavedQuiz(lab, topicId, subtopicId)
+    fetchSavedQuiz(lab, topicId, subtopicId, scope)
       .then((saved) => {
         if (cancelled) return;
         setLoadedKey(key);
@@ -76,11 +77,11 @@ export function useLabQuiz({
         );
       })
       // Saved questions are an extra: if they can't be loaded the Generate button still works.
-      .catch((e) => console.error('lab quiz:', e));
+      .catch((e) => { if (!cancelled) { setLoadedKey(key); console.error('lab quiz:', e); } });
     return () => {
       cancelled = true;
     };
-  }, [lab, key, topicId, subtopicId]);
+  }, [lab, key, topicId, subtopicId, scope]);
 
   /** Appends a batch. Rejects with a readable message if generation fails. */
   const generate = async (count = 4) => {
@@ -94,6 +95,7 @@ export function useLabQuiz({
       const instructions = settings.effective('quiz', defaultGuidance, topicId);
       const touched = settings.isCustomised('quiz') || settings.usesAi('quiz', topicId);
       const project = await resolveSelectedProject();
+      if ((project?.id ?? null) !== scope) throw new Error("Project changed. Please retry.");
       const added = await generateQuiz({
         lab,
         topic,
@@ -130,6 +132,7 @@ export function useLabQuiz({
   };
 
   return {
+    scopeKey: key,
     questions: view.questions,
     generating: view.generating,
     error: view.error,

@@ -35,7 +35,6 @@ from .store import (
     fetch_quiz_questions,
     fetch_quiz_questions_for_prompt,
     fetch_saved_sections,
-    fetch_section_project,
     fetch_settings,
     fetch_shared_section,
     fetch_shared_section_ids,
@@ -200,11 +199,12 @@ async def get_saved_sections(
     lab: LabName,
     topic_id: str = Query(min_length=1, max_length=200),
     subtopic_id: str = Query(default="", max_length=200),
+    project_id: Optional[int] = Query(default=None, ge=1),
     user_id: int = Depends(get_current_user_id),
 ) -> dict:
     """Saved (AI-generated) sections for one topic/subtopic page, keyed by section id."""
     return {
-        "sections": fetch_saved_sections(user_id, lab, topic_id, subtopic_id),
+        "sections": fetch_saved_sections(user_id, lab, topic_id, subtopic_id, project_id),
         "sharedSectionIds": fetch_shared_section_ids(lab, topic_id, subtopic_id),
     }
 
@@ -244,14 +244,11 @@ async def generate_section(payload: GenerateSectionPayload, user: dict = Depends
     if payload.mode == "update" and not payload.existing_content.strip():
         raise HTTPException(status_code=422, detail="There is no existing content to update. Use regenerate instead.")
 
-    # Isolation: the page's stored body may have been written for a different project (or for none, while
-    # this request has a project, which is fine). Revising it would carry that project's text into this
-    # generation, so an update of such a body becomes a fresh write from the learner's context.
-    saved, stored_project_id = fetch_section_project(
-        user_id, payload.lab, payload.topic_id, payload.subtopic_id, payload.section_id
-    )
-    if saved and stored_project_id is not None and stored_project_id != payload.project_id and payload.existing_content:
-        payload = payload.model_copy(update={"existing_content": "", "mode": "regenerate" if payload.mode == "update" else payload.mode})
+    # Only revise the persisted draft from the requested project scope.
+    if payload.mode == "update":
+        stored = fetch_saved_sections(user_id, payload.lab, payload.topic_id, payload.subtopic_id, payload.project_id).get(payload.section_id)
+        payload = payload.model_copy(update={"existing_content": stored["content"] if stored else "",
+                                             "mode": "update" if stored else "regenerate"})
 
     project, knowledge = None, []
     if payload.project_id is not None:
@@ -323,10 +320,11 @@ async def get_saved_quiz(
     lab: LabName,
     topic_id: str = Query(min_length=1, max_length=200),
     subtopic_id: str = Query(default="", max_length=200),
+    project_id: Optional[int] = Query(default=None, ge=1),
     user_id: int = Depends(get_current_user_id),
 ) -> dict:
     """Every quiz question generated so far for one topic/subtopic page, oldest first."""
-    return {"questions": fetch_quiz_questions(user_id, lab, topic_id, subtopic_id)}
+    return {"questions": fetch_quiz_questions(user_id, lab, topic_id, subtopic_id, project_id)}
 
 
 @router.post("/quiz/generate")

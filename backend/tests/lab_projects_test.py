@@ -240,7 +240,7 @@ with TestClient(app) as client:
     check("project: relevant saved section is included, attributed", "ALPHA-NOTE" in with_a and '"Alpha training notes" — from CV Lab' in with_a)
     check("project: the section's own earlier copy is left out", "ALPHA-SELF" not in with_a)
     check("project: nothing from the other project", "BETA" not in with_a and "Beta Warehouse" not in with_a)
-    check("project: the stored page content remembers its project", lab_call("ann", "GET", "", params={"lab": "cv", "topic_id": "transfer", "subtopic_id": ""}).json()["sections"]["approaches"]["projectId"] == proj_a)
+    check("project: the stored page content remembers its project", lab_call("ann", "GET", "", params={"lab": "cv", "topic_id": "transfer", "subtopic_id": "", "project_id": proj_a}).json()["sections"]["approaches"]["projectId"] == proj_a)
 
     r, with_b = gen("ann", proj_b)
     check("switching projects swaps the context", "BETA-CONTEXT" in with_b and "ALPHA" not in with_b and "Alpha Farm CV" not in with_b)
@@ -256,15 +256,15 @@ with TestClient(app) as client:
     gen("ann", proj_a)  # page now holds a body written for A
     before_sections = call("ann", "GET", f"/{proj_a}/sections").json()["sections"]
     r, prompt = gen("ann", proj_a, "update", context="shorter please", existing="A-DRAFT-BODY written for alpha")
-    check("update under the same project revises the draft", r.status_code == 200 and "CURRENT CONTENT" in prompt and "A-DRAFT-BODY" in prompt)
+    check("update under the same project revises the draft", r.status_code == 200 and "CURRENT CONTENT" in prompt and "Generated body" in prompt and "A-DRAFT-BODY" not in prompt)
     gen("ann", proj_a)
     r, prompt = gen("ann", proj_b, "update", context="shorter please", existing="A-DRAFT-BODY written for alpha")
-    check("update under another project does not carry the old draft over", r.status_code == 200 and "A-DRAFT-BODY" not in prompt and "CURRENT CONTENT" not in prompt and "BETA-CONTEXT" in prompt and r.json()["mode"] == "regenerate", prompt[-300:])
+    check("update under another project does not carry the old draft over", r.status_code == 200 and "A-DRAFT-BODY" not in prompt and "CURRENT CONTENT" in prompt and "BETA-CONTEXT" in prompt and r.json()["mode"] == "update", prompt[-300:])
     gen("ann", proj_a)
     r, prompt = gen("ann", None, "update", context="shorter please", existing="A-DRAFT-BODY written for alpha")
     check("a general update does not carry a project draft over either", r.status_code == 200 and "A-DRAFT-BODY" not in prompt and "ALPHA" not in prompt)
     r, prompt = gen("ann", proj_a, "update", context="more detail", existing="TEMPLATE-BODY generic", section="other")
-    check("a template page (nothing stored) can still be revised for a project", "TEMPLATE-BODY" in prompt and "ALPHA-CONTEXT" in prompt)
+    check("a template page (nothing stored) regenerates without trusting a client draft", "TEMPLATE-BODY" not in prompt and "ALPHA-CONTEXT" in prompt)
     after_sections = call("ann", "GET", f"/{proj_a}/sections").json()["sections"]
     check("regenerating lab pages never changes saved project sections", before_sections == after_sections)
 
@@ -302,19 +302,21 @@ with TestClient(app) as client:
     check("another project's quiz never sees this project's questions", a_q not in qp and "ALPHA" not in qp and "BETA-CONTEXT" in qp)
     r, qp = quiz("ann")
     check("a general quiz never sees project questions", a_q not in qp and general_q in qp)
-    check("the page's quiz still lists every question", len(lab_call("ann", "GET", "/quiz", params={"lab": "dsa", "topic_id": "arrays", "subtopic_id": ""}).json()["questions"]) == 16)
+    check("general quiz lists only general questions", len(lab_call("ann", "GET", "/quiz", params={"lab": "dsa", "topic_id": "arrays", "subtopic_id": ""}).json()["questions"]) == 8)
+    for pid_scope in (proj_a, proj_b):
+        check("project quiz lists only its own questions", len(lab_call("ann", "GET", "/quiz", params={"lab": "dsa", "topic_id": "arrays", "project_id": pid_scope}).json()["questions"]) == 4)
     r, _ = quiz("bob", proj_a)
     check("quiz with someone else's project is 404", r.status_code == 404)
 
     # deleting a project: lab pages keep their text, and it is never revised under another project
     stored = lab_call("ann", "GET", "", params={"lab": "cv", "topic_id": "transfer", "subtopic_id": ""}).json()["sections"]["approaches"]
     gen("ann", proj_a)
-    check("deleted-project check setup", lab_call("ann", "GET", "", params={"lab": "cv", "topic_id": "transfer", "subtopic_id": ""}).json()["sections"]["approaches"]["projectId"] == proj_a)
+    check("deleted-project check setup", lab_call("ann", "GET", "", params={"lab": "cv", "topic_id": "transfer", "subtopic_id": "", "project_id": proj_a}).json()["sections"]["approaches"]["projectId"] == proj_a)
     call("ann", "DELETE", f"/{proj_a}")
-    kept = lab_call("ann", "GET", "", params={"lab": "cv", "topic_id": "transfer", "subtopic_id": ""}).json()["sections"]["approaches"]
+    kept = lab_call("ann", "GET", "", params={"lab": "cv", "topic_id": "transfer", "subtopic_id": "", "project_id": proj_a}).json()["sections"]["approaches"]
     check("a lab page keeps its text when its project is deleted", bool(kept["content"]) and kept["projectId"] == proj_a)
     r, prompt = gen("ann", proj_b, "update", context="x", existing=kept["content"])
-    check("and that text is not revised for another project", "CURRENT CONTENT" not in prompt)
+    check("the other project retains its own draft", "CURRENT CONTENT" in prompt and "BETA-CONTEXT" in prompt and "ALPHA-CONTEXT" not in prompt)
     call("ann", "DELETE", f"/{proj_b}")
 
     # ── Delete policy ────────────────────────────────────────────────────────

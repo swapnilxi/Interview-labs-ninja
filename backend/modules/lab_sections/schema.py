@@ -93,10 +93,34 @@ def add_project_columns(cursor: sqlite3.Cursor) -> None:
             cursor.execute(f"ALTER TABLE {table} ADD COLUMN project_id INTEGER DEFAULT NULL")
 
 
+def ensure_project_section_content(cursor: sqlite3.Cursor) -> None:
+    # Same additive migration as the Next.js backend; never drop the legacy table.
+    cursor.execute("""CREATE TABLE IF NOT EXISTS lab_project_section_content (
+      user_id INTEGER NOT NULL,
+      lab_name TEXT NOT NULL,
+      topic_id TEXT NOT NULL,
+      subtopic_id TEXT NOT NULL DEFAULT '',
+      section_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      context TEXT NOT NULL DEFAULT '',
+      mode TEXT NOT NULL DEFAULT 'regenerate',
+      project_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, lab_name, topic_id, subtopic_id, section_id, project_id)
+    )""")
+    cursor.execute("""
+    INSERT OR IGNORE INTO lab_project_section_content
+      (user_id, lab_name, topic_id, subtopic_id, section_id, content, context, mode, project_id, created_at, updated_at)
+      SELECT user_id, lab_name, topic_id, subtopic_id, section_id, content, context, mode, project_id, created_at, updated_at
+      FROM lab_section_content WHERE project_id IS NOT NULL AND user_id IS NOT NULL""")
+
+
 def register(cursor: sqlite3.Cursor) -> None:
     """Create tables. Called from init_db."""
     create_tables(cursor)
     add_project_columns(cursor)
+    ensure_project_section_content(cursor)
     # Personal video links on lab pages (see videos.py).
     from .videos import ensure_table as ensure_video_table
 

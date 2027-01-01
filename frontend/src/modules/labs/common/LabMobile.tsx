@@ -20,7 +20,7 @@ function mediaStore(query: string) {
   };
 }
 
-const NARROW = mediaStore('(max-width: 1279px)');
+const NARROW = mediaStore('(max-width: 1599px)');
 const TABLET = mediaStore('(max-width: 1023px)');
 const getServerSnapshot = () => false;
 

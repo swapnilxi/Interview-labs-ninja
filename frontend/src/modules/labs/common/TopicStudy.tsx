@@ -57,7 +57,7 @@ export function TopicStudyHeader({
   onGuide?: () => void;
 }) {
   return (
-    <header className={styles.hero}>
+    <header className={`${styles.hero} ui-ambient`}>
       <div className={styles.heroTools}>
         {onGuide && (
           <button type="button" className={styles.quietButton} onClick={onGuide}>

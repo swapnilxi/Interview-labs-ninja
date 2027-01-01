@@ -122,8 +122,8 @@ export function LabBackBar({
   currentName: string;
 }) {
   return (
-    <div className="z-20 border-b border-border mix-bg-background/95 backdrop-blur-sm md:sticky md:top-0">
-      <div className="mx-auto flex w-full max-w-card items-center gap-2 px-5 py-2.5 sm:px-8">
+    <div className="border-b border-border ui-glass">
+      <div className="mx-auto flex w-full max-w-card items-center gap-2 px-4 py-2 sm:px-8">
         <BackButton
           href={href}
           label={`Back to ${parentName}`}

@@ -56,6 +56,7 @@ class ProjectIn(BaseModel):
     name: str = Field(max_length=NAME_MAX)
     description: str = Field(default="", max_length=DESCRIPTION_MAX)
     context: str = Field(default="", max_length=CONTEXT_MAX)
+    templateId: Optional[Literal["agrivision-ai", "worldforge-ai"]] = None
 
     _name = field_validator("name")(_clean_name)
 
@@ -133,7 +134,7 @@ async def get_projects(
 
 @router.post("", status_code=201)
 async def post_project(payload: ProjectIn, user_id: int = Depends(get_current_user_id)) -> dict:
-    return create_project(user_id, payload.name, payload.description.strip(), payload.context.strip())
+    return create_project(user_id, payload.name, payload.description.strip(), payload.context.strip(), payload.templateId)
 
 
 @router.get("/{project_id}")
