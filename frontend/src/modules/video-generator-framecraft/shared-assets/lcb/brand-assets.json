@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "scope": "framecraft_global_shared_asset",
+  "owner": "LCB Fertilizers",
+  "project_scope": "Shared across Framecraft projects; not nested under Farmiverse.",
+  "assets": [
+    {
+      "id": "LCB_BRAND_LOGO_01",
+      "category": "company_logo",
+      "path": "brand/lcb-logo-source.png",
+      "source_file": "removed bg logo.png",
+      "source": "Connected Google Drive asset",
+      "format": "PNG",
+      "dimensions": {
+        "width": 500,
+        "height": 500
+      },
+      "background": "transparent",
+      "visible_registered_mark": false,
+      "visible_wordmark": "LCB FERTILIZERS",
+      "visible_tagline": "THINK GREEN THINK MANURES",
+      "notes": "Original transparent logo source preserved unchanged. This source does not visibly include the registered ® symbol; use a separately approved registered lockup if a placement requires it."
+    },
+    {
+      "id": "LCB_PRODUCT_NAVYAKOSH_01",
+      "category": "product_packaging",
+      "path": "products/navyakosh-organic-manure-front.png",
+      "source_file": "Navyakosh Fertilizer Pack.png",
+      "source": "Connected Google Drive asset",
+      "format": "PNG",
+      "dimensions": {
+        "width": 2515,
+        "height": 2065
+      },
+      "background": "transparent palette transparency",
+      "product": "Navyakosh Organic Manure",
+      "view": "front",
+      "notes": "Original product-pack cutout preserved unchanged. Keep all printed packaging artwork, logo, text, colours and proportions intact."
+    }
+  ],
+  "usage_rules": [
+    "These are shared LCB assets for any Framecraft project that needs LCB branding; they are not owned by or stored inside Farmiverse.",
+    "Do not redraw, regenerate, recolour, crop away, distort or replace the printed logo or Navyakosh packaging artwork.",
+    "Use the actual Navyakosh product cutout for product placement and match perspective, scale and lighting without changing the package.",
+    "Use the logo's transparent background and preserve its source proportions.",
+    "The logo source in this folder has no visible registered symbol. Do not silently add or fabricate a registered lockup; replace it only when the approved final registered logo source is available."
+  ]
+}
