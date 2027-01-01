@@ -1,0 +1,120 @@
+{
+  "schema_version": "1.0.0",
+  "location_id": "LCB_LOC_02",
+  "name": "Mohit's farms and kitchen garden",
+  "project": "LCB Farmiverse",
+  "category": "agricultural_landscape",
+  "status": "canonical_visual_identity",
+  "scope": "Reusable illustrated farm environments, including the fields around Mohit's home and the house-adjacent kitchen garden.",
+  "visual_identity": {
+    "setting": "Rural Indian agricultural landscape, warm and verdant, with cultivated fields and a familiar earthen path toward the family home.",
+    "sublocations": [
+      {
+        "id": "LCB_LOC_02A",
+        "name": "Farm fields and sunrise path",
+        "reference": "sunrise-farm-path.png",
+        "features": [
+          "Curving ochre earthen path between green cultivated rows",
+          "Dense healthy vegetation along field edges",
+          "Leafy branch canopy framing the path, scattered trees and distant rural horizon",
+          "Open sky and field depth suitable for establishing shots"
+        ],
+        "continuity": "When Mohit's house is visible, use ../mohit-house/exterior.png for architecture. The distant small structure in the older path image is not his canonical house."
+      },
+      {
+        "id": "LCB_LOC_02B",
+        "name": "House-adjacent kitchen garden",
+        "reference": "kitchen-garden.png",
+        "features": [
+          "Small vegetable beds with lush leafy plants and tomato vines",
+          "Natural exposed brown soil and an earthen walking area",
+          "Simple cream plaster wall with doorway/window at edge of scene",
+          "Leafy shade tree and modest boundary wall"
+        ],
+        "continuity": "Keep garden scale and planting style consistent; this close garden view does not define the full home elevation."
+      }
+    ],
+    "style": "Same warm illustrated 2D cartoon environment as the character series; gentle painterly shading, organic vegetation, distinctive earthy paths, readable forms at vertical-video resolution.",
+    "palette": {
+      "leaf_green": "#537A39",
+      "crop_green": "#789843",
+      "soil": "#A66D3D",
+      "path": "#C19458",
+      "sunrise": "#F4CB7A",
+      "note": "Approximate style guidance; reference artwork is authoritative."
+    }
+  },
+  "continuity": {
+    "locked": [
+      "Rural Indian cultivation setting",
+      "Recognizable curving field path and green crop rows",
+      "Earthy kitchen garden layout, recognizable vegetation, house-side setting",
+      "Consistent Farmiverse illustration style",
+      "Mohit's two-storey house follows LCB_LOC_01 if visible"
+    ],
+    "flexible": [
+      "Crop species and growth stage as the episode specifies",
+      "Season, time of day, lighting, weather, soil condition and farm activity",
+      "Camera framing, closeups, props, fertilizer bags and people"
+    ],
+    "avoid": [
+      "Invented exact geographic coordinates or field acreage",
+      "Urban gardens or industrial agriculture unless plot specifies it",
+      "Changing the canonical home to a different architecture",
+      "Embedding characters in images intended to be clean background plates",
+      "Product branding or before/after claims unless explicitly scripted"
+    ],
+    "relationship_to_house": "See ../mohit-house/identity.json. The family home is reached by the field path. The kitchen garden lies alongside the home. No precise site map or plot dimensions have been established."
+  },
+  "assets": [
+    {
+      "file": "sunrise-farm-path.png",
+      "role": "field_path_background",
+      "source": "Golden Sunrise Farm Path.png",
+      "dimensions": {
+        "width": 941,
+        "height": 1671
+      },
+      "format": "PNG",
+      "contains_characters_or_body_parts": false,
+      "notes": "Clean farm landscape reference. Use the path and fields, not the earlier small distant house geometry."
+    },
+    {
+      "file": "kitchen-garden.png",
+      "role": "kitchen_garden_background",
+      "source": "LCB-Mohit-Episode-01-Source-Update.tar.gz / public/assets/walk-background.png",
+      "dimensions": {
+        "width": 941,
+        "height": 1672
+      },
+      "format": "PNG",
+      "contains_characters_or_body_parts": false,
+      "notes": "Clean production garden background with plants, soil path and a house-side wall."
+    },
+    {
+      "file": "farm-application-reference.png",
+      "role": "garden_activity_scene_reference",
+      "source": "LCB-Mohit-Episode-01-Source-Update.tar.gz / public/assets/farm-application.png",
+      "dimensions": {
+        "width": 941,
+        "height": 1672
+      },
+      "format": "PNG",
+      "contains_characters_or_body_parts": true,
+      "notes": "Mohit tending plants in garden. Use for staging and plant placement, not as an empty background."
+    },
+    {
+      "file": "soil-closeup-reference.png",
+      "role": "soil_detail_reference",
+      "source": "LCB-Mohit-Episode-01-Source-Update.tar.gz / public/assets/soil-closeup.png",
+      "dimensions": {
+        "width": 941,
+        "height": 1672
+      },
+      "format": "PNG",
+      "contains_characters_or_body_parts": true,
+      "notes": "Close-up of soil and vegetation with a hand in frame. Generate a clean soil plate when needed."
+    }
+  ],
+  "master_generation_prompt": "Generate an original Farmiverse rural Indian agricultural environment, strictly referencing the source images for the relevant sublocation. For broad farm shots, preserve the recognizable curved ochre earthen path, green cultivated crop rows, leaf canopy, scattered trees and distant rural horizon. For the house-adjacent kitchen garden, preserve the modest planted beds, natural brown soil, leafy plants and tomato vines, simple house-side wall and shade tree. Use the canonical two-storey Mohit house exterior whenever it is visible. Keep warm, consistent 2D cartoon illustration, natural earthy colors and soft painterly shading. Follow the episode for crop type, season, plant condition, camera angle and lighting. Generate character-free clean background plates by default; include specific people, farm tools or products only when requested, in separate scene illustrations. No unrelated buildings, decorative text, brand marks, or invented surveyed geography."
+}

@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0.0",
+  "location_id": "LCB_LOC_01",
+  "name": "Mohit's house",
+  "project": "LCB Farmiverse",
+  "category": "residential",
+  "status": "canonical_visual_identity",
+  "scope": "Recurring illustrated location; this is a visual identity, not an architectural blueprint.",
+  "visual_identity": {
+    "setting": "Modest rural Indian family home set beside cultivated green fields, connected to the village by an earthy curved path.",
+    "architecture": {
+      "storeys": 2,
+      "rooms": "Approximately 2–3 rooms (creative brief; exact layout not established).",
+      "facade": "Simple cream/off-white plaster, warm terracotta or earthy brown trim, rectangular windows, modest proportions.",
+      "upper_floor": "Accessible open balcony doorway with a balcony/terrace edge. Match the corrected exterior reference.",
+      "roof": "Simple flat rural residential roofline; use the reference as the geometry authority.",
+      "ground_floor": "Simple entrance and windows, with no luxury embellishments.",
+      "surroundings": "Cultivated fields, trees, garden vegetation, earthen approach path."
+    },
+    "interior": {
+      "bedroom": "Warm, simple, lived-in room with a wooden single bed, light patterned bedding, small side table, window, plants and natural daylight. Use bedroom reference for furnishing and color continuity; its camera angle is not a permanent floor plan.",
+      "balcony": "Simple balcony with railing and terracotta pots, including a Tulsi plant; light and plant health may vary by episode."
+    },
+    "style": "Warm, hand-illustrated 2D cartoon environments with controlled outlines, painterly soft cel-like shading, natural earthy colors, modest realistic proportions and gentle cinematic light.",
+    "palette": {
+      "plaster": "#E4C9A0",
+      "earth": "#B6804C",
+      "terracotta": "#A65B38",
+      "foliage": "#64823E",
+      "sunlit_cream": "#F2D49A",
+      "note": "Approximate style guidance; reference artwork is authoritative."
+    }
+  },
+  "continuity": {
+    "locked": [
+      "Two-storey modest home",
+      "Open and usable upper balcony doorway",
+      "Consistent facade/window/door proportions and balcony placement from exterior.png",
+      "Earth-colored finishes, rural architecture and relationship to farmland",
+      "Bedroom furnishings and balcony plant setup recognizable across recurring scenes"
+    ],
+    "flexible": [
+      "Camera position, framing, time of day and weather",
+      "Season, crop growth, plant health and removable props",
+      "Interior angles and rooms not yet depicted, provided they remain consistent with the visual brief"
+    ],
+    "avoid": [
+      "Single-storey house draft as the primary home",
+      "Luxury bungalow, apartment block, urban skyline, modern glass mansion",
+      "Changing facade and entrance between shots",
+      "Treating illustrative room reference as a measured plan",
+      "Copying embedded characters from reference images into clean background generation"
+    ],
+    "relationship_to_farm": "See ../farms/identity.json. Kitchen garden is a house-adjacent outdoor area; its close view is not a replacement for the primary two-storey facade."
+  },
+  "assets": [
+    {
+      "file": "exterior.png",
+      "role": "canonical_exterior_background",
+      "source": "Open balcony doorway at sunrise.png; also used as public/sunrise.png in LCB-Farmiverse-Intro-Source.zip",
+      "dimensions": {
+        "width": 941,
+        "height": 1670
+      },
+      "format": "PNG",
+      "contains_characters_or_body_parts": false,
+      "notes": "Latest corrected two-storey house exterior and surrounding fields; clean establishing shot."
+    },
+    {
+      "file": "bedroom-reference.png",
+      "role": "interior_scene_reference",
+      "source": "Mohit relaxing barefoot in a cozy bedroom.png",
+      "dimensions": {
+        "width": 941,
+        "height": 1672
+      },
+      "format": "PNG",
+      "contains_characters_or_body_parts": true,
+      "notes": "Contains Mohit in bed with phone. Reference room layout, furnishings and style only; regenerate an empty plate for animation."
+    },
+    {
+      "file": "balcony-tulsi-reference.png",
+      "role": "balcony_detail_reference",
+      "source": "LCB-Mohit-Episode-01-Source-Update.tar.gz / public/assets/healthy-tulsi.png",
+      "dimensions": {
+        "width": 1052,
+        "height": 1494
+      },
+      "format": "PNG",
+      "contains_characters_or_body_parts": false,
+      "notes": "Potted healthy Tulsi, surrounding plants and railing. A plant-health state, not a permanent continuity lock."
+    }
+  ],
+  "master_generation_prompt": "Generate an original Farmiverse location illustration of Mohit's modest two-storey rural Indian home, strictly using exterior.png as the canonical architecture reference and the relevant detail images for interiors or balcony. Preserve the cream plaster facade, earthy trim, compact proportions, rectangular openings and corrected accessible upper balcony doorway, surrounded by green fields and an earthen path. Match the series' warm 2D illustrated cartoon environment, natural earthy colors and softly shaded forms. Maintain visual continuity across camera views and times of day. For the bedroom use the documented simple wooden bed and furnishings; for the balcony use the railing and terracotta pots. Generate a clean character-free background unless the scene explicitly requests a character. No text, logos, unrelated urban features, luxury finishes, or changes to the locked architecture. Do not assume a measured floor plan."
+}

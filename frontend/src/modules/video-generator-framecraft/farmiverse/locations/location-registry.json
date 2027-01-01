@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "project": "LCB Farmiverse",
+  "type": "location_identity_registry",
+  "path_resolution": "All paths relative to this locations directory, unless explicitly stated in an identity file.",
+  "usage": "Use identity JSON plus the relevant visual assets as reference inputs for location generation; this is a production reference registry, not a runtime scene loader.",
+  "locations": [
+    {
+      "id": "LCB_LOC_01",
+      "name": "Mohit's house",
+      "identity": "mohit-house/identity.json",
+      "primary_reference": "mohit-house/exterior.png",
+      "related_locations": [
+        "LCB_LOC_02"
+      ]
+    },
+    {
+      "id": "LCB_LOC_02",
+      "name": "Mohit's farms and kitchen garden",
+      "identity": "farms/identity.json",
+      "primary_reference": "farms/sunrise-farm-path.png",
+      "additional_backgrounds": [
+        "farms/kitchen-garden.png"
+      ],
+      "related_locations": [
+        "LCB_LOC_01"
+      ],
+      "sublocations": [
+        "LCB_LOC_02A",
+        "LCB_LOC_02B"
+      ]
+    }
+  ]
+}
